@@ -103,7 +103,7 @@ async function loadOrthophoto(){
      m.levelZeroTilesY===1 && m.date==='2026-05-02' &&
      m.bounds.join(',')==='15.194,59.2415,15.24,59.2545') {
     try {
-      await import('./pay-play.js?v=2');
+      await import('./pay-play.js?v=3');
       const turf=await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
       const adjusted=new C.UrlTemplateImageryProvider(options);
       turf.install(adjusted,C,options.url);
@@ -128,14 +128,14 @@ async function loadOrthophoto(){
       let detailed, detailButton, useDetail=false;
       if(query.get('detail')==='2' && m.maximumLevel===4) {
         try {
-          const {createDetail}=await import('./pay-play-detail.js?v=1');
+          const {createDetail}=await import('./pay-play-detail.js?v=2');
           const detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon);
           const buildLayer=()=>{
             const provider=new C.UrlTemplateImageryProvider(options);
             turf.install(provider,C,options.url,detail);
             return addLayer(provider);
           };
-          detail.update(state.areas);
+          detail.update(state.areas,state.axes);
           detailed=buildLayer();
           useDetail=true;
           detailButton=document.createElement('button');
@@ -148,7 +148,7 @@ async function loadOrthophoto(){
             clearTimeout(timer);
             timer=setTimeout(()=>{
               try {
-                if(!detail.update(state.areas))return;
+                if(!detail.update(state.areas,state.axes))return;
                 const old=detailed;
                 detailed=buildLayer();
                 viewer.imageryLayers.remove(old);
@@ -171,7 +171,7 @@ async function loadOrthophoto(){
         button.textContent=enabled?'Visa original':'Visa sommarvy';
         button.title=enabled?'Jämför med Lantmäteriets originalfoto':'Visa digitalt restaurerat gräs';
         button.setAttribute('aria-pressed',String(enabled));
-        note.textContent=description+(useDetail?' Vid hög zoom visas AI-genererade ytstrukturer.':'');
+        note.textContent=description+(useDetail?' Klippränder och sand följer markerade ytor. Vid hög zoom visas AI-genererade ytstrukturer.':'');
         note.hidden=!enabled;
       };
     } catch (error) {console.warn('Sommarvyn kunde inte laddas.',error)}

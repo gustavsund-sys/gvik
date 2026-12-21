@@ -79,10 +79,11 @@
       ctx.clearRect(0,0,w,h);
       ctx.drawImage(source,0,0);
       const photo=ctx.getImageData(0,0,w,h);
-      const labels=detail?.label(coverage,(left+672)*scale,(top+928)*scale);
+      const labels=detail?.label(coverage,(left+672)*scale,(top+928)*scale,scale,photo.data);
       grade(photo.data,coverage,colors);
+      if(labels) detail.finish(photo.data,labels,scale);
       ctx.putImageData(photo,0,0);
-      if(detail) {
+      if(detail && scale===2) {
         try {return detail.render(ctx.canvas,photo.data,coverage,labels,(left+672)*scale,(top+928)*scale)}
         catch(error) {console.warn('Visar sommarvy i 1×',error)}
       }
@@ -100,7 +101,7 @@
         const url=template.replace('{z}',z).replace('{x}',x).replace('{y}',y);
         const pending=new C.Resource({url,request}).fetchImage({preferImageBitmap:false});
         return pending?.then(image=>{
-          try {return draw(image,left,top,scale,z===4?detail:undefined)}
+          try {return draw(image,left,top,scale,z>=2?detail:undefined)}
           catch (error) {console.warn('Visar ursprunglig kartbild',error);return image}
         });
       };
