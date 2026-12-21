@@ -86,14 +86,57 @@ function addMarker(point,label,color='#fff'){
 
 function updateVisualOutputs(){for(const key of ['brightness','contrast','saturation','gamma','atmosphere','fairway','bunker','water']){const input=$(`visual-${key}`),output=$(`visual-${key}-value`);if(input&&output)output.value=`${input.value} %`}}
 function syncVisualControls(){const values={brightness:state.visualSettings.brightness*100,contrast:state.visualSettings.contrast*100,saturation:state.visualSettings.saturation*100,gamma:state.visualSettings.gamma*100,atmosphere:state.visualSettings.atmosphere*100,fairway:state.visualSettings.fairwayOpacity*100,bunker:state.visualSettings.bunkerOpacity*100,water:state.visualSettings.waterOpacity*100};for(const [key,value] of Object.entries(values))if($(`visual-${key}`))$(`visual-${key}`).value=Math.round(value);updateVisualOutputs()}
-function applyVisualSettings(){const settings=imageryOriginalPreview?defaultVisualSettings:state.visualSettings;if(orthophotoLayer){orthophotoLayer.brightness=imageryOriginalPreview?1:settings.brightness;orthophotoLayer.contrast=imageryOriginalPreview?1:settings.contrast;orthophotoLayer.saturation=imageryOriginalPreview?1:settings.saturation;orthophotoLayer.gamma=imageryOriginalPreview?1:settings.gamma}if(viewer?.scene?.fog){const depth=imageryOriginalPreview?0:settings.atmosphere;viewer.scene.fog.enabled=depth>.001;viewer.scene.fog.renderable=depth>.001;viewer.scene.fog.density=.00015+depth*.00135;viewer.scene.fog.visualDensityScalar=.15+depth*.85;viewer.scene.fog.minimumBrightness=.78}if(viewer){drawAreasAndAxis();viewer.scene.requestRender()}}
+function applyVisualSettings(){turfPreview?.(turfEnabled&&!imageryOriginalPreview);const settings=imageryOriginalPreview?defaultVisualSettings:state.visualSettings;if(orthophotoLayer){orthophotoLayer.brightness=imageryOriginalPreview?1:settings.brightness;orthophotoLayer.contrast=imageryOriginalPreview?1:settings.contrast;orthophotoLayer.saturation=imageryOriginalPreview?1:settings.saturation;orthophotoLayer.gamma=imageryOriginalPreview?1:settings.gamma}if(viewer?.scene?.fog){const depth=imageryOriginalPreview?0:settings.atmosphere;viewer.scene.fog.enabled=depth>.001;viewer.scene.fog.renderable=depth>.001;viewer.scene.fog.density=.00015+depth*.00135;viewer.scene.fog.visualDensityScalar=.15+depth*.85;viewer.scene.fog.minimumBrightness=.78}if(viewer){drawAreasAndAxis();viewer.scene.requestRender()}}
 
+let turfPreview, turfEnabled=true;
 async function loadOrthophoto(){
   const response=await fetch(`${courseMeta.imagery}/metadata.json`); if(!response.ok) throw Error('Ortofotots metadata saknas');
   const m=await response.json(), rectangle=C.Rectangle.fromDegrees(...m.bounds);orthophotoBounds=m.bounds;
-  const provider=new C.UrlTemplateImageryProvider({url:`${courseMeta.imagery}/{z}/{x}/{y}.webp?v=${m.cacheVersion||'native16'}`,rectangle,tilingScheme:new C.GeographicTilingScheme({rectangle,numberOfLevelZeroTilesX:m.levelZeroTilesX,numberOfLevelZeroTilesY:m.levelZeroTilesY}),tileWidth:m.tileSize,tileHeight:m.tileSize,minimumLevel:0,maximumLevel:m.maximumLevel,hasAlphaChannel:true,credit:new C.Credit(`Ortofoto © Lantmäteriet · CC BY 4.0 · ${m.date||'2026'}`,true)});
-  orthophotoLayer=viewer.imageryLayers.addImageryProvider(provider); state.imagery=true;applyVisualSettings();
-  provider.errorEvent.addEventListener(()=>status('En ortofotoruta kunde inte laddas. Ladda om för att försöka igen.'));
+  const options={url:`${courseMeta.imagery}/{z}/{x}/{y}.webp?v=${m.cacheVersion||'native16'}`,rectangle,tilingScheme:new C.GeographicTilingScheme({rectangle,numberOfLevelZeroTilesX:m.levelZeroTilesX,numberOfLevelZeroTilesY:m.levelZeroTilesY}),tileWidth:m.tileSize,tileHeight:m.tileSize,minimumLevel:0,maximumLevel:m.maximumLevel,hasAlphaChannel:true,credit:new C.Credit(`Ortofoto © Lantmäteriet · CC BY 4.0 · ${m.date||'2026'}`,true)};
+  const addLayer=provider=>{
+    provider.errorEvent.addEventListener(()=>status('En ortofotoruta kunde inte laddas. Ladda om för att försöka igen.'));
+    return viewer.imageryLayers.addImageryProvider(provider);
+  };
+  const original=addLayer(new C.UrlTemplateImageryProvider(options));
+  orthophotoLayer=original;
+  if(courseMeta.id==='pay-and-play' && m.tileSize===512 && m.levelZeroTilesX===2 &&
+     m.levelZeroTilesY===1 && m.date==='2026-05-02' &&
+     m.bounds.join(',')==='15.194,59.2415,15.24,59.2545') {
+    try {
+      await import('./pay-play.js?v=1');
+      const turf=await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
+      const adjusted=new C.UrlTemplateImageryProvider(options);
+      turf.install(adjusted,C,options.url);
+      const summer=addLayer(adjusted);
+      const button=document.createElement('button');
+      button.type='button';
+      button.id='turf-preview-toggle';
+      button.onclick=()=>{
+        if(imageryOriginalPreview){
+          turfEnabled=true;
+          $('preview-original').click();
+        }else{
+          turfEnabled=!turfEnabled;
+          applyVisualSettings();
+        }
+      };
+      document.querySelector('.map-tools').prepend(button);
+      const info=$('map-info-panel');
+      const note=document.createElement('p');
+      note.textContent='Sommarvy med digitalt förbättrat gräs. Bilden visar inte banans aktuella skick.';
+      info.append(note);
+      turfPreview=enabled=>{
+        summer.show=enabled;
+        original.show=!enabled;
+        orthophotoLayer=enabled?summer:original;
+        button.textContent=enabled?'Visa original':'Visa sommarvy';
+        button.title=enabled?'Jämför med Lantmäteriets originalfoto':'Visa digitalt restaurerat gräs';
+        button.setAttribute('aria-pressed',String(enabled));
+        note.hidden=!enabled;
+      };
+    } catch (error) {console.warn('Sommarvyn kunde inte laddas.',error)}
+  }
+  state.imagery=true;applyVisualSettings();
   viewer.scene.globe.cartographicLimitRectangle=rectangle; viewer.scene.backgroundColor=C.Color.fromCssColorString('#0b211d');
   if(viewer.scene.skyBox)viewer.scene.skyBox.show=false; viewer.scene.sun.show=false; viewer.scene.moon.show=false;
 }
