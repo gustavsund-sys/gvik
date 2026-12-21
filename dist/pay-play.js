@@ -99,31 +99,46 @@
     }
     return {draw,install};
   }
-  // Mosjö has dark fairways and very bright dormant grass. Compress the
-  // latter separately, keeping local contrast and the original shadows.
+  // On Mosjö, even sunlit fairway pixels can have nearly equal green and
+  // blue channels. WebP stores colour at reduced resolution. Derive shade
+  // from luminance and the mapped surface, never a chroma cutoff on turf.
   function summerMosjo(pixels,mask) {
     for(let i=0;i<pixels.length;i+=4) {
       if(!mask[i+3] || !pixels[i+3])continue;
       const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
       const light=.25*r+.65*g+.10*b;
-      const marked=mask[i+1]>=128;
-      // Cool shadows can be as bright as the deep green turf on holes 4–9.
-      const sun=ramp(light,48,62)*Math.max(ramp(g-b,0,4),ramp(light,60,74));
-      const grass=marked ? ramp(g-b,-8,0) : ramp(g-b,-1,6)*(1-ramp(r-g,14,26));
-      const mix=mask[i+3]/255*grass*sun*(1-ramp(light,150,185));
+      const marked=mask[i+1]/255;
+      const sun=ramp(light,30,65);
+      const shade=1-sun*sun*(3-2*sun);
+      // Protect neutral paths and cool water in unmapped areas.
+      const rough=Math.max(ramp(g-b,-1,7)*(1-ramp(r-g,14,26)),
+          ramp(g-r,0,9)*ramp(g-b,-20,-7)*(1-ramp(light,75,105)));
+      // Red fades from zero over pond water to 59 on the adjacent bank.
+      const shore=Math.max(ramp(mask[i],0,59),ramp(light,52,63));
+      const mix=shore*mask[i+3]/255*(rough+(1-rough)*marked)*(1-ramp(light,150,185));
       mask[i+3]=255*mix;
       if(!mix)continue;
-      const dry=ramp(r-g,-9,4);
-      const tone=marked ? 95+mask[i]*.19 : 91;
-      const value=tone+(light-75)*(.65-.31*dry)-dry*11;
-      pixels[i]+=mix*(value-(marked?29:26)+dry*6+.12*(r-g+10)-r);
+      const dry=ramp(r-g,-9,4)*ramp(light,76,108);
+      const tone=91+marked*(4+mask[i]*.19);
+      const value=tone+(light-75)*(.56-.23*dry)-dry*10-shade*(8+marked*14);
+      pixels[i]+=mix*(value-(26+3*marked)+dry*6+.08*(r-g+10)-r);
       pixels[i+1]+=mix*(value-g);
-      pixels[i+2]+=mix*(.53*value+4+.18*(b-g+10)-b);
+      pixels[i+2]+=mix*(.53*value+4+shade*8+.08*(b-g+10)-b);
     }
   }
   // Live polygons are projected onto the level-4 grid of each orthophoto.
   function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false) {
     const [west,south,east,north]=bounds;
+    // Dark ponds outside the saved water polygons look like tree shadows.
+    // These guards belong to the May photo only and precede all editor areas.
+    const ponds=mosjo ? new Path2D([
+      'M1990 5630 L1994 5540 L2050 5470 L2140 5470 L2140 5585 L2080 5600 L2065 5665 L2005 5665 Z',
+      'M2373 5758 L2374 5686 L2425 5626 L2425 5555 L2464 5520 L2525 5520 L2525 5620 L2485 5710 L2435 5758 Z',
+      'M2074 5760 L2130 5716 L2257 5746 L2257 5840 L2184 5928 L2120 5920 L2087 5860 Z',
+      'M1816 6740 L1880 6710 L1910 6620 L1982 6600 L2030 6554 L2080 6554 L2075 6622 L2006 6680 L2028 6776 L1990 6792 L1940 6754 L1870 6820 L1820 6810 Z',
+      'M2870 6868 L2890 6830 L2950 6830 L2995 6920 L3080 6920 L3100 6975 L3095 7055 L2980 7040 L2930 7155 L2880 7140 L2876 7080 L2920 6986 L2870 6910 Z',
+      'M1898 7830 L1990 7830 L2034 7900 L2028 7990 L1918 8160 L1946 8250 L1910 8270 L1790 8240 L1790 8140 L1878 8000 Z'
+    ].join(' ')) : null;
     let shapes=[],signature;
     function update(areas,boundary=[]) {
       if(mosjo && boundary.length>=3)areas=[{type:'rough',points:boundary},...areas];
@@ -179,6 +194,19 @@
         if(type==='rough') {
           ctx.fillStyle='#3b0000';
           ctx.fill(path);
+          if(ponds) {
+            ctx.save();
+            ctx.clip(path);
+            ctx.strokeStyle=ctx.fillStyle='#000';
+            for(let band=8;band>=1;band--) {
+              ctx.globalAlpha=1/(band+1);
+              ctx.lineWidth=band*6;
+              ctx.stroke(ponds);
+            }
+            ctx.globalAlpha=1;
+            ctx.fill(ponds);
+            ctx.restore();
+          }
         } else if(turf) {
           ctx.fillStyle=type==='green'?'#a3ff00':type==='tee'?'#7bff00':'#4aff00';
           ctx.fill(path);

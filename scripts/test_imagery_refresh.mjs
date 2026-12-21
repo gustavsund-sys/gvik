@@ -81,3 +81,25 @@ for(const [id,grid] of [['pay-and-play',metadata],['gustavsvik',metadata],['mosj
   }
   console.log(id+' measurement drags preserve imagery; saved geometry still refreshes');
 }
+
+// Small blue-channel shifts across adjacent WebP blocks on hole 8 used
+// to switch whole patches of fairway between summer and winter colour.
+const gradeMosjo=vm.runInNewContext(read('pay-play.js')
+  .replace('window.PayPlayTurf={create,createMarked};','return summerMosjo;'));
+function sample(rgb,mask=[74,255,0,255]){
+  const pixel=new Uint8ClampedArray([...rgb,255]);
+  gradeMosjo(pixel,new Uint8ClampedArray(mask));
+  return [...pixel.slice(0,3)];
+}
+const blocks=[54,57,60,63].map(b=>sample([47,58,b]));
+for(let i=0;i<3;i++){
+  const values=blocks.map(rgb=>rgb[i]);
+  assert.ok(Math.max(...values)-Math.min(...values)<=2);
+}
+const shadow=[23,40,48];
+const shaded=sample(shadow),lit=sample([65,75,67]);
+assert.ok(shaded[1]>shadow[1]+15 && shaded[1]<lit[1]-20);
+assert.ok(sample(shadow,[59,0,0,255])[1]>shadow[1]+10);
+assert.deepEqual(sample(shadow,[0,0,0,255]),shadow);
+assert.deepEqual(sample(shadow,[0,0,255,0]),shadow);
+console.log('Mosjö fairway continuity, shade contrast and water protection passed');

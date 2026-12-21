@@ -153,8 +153,10 @@ export async function createDetail(url, bounds, smoothGreen, [width,height]=[163
       if(!labels[i+3])continue;
       const r=p[i],g=p[i+1],b=p[i+2], light=.25*r+.65*g+.10*b;
       const daylight=ramp(light,65,99)*labels[i+3]/255;
-      if(!daylight || besideShadow(p,i))continue;
       const grass=labels[i],green=labels[i+1],sand=labels[i+2];
+      // Mosjö turf already has a continuous shadow falloff. A binary
+      // neighbour test would cut square holes in the mowing pattern.
+      if(!daylight || ((!mosjo || sand>=128) && besideShadow(p,i)))continue;
       if(sand>=128) {
         const mix=daylight*ramp(light,72,103)*(1-ramp(g-r,1,16));
         const relief=scale===1 ? rake(2*(x0+(i/4)%w+.5),2*(y0+Math.floor(i/stride)+.5),scale) : 0;
