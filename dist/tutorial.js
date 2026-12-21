@@ -1,8 +1,9 @@
 (() => {
   const key = 'gustavsvik-hide-tutorial-v1';
+  const lastHole = typeof holeCount === 'number' ? holeCount : 18;
   const steps = [
     ['Välkommen till Gustavsviksbanan', 'Utforska banan och planera ditt nästa slag. Här får du en snabb genomgång av kartans viktigaste verktyg.', '◎'],
-    ['Välj ett hål', 'Tryck på Hål och välj mellan hål 1–18. Pilarna bredvid hålnumret tar dig till föregående eller nästa hål. I hela banans överblick visar Visa hål banans sträckning.', '1–18'],
+    ['Välj ett hål', `Tryck på Hål och välj mellan hål 1–${lastHole}. Pilarna bredvid hålnumret tar dig till föregående eller nästa hål. I hela banans överblick visar Visa hål banans sträckning.`, `1–${lastHole}`],
     ['Välj vy och tee', 'Överblick visar hålets sparade kartvy. Greenvy tar dig närmare greenen. Välj Tee 54, 47 eller 40 med knapparna längst ner. Fäll ned menyn med pilen för mer plats åt kartan.', '54 · 47 · 40'],
     ['Utforska avstånden', 'Dra i längdaxelns runda punkter för att planera ditt slag. Siffrorna visar fågelvägsavstånd från vald teeposition till respektive punkt. Mätstickan låter dig mäta mellan två punkter på kartan.', '↔'],
     ['Avstånd från din position', 'Välj ett hål och tryck på GPS-symbolen för att visa avståndet från din position till green. Tillåt platsåtkomst om webbläsaren frågar. Tryck igen för att ta bort GPS-linjen. Noggrannheten beror på telefonens positionsmätning.', '⌖'],
