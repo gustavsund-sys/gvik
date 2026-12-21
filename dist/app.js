@@ -44,7 +44,7 @@ try {
   for (const [id, route] of Object.entries(legacy)) if (!state.routes[id] && Array.isArray(route) && route.length === 3 && route.every(validPoint)) state.routes[id] = route;
 } catch {}
 
-let C, viewer, localTerrain, outlineSource, orthophotoLayer, orthophotoBounds, courseMaskEntity, objectBuilder, imageryOriginalPreview=false;
+let C, viewer, localTerrain, outlineSource, orthophotoLayer, orthophotoBounds, courseMaskEntity, objectBuilder, previewDefaults=false;
 let routeEntities=[], distanceEntities=[], measurement=[], boundaryEntities=[], courseFeatherEntities=[], guidePrimitives=[], guideHandles=[], areaEntities=[], axisEntities=[], gpsAxisEntities=[];
 let draggingAxisPoint=null, draggingAreaVertex=null, draggingBoundaryIndex=null, axisDragEntity=null, selectedAreaId=null, suppressMapClick=false;
 let overviewRoutingVisible=false,overviewRoutingEntities=[],overviewRoutingSignature='';
@@ -88,9 +88,23 @@ function addMarker(point,label,color='#fff'){
 
 function updateVisualOutputs(){for(const key of ['brightness','contrast','saturation','gamma','atmosphere','fairway','bunker','water']){const input=$(`visual-${key}`),output=$(`visual-${key}-value`);if(input&&output)output.value=`${input.value} %`}}
 function syncVisualControls(){const values={brightness:state.visualSettings.brightness*100,contrast:state.visualSettings.contrast*100,saturation:state.visualSettings.saturation*100,gamma:state.visualSettings.gamma*100,atmosphere:state.visualSettings.atmosphere*100,fairway:state.visualSettings.fairwayOpacity*100,bunker:state.visualSettings.bunkerOpacity*100,water:state.visualSettings.waterOpacity*100};for(const [key,value] of Object.entries(values))if($(`visual-${key}`))$(`visual-${key}`).value=Math.round(value);updateVisualOutputs()}
-function applyVisualSettings(){turfPreview?.(turfEnabled&&!imageryOriginalPreview);const settings=imageryOriginalPreview?defaultVisualSettings:state.visualSettings;if(orthophotoLayer){orthophotoLayer.brightness=imageryOriginalPreview?1:settings.brightness;orthophotoLayer.contrast=imageryOriginalPreview?1:settings.contrast;orthophotoLayer.saturation=imageryOriginalPreview?1:settings.saturation;orthophotoLayer.gamma=imageryOriginalPreview?1:settings.gamma}if(viewer?.scene?.fog){const depth=imageryOriginalPreview?0:settings.atmosphere;viewer.scene.fog.enabled=depth>.001;viewer.scene.fog.renderable=depth>.001;viewer.scene.fog.density=.00015+depth*.00135;viewer.scene.fog.visualDensityScalar=.15+depth*.85;viewer.scene.fog.minimumBrightness=.78}if(viewer){drawAreasAndAxis();viewer.scene.requestRender()}}
+function applyVisualSettings(){
+  const settings=previewDefaults?defaultVisualSettings:state.visualSettings;
+  if(orthophotoLayer){
+    for(const key of ['brightness','contrast','saturation','gamma'])orthophotoLayer[key]=settings[key];
+  }
+  if(viewer?.scene?.fog){
+    const depth=settings.atmosphere;
+    viewer.scene.fog.enabled=depth>.001;
+    viewer.scene.fog.renderable=depth>.001;
+    viewer.scene.fog.density=.00015+depth*.00135;
+    viewer.scene.fog.visualDensityScalar=.15+depth*.85;
+    viewer.scene.fog.minimumBrightness=.78;
+  }
+  if(viewer){drawAreasAndAxis();viewer.scene.requestRender()}
+}
 
-let turfPreview, refreshDetail, turfEnabled=true;
+let refreshDetail, summerActive=false;
 async function loadOrthophoto(){
   const response=await fetch(`${courseMeta.imagery}/metadata.json`); if(!response.ok) throw Error('Ortofotots metadata saknas');
   const m=await response.json(), rectangle=C.Rectangle.fromDegrees(...m.bounds);orthophotoBounds=m.bounds;
@@ -99,8 +113,7 @@ async function loadOrthophoto(){
     provider.errorEvent.addEventListener(()=>status('En ortofotoruta kunde inte laddas. Ladda om för att försöka igen.'));
     return viewer.imageryLayers.addImageryProvider(provider);
   };
-  const original=addLayer(new C.UrlTemplateImageryProvider(options));
-  orthophotoLayer=original;
+  // Install just one layer, after the best available summer view is ready.
   const mosjo=courseMeta.id==='mosjobanan';
   const markedCourse=courseMeta.id==='gustavsvik'||mosjo;
   const matchesGrid=mosjo
@@ -118,47 +131,30 @@ async function loadOrthophoto(){
         ? window.PayPlayTurf.createMarked(m.bounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
       const surfaces=()=>state.areas.filter(area=>validHole(area.hole));
-      const buildLayer=detail=>{
+      turf.update?.(surfaces(),state.boundary);
+      let detail;
+      if(m.maximumLevel===4) {
+        try {
+          const {createDetail}=await import('./pay-play-detail.js?v=8');
+          const renderer=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon,rasterSize,mosjo);
+          // Mowing follows the saved course layout, never the player's
+          // movable distance-measuring points or selected tee.
+          renderer.update(surfaces(),state.defaultAxes);
+          detail=renderer;
+        } catch(error) {console.warn('Visar sommarvy i 1×',error)}
+      }
+      const buildLayer=()=>{
         const provider=new C.UrlTemplateImageryProvider(options);
         turf.install(provider,C,options.url,detail);
         return addLayer(provider);
       };
-      turf.update?.(surfaces(),state.boundary);
-      let summer=buildLayer();
-      const button=document.createElement('button');
-      button.type='button';
-      button.id='turf-preview-toggle';
-      button.onclick=()=>{
-        if(imageryOriginalPreview){
-          turfEnabled=true;
-          $('preview-original').click();
-        }else{
-          turfEnabled=!turfEnabled;
-          applyVisualSettings();
-        }
-      };
-      document.querySelector('.map-tools').prepend(button);
-      const info=$('map-info-panel');
+      orthophotoLayer=buildLayer();
+      summerActive=true;
       const note=document.createElement('p');
-      const description='Sommarvy med digitalt förbättrat gräs. Bilden visar inte banans aktuella skick.';
-      info.append(note);
-      let detail, detailed, detailButton, useDetail=false;
-      if(query.get('detail')==='2' && m.maximumLevel===4) {
-        try {
-          const {createDetail}=await import('./pay-play-detail.js?v=8');
-          detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon,rasterSize,mosjo);
-          // Mowing follows the saved course layout, never the player's
-          // movable distance-measuring points or selected tee.
-          detail.update(surfaces(),state.defaultAxes);
-          detailed=buildLayer(detail);
-          useDetail=true;
-          detailButton=document.createElement('button');
-          detailButton.type='button';
-          detailButton.onclick=()=>{useDetail=!useDetail;applyVisualSettings()};
-          button.after(detailButton);
-        } catch(error) {console.warn('Visar sommarvy i 1×',error)}
-      }
-      if(turf.update || detailed) {
+      note.textContent='Sommarvy med digitalt förbättrat gräs. Bilden visar inte banans aktuella skick.'+
+        (detail?' Klippränder och sand följer markerade ytor. Vid hög zoom visas AI-genererade ytstrukturer.':'');
+      $('map-info-panel').append(note);
+      if(turf.update || detail) {
         let timer;
         refreshDetail=()=>{
           clearTimeout(timer);
@@ -166,41 +162,19 @@ async function loadOrthophoto(){
             try {
               const areas=surfaces();
               const baseChanged=turf.update?.(areas,state.boundary);
-              const detailChanged=detailed && detail.update(areas,state.defaultAxes);
+              const detailChanged=detail?.update(areas,state.defaultAxes);
               if(!baseChanged && !detailChanged)return;
-              if(baseChanged) {
-                const old=summer;
-                summer=buildLayer();
-                viewer.imageryLayers.remove(old);
-              }
-              if(detailed && (baseChanged || detailChanged)) {
-                const old=detailed;
-                detailed=buildLayer(detail);
-                viewer.imageryLayers.remove(old);
-              }
+              const old=orthophotoLayer;
+              orthophotoLayer=buildLayer();
+              viewer.imageryLayers.remove(old);
               applyVisualSettings();
             } catch(error) {console.warn('Kunde inte uppdatera kartbilden',error)}
           },250);
         };
       }
-      turfPreview=enabled=>{
-        if(detailed) {
-          detailed.show=enabled && useDetail;
-          detailButton.hidden=!enabled;
-          detailButton.textContent=useDetail?'Visa 1×':'Visa 2×';
-          detailButton.title=useDetail?'Visa vanlig sommarvy':'Visa genererade detaljer vid hög zoom';
-        }
-        summer.show=enabled && !useDetail;
-        original.show=!enabled;
-        orthophotoLayer=enabled?(useDetail?detailed:summer):original;
-        button.textContent=enabled?'Visa original':'Visa sommarvy';
-        button.title=enabled?'Jämför med Lantmäteriets originalfoto':'Visa digitalt restaurerat gräs';
-        button.setAttribute('aria-pressed',String(enabled));
-        note.textContent=description+(useDetail?' Klippränder och sand följer markerade ytor. Vid hög zoom visas AI-genererade ytstrukturer.':'');
-        note.hidden=!enabled;
-      };
     } catch (error) {console.warn('Sommarvyn kunde inte laddas.',error)}
   }
+  if(!orthophotoLayer)orthophotoLayer=addLayer(new C.UrlTemplateImageryProvider(options));
   state.imagery=true;applyVisualSettings();
   viewer.scene.globe.cartographicLimitRectangle=rectangle; viewer.scene.backgroundColor=C.Color.fromCssColorString('#0b211d');
   if(viewer.scene.skyBox)viewer.scene.skyBox.show=false; viewer.scene.sun.show=false; viewer.scene.moon.show=false;
@@ -280,7 +254,7 @@ function labelsOverlap(a,b){return a.left<b.right+6&&a.right+6>b.left&&a.top<b.b
 function smoothClosedPolygon(points,passes=2){let result=points.map(p=>p.slice());for(let pass=0;pass<passes;pass++){const next=[];for(let i=0;i<result.length;i++){const a=result[i],b=result[(i+1)%result.length];next.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}result=next}return result}
 const surfaceTextureCache=new Map();
 function surfaceTexture(type){if(surfaceTextureCache.has(type))return surfaceTextureCache.get(type);const content=type==='bunker'?`<rect width="96" height="96" fill="#f1dfae"/><g fill="#fff7d9" opacity=".72"><circle cx="8" cy="15" r="1.1"/><circle cx="31" cy="8" r=".8"/><circle cx="55" cy="21" r="1.2"/><circle cx="82" cy="12" r=".9"/><circle cx="18" cy="43" r=".8"/><circle cx="43" cy="55" r="1.1"/><circle cx="73" cy="47" r=".7"/><circle cx="91" cy="68" r="1.1"/><circle cx="12" cy="81" r="1"/><circle cx="58" cy="87" r=".8"/></g><g fill="none" stroke="#bca36d" stroke-width=".65" opacity=".3"><path d="M-8 31 Q14 25 38 31 T86 31 T134 31"/><path d="M-8 72 Q14 66 38 72 T86 72 T134 72"/></g>`:type==='fairway'?`<rect width="96" height="96" fill="#72a955"/><g fill="none" stroke="#d7efb7" stroke-width=".7" opacity=".34"><path d="M4 96 18 0M24 96 38 0M44 96 58 0M64 96 78 0M84 96 98 0"/></g><g fill="none" stroke="#315f35" stroke-width=".45" opacity=".22"><path d="M14 96 28 0M54 96 68 0M94 96 108 0"/></g>`:`<rect width="96" height="96" fill="#5f9dac"/><g fill="none" stroke="#b8e0e5" stroke-width="1" opacity=".28"><path d="M-8 24 Q16 17 40 24 T88 24 T136 24"/><path d="M-8 57 Q16 50 40 57 T88 57 T136 57"/><path d="M-8 82 Q16 75 40 82 T88 82 T136 82"/></g>`;const uri=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">${content}</svg>`)}`;surfaceTextureCache.set(type,uri);return uri}
-function areaMaterial(area,color,emphasis){if(['bunker','water','fairway'].includes(area.type)){const base=area.type==='bunker'?state.visualSettings.bunkerOpacity:area.type==='water'?state.visualSettings.waterOpacity:state.visualSettings.fairwayOpacity,mobile=document.body.classList.contains('user-mode')&&window.matchMedia('(max-width:900px)').matches,alpha=emphasis?Math.max(base,.38):(area.type==='fairway'?base:mobile?Math.max(base,.24):base),repeat=area.type==='bunker'?new C.Cartesian2(6,6):area.type==='fairway'?new C.Cartesian2(10,10):new C.Cartesian2(4,4);return new C.ImageMaterialProperty({image:surfaceTexture(area.type),repeat,color:C.Color.WHITE.withAlpha(alpha),transparent:true})}const base=area.type==='green' ? .18 : .16;return C.Color.fromCssColorString(color).withAlpha(emphasis?Math.max(.42,base):base)}
+function areaMaterial(area,color,emphasis){if(['bunker','water','fairway'].includes(area.type)){const settings=previewDefaults?defaultVisualSettings:state.visualSettings,base=area.type==='bunker'?settings.bunkerOpacity:area.type==='water'?settings.waterOpacity:settings.fairwayOpacity,mobile=document.body.classList.contains('user-mode')&&window.matchMedia('(max-width:900px)').matches,alpha=emphasis?Math.max(base,.38):(area.type==='fairway'?base:mobile?Math.max(base,.24):base),repeat=area.type==='bunker'?new C.Cartesian2(6,6):area.type==='fairway'?new C.Cartesian2(10,10):new C.Cartesian2(4,4);return new C.ImageMaterialProperty({image:surfaceTexture(area.type),repeat,color:C.Color.WHITE.withAlpha(alpha),transparent:true})}const base=area.type==='green' ? .18 : .16;return C.Color.fromCssColorString(color).withAlpha(emphasis?Math.max(.42,base):base)}
 function nearestPointOnPolygon(origin,points){const latCos=Math.cos(origin[1]*Math.PI/180),toLocal=point=>[(point[0]-origin[0])*111320*latCos,(point[1]-origin[1])*111320],toGeo=point=>[origin[0]+point[0]/(111320*latCos),origin[1]+point[1]/111320];let nearest=null,best=Infinity;for(let i=0;i<points.length;i++){const a=toLocal(points[i]),b=toLocal(points[(i+1)%points.length]),dx=b[0]-a[0],dy=b[1]-a[1],length2=dx*dx+dy*dy,t=length2?Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/length2)):0,candidate=[a[0]+dx*t,a[1]+dy*t],distance=Math.hypot(...candidate);if(distance<best){best=distance;nearest=toGeo(candidate)}}return{point:nearest,distance:best}}
 function bunkerDistanceFromSelectedTee(area){const tee=state.areas.find(candidate=>candidate.id===state.axisTees[state.view]&&candidate.type==='tee'&&String(candidate.hole)===state.view);return tee?nearestPointOnPolygon(areaCenter(tee.points),area.points):null}
 function greenForHole(hole){return state.areas.find(area=>String(area.hole)===String(hole)&&area.type==='green')}
@@ -292,7 +266,7 @@ function drawAreasAndAxis(){
   clearEntities(areaEntities);clearEntities(axisEntities);mapLabelLayout=[];if(axisDragEntity){viewer.entities.remove(axisDragEntity);axisDragEntity=null}if(state.view==='overview'){drawOverviewRouting();drawGpsAxis();viewer.scene.requestRender();return}for(const entity of overviewRoutingEntities)entity.show=false;
   for(const area of state.areas.filter(a=>String(a.hole)===state.view)){
     const [color,label]=areaVisualStyle(area),labelPlacement=areaLabelPosition(area),displayName=(area.name||`${label} (Hål ${area.hole})`).trim(),selected=area.id===selectedAreaId,activeTee=document.body.classList.contains('user-mode')&&area.type==='tee'&&state.axisTees[state.view]===area.id,rounded=area.type==='green',feathered=area.type==='tee'||area.type==='green',renderPoints=rounded?smoothClosedPolygon(area.points):area.points,emphasis=selected||activeTee;
-    const softFairway=courseMeta.id==='mosjobanan' && area.type==='fairway' && !selected && turfPreview && turfEnabled && !imageryOriginalPreview;
+    const softFairway=courseMeta.id==='mosjobanan' && area.type==='fairway' && !selected && summerActive;
     const polygon=viewer.entities.add({polygon:{hierarchy:C.Cartesian3.fromDegreesArray(renderPoints.flat()),material:areaMaterial(area,color,emphasis),outline:!softFairway,outlineColor:C.Color.fromCssColorString(color).withAlpha(emphasis?1:.42),heightReference:C.HeightReference.CLAMP_TO_GROUND,classificationType:C.ClassificationType.TERRAIN,zIndex:selected?12:8}});polygon.addProperty('areaId');polygon.areaId=area.id;areaEntities.push(polygon);if(feathered){const feather=[...renderPoints,renderPoints[0]];areaEntities.push(viewer.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArray(feather.flat()),width:activeTee?12:7,material:C.Color.fromCssColorString(color).withAlpha(activeTee?.3:.12),clampToGround:true,zIndex:selected?11:7}}))}
     const showAreaLabel=!['fairway','water','bunker','green'].includes(area.type)&&(!document.body.classList.contains('user-mode')||activeTee);
     if(showAreaLabel){const areaLabel=viewer.entities.add({position:C.Cartesian3.fromDegrees(...labelPlacement.position),billboard:{image:roundedTeeLabel(displayName,color),scale:1/3,pixelOffset:labelPlacement.pixelOffset,verticalOrigin:C.VerticalOrigin.BOTTOM,heightReference:C.HeightReference.CLAMP_TO_GROUND,disableDepthTestDistance:Number.POSITIVE_INFINITY}});areaLabel.addProperty('areaId');areaLabel.areaId=area.id;areaEntities.push(areaLabel);mapLabelLayout.push({entity:areaLabel,width:Math.max(72,displayName.length*7.5+22),height:30,baseY:area.type==='green'?-58:-12,priority:area.type==='green'?0:1})}
@@ -460,9 +434,9 @@ $('saved-view').onclick=()=>{markPlayerView(false);if(!applyHoleView(state.view)
 $('green-view').onclick=()=>{if(applyGreenView(state.view)){markPlayerView(true);drawAreasAndAxis();layoutMapLabels();status(`Greenvy visas för hål ${state.view}.`)}};
 $('gps-axis-toggle').onclick=toggleGpsAxis;
 $('course-routing-toggle').onclick=()=>{overviewRoutingVisible=!overviewRoutingVisible;$('course-routing-toggle').setAttribute('aria-pressed',String(overviewRoutingVisible));$('course-routing-toggle').textContent=overviewRoutingVisible?'Dölj hål':'Visa hål';drawAreasAndAxis();status(overviewRoutingVisible?'Förenklad bandragning visas.':'Bandragningen är dold.')};
-const visualBindings={brightness:'brightness',contrast:'contrast',saturation:'saturation',gamma:'gamma',atmosphere:'atmosphere',fairway:'fairwayOpacity',bunker:'bunkerOpacity',water:'waterOpacity'};for(const [control,key] of Object.entries(visualBindings)){const input=$(`visual-${control}`);input.oninput=()=>{state.visualSettings[key]=+input.value/100;imageryOriginalPreview=false;$('preview-original').classList.remove('active');$('preview-original').textContent='Jämför med original';updateVisualOutputs();applyVisualSettings()};input.onchange=()=>persist()}
-$('preview-original').onclick=()=>{imageryOriginalPreview=!imageryOriginalPreview;$('preview-original').classList.toggle('active',imageryOriginalPreview);$('preview-original').textContent=imageryOriginalPreview?'Visa justerad bild':'Jämför med original';applyVisualSettings();status(imageryOriginalPreview?'Originalets bildvärden visas tillfälligt.':'Dina visuella inställningar visas igen.')};
-$('reset-visual').onclick=()=>{state.visualSettings={...defaultVisualSettings};imageryOriginalPreview=false;syncVisualControls();applyVisualSettings();persist();$('preview-original').classList.remove('active');$('preview-original').textContent='Jämför med original';status('Bildvärden och visuella förstärkningar återställdes.')};
+const visualBindings={brightness:'brightness',contrast:'contrast',saturation:'saturation',gamma:'gamma',atmosphere:'atmosphere',fairway:'fairwayOpacity',bunker:'bunkerOpacity',water:'waterOpacity'};for(const [control,key] of Object.entries(visualBindings)){const input=$(`visual-${control}`);input.oninput=()=>{state.visualSettings[key]=+input.value/100;previewDefaults=false;$('preview-original').classList.remove('active');$('preview-original').textContent='Jämför med grundvy';updateVisualOutputs();applyVisualSettings()};input.onchange=()=>persist()}
+$('preview-original').onclick=()=>{previewDefaults=!previewDefaults;$('preview-original').classList.toggle('active',previewDefaults);$('preview-original').textContent=previewDefaults?'Visa justerad bild':'Jämför med grundvy';applyVisualSettings();status(previewDefaults?'Grundinställningarna visas tillfälligt.':'Dina visuella inställningar visas igen.')};
+$('reset-visual').onclick=()=>{state.visualSettings={...defaultVisualSettings};previewDefaults=false;syncVisualControls();applyVisualSettings();persist();$('preview-original').classList.remove('active');$('preview-original').textContent='Jämför med grundvy';status('Bildvärden och visuella förstärkningar återställdes.')};
 $('overview').onclick=()=>selectView('overview'); $('reset').onclick=()=>reset(); $('top').onclick=()=>reset(true);
 $('draw-area').onclick=()=>{selectedAreaId=null;drawAreasAndAxis();updateGuideUi();startMode('area',`Klicka runt ${($('area-label').value.trim()||$('area-type').selectedOptions[0].text).toLowerCase()} för hål ${state.view}.`)};
 $('place-flag').onclick=()=>startMode('flag',`Klicka på hålpositionen på greenen för hål ${state.view}.`);

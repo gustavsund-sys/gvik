@@ -15,8 +15,12 @@ class MockPath {moveTo(){}lineTo(){}closePath(){}}
 class MockImage {width=128;height=192;async decode(){}}
 const clone=o=>JSON.parse(JSON.stringify(o));
 
-for(const [id,grid] of [['pay-and-play',metadata],['gustavsvik',metadata],['mosjobanan',metadata],['mosjobanan',mosjoGrid]]) {
-  const layers=[],tools={prepend:noop},info={append:noop};
+for(const [id,grid,scenario] of [
+  ['pay-and-play',metadata],['gustavsvik',metadata],['mosjobanan',mosjoGrid],
+  ['mosjobanan',metadata,'wrong-grid'],['mosjobanan',mosjoGrid,'legacy-link'],
+  ['gustavsvik',metadata,'missing-detail']
+]) {
+  const layers=[],info={append(note){this.note=note}};
   const axes={1:[[15.20,59.247],[15.201,59.247],[15.202,59.247],[15.203,59.247]]};
   const state={areas:[{type:'fairway',hole:1,points:[[15.20,59.247],[15.202,59.247],[15.202,59.248],[15.20,59.248]]}],axes:clone(axes),defaultAxes:clone(axes),imagery:false,visualSettings:{brightness:1,contrast:1,saturation:1,gamma:1,atmosphere:0}};
   if(grid===mosjoGrid){
@@ -31,7 +35,7 @@ for(const [id,grid] of [['pay-and-play',metadata],['gustavsvik',metadata],['mosj
   let callback;
   const node=()=>({setAttribute:noop,after:noop,getContext:()=>({drawImage:noop,getImageData:()=>({data:new Uint8ClampedArray(128*192*4)})})});
   const env={
-    query:new URLSearchParams('detail=2'),
+    query:new URLSearchParams(scenario==='legacy-link'?'detail=2':''),
     validHole:()=>true,
     smoothClosedPolygon:p=>p,
     setTimeout:f=>callback=f,clearTimeout:noop,
@@ -39,45 +43,66 @@ for(const [id,grid] of [['pay-and-play',metadata],['gustavsvik',metadata],['mosj
     viewer:{imageryLayers:{remove(old){layers.splice(layers.indexOf(old),1)},addImageryProvider(provider){const layer={provider,show:true};layers.push(layer);return layer}},scene:{globe:{},sun:{},moon:{},requestRender:noop}},
     window:{},
     state,courseMeta:{id,imagery:'orthophoto'},
-    fetch:async()=>({ok:true,json:async()=>grid}),document:{createElement:node,querySelector:()=>tools},
-    Image:MockImage,Path2D:MockPath,
-    $:()=>info,imageryOriginalPreview:false,defaultVisualSettings:state.visualSettings,
-    drawAreasAndAxis:noop,status:noop,console
+    fetch:async()=>({ok:true,json:async()=>grid}),document:{createElement(tag){assert.notEqual(tag,'button');return node()}},
+    Image:scenario==='missing-detail'?class extends MockImage{async decode(){throw Error('Missing atlas')}}:MockImage,Path2D:MockPath,
+    $:()=>info,previewDefaults:false,defaultVisualSettings:clone(state.visualSettings),orthophotoLayer:null,
+    drawAreasAndAxis:noop,status:noop,console:{warn:scenario==='missing-detail'?noop:console.warn}
   };
   vm.createContext(env);
   vm.runInContext(read('pay-play.js'),env);
   env.window.PayPlayTurf.create=async()=>({install:noop});
   await vm.runInContext(detailSource+'\nconst makeDetail=createDetail;\n'+loader+'\nloadOrthophoto()',env);
-  if(id==='mosjobanan' && grid===metadata){assert.equal(layers.length,1);continue;}
-  assert.equal(layers.length,3);
-  const original=layers[0],summer=layers[1];
-  let detailed=layers[2];
-  const refresh=()=>{vm.runInContext('refreshDetail()',env);callback();assert.equal(layers.length,3);assert.equal(layers[0],original);assert.equal(layers.filter(l=>l.show).length,1);assert.equal(layers[2].show,true)};
+  assert.equal(layers.length,1);
+  assert.equal(layers[0],env.orthophotoLayer);
+  if(scenario==='wrong-grid'){assert.equal(info.note,undefined);continue;}
+  assert.match(info.note.textContent,/Sommarvy/);
+  const refresh=()=>{
+    vm.runInContext('refreshDetail()',env);
+    callback();
+    assert.equal(layers.length,1);
+    assert.equal(layers[0],env.orthophotoLayer);
+    assert.ok(layers[0].show);
+  };
+  let detailed=layers[0];
+  if(scenario==='missing-detail'){
+    assert.doesNotMatch(info.note.textContent,/AI-genererade/);
+    state.areas[0].points[0][1]+=.00005;
+    refresh();assert.notEqual(layers[0],detailed);
+    continue;
+  }
+  assert.match(info.note.textContent,/AI-genererade/);
+  // Comparing visual settings must never swap the summer layer.
+  state.visualSettings.brightness=.9;
+  for(const defaults of [true,false]){
+    env.previewDefaults=defaults;
+    vm.runInContext('applyVisualSettings()',env);
+    assert.equal(env.orthophotoLayer,detailed);
+    assert.equal(detailed.brightness,defaults?1:.9);
+  }
   // Every movable measurement point, including tee and green endpoints.
-  for(const p of state.axes[1]){p[0]+=.00003; p[1]+=.00002;refresh();assert.equal(layers[2],detailed);assert.equal(layers[1],summer)}
+  for(const p of state.axes[1]){p[0]+=.00003; p[1]+=.00002;refresh();assert.equal(layers[0],detailed)}
   // A saved intermediate point does not change the mowing angle.
   state.defaultAxes[1][1][1]+=.00001;
-  refresh();assert.equal(layers[2],detailed);
+  refresh();assert.equal(layers[0],detailed);
   // A saved direction for an unmarked hole is irrelevant.
   state.defaultAxes[2]=clone(state.axes[1]);
-  refresh();assert.equal(layers[2],detailed);
+  refresh();assert.equal(layers[0],detailed);
   // Explicitly changing the standard endpoints does update the imagery.
   state.defaultAxes[1][3][1]+=.0001;
-  refresh();assert.notEqual(layers[2],detailed);detailed=layers[2];
+  refresh();assert.notEqual(layers[0],detailed);detailed=layers[0];
   // Actual polygon changes still refresh the affected imagery layers.
   state.areas[0].points[0][1]+=.00005;
-  refresh();assert.notEqual(layers[2],detailed);
-  if(id!=='pay-and-play')assert.notEqual(layers[1],summer);
+  refresh();assert.notEqual(layers[0],detailed);
   if(grid===mosjoGrid){
-    assert.equal(summer.provider.requestImage(5,10,4),'original');
+    assert.equal(layers[0].provider.requestImage(5,10,4),'original');
     // A throttled request inside the projected fairway must reach the renderer.
     env.C.Resource=class {fetchImage(){return undefined}};
-    assert.equal(summer.provider.requestImage(6,10,4),undefined);
-    detailed=layers[2];
+    assert.equal(layers[0].provider.requestImage(6,10,4),undefined);
+    detailed=layers[0];
     state.axes[3]=clone(state.axes[1]);refresh();
-    assert.equal(layers[2],detailed);
+    assert.equal(layers[0],detailed);
     state.boundary[0][0]+=.00002;refresh();
-    assert.notEqual(layers[2],detailed);
+    assert.notEqual(layers[0],detailed);
   }
   console.log(id+' measurement drags preserve imagery; saved geometry still refreshes');
 }
