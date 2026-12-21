@@ -10,33 +10,45 @@ const loader=app.slice(app.indexOf('function applyVisualSettings()'),app.indexOf
 const detailSource=read('pay-play-detail.js').replace('export async function createDetail','async function createDetail');
 const noop=()=>{};
 const metadata={tileSize:512,levelZeroTilesX:2,levelZeroTilesY:1,maximumLevel:4,date:'2026-05-02',bounds:[15.194,59.2415,15.24,59.2545]};
+const mosjoGrid={...metadata,levelZeroTilesX:1,levelZeroTilesY:2,bounds:[15.131139163328385,59.15657459185935,15.175081433505058,59.20152792577875]};
 class MockPath {moveTo(){}lineTo(){}closePath(){}}
 class MockImage {width=128;height=192;async decode(){}}
 const clone=o=>JSON.parse(JSON.stringify(o));
 
-for(const id of ['pay-and-play','gustavsvik','mosjobanan']) {
+for(const [id,grid] of [['pay-and-play',metadata],['gustavsvik',metadata],['mosjobanan',metadata],['mosjobanan',mosjoGrid]]) {
   const layers=[],tools={prepend:noop},info={append:noop};
   const axes={1:[[15.20,59.247],[15.201,59.247],[15.202,59.247],[15.203,59.247]]};
   const state={areas:[{type:'fairway',hole:1,points:[[15.20,59.247],[15.202,59.247],[15.202,59.248],[15.20,59.248]]}],axes:clone(axes),defaultAxes:clone(axes),imagery:false,visualSettings:{brightness:1,contrast:1,saturation:1,gamma:1,atmosphere:0}};
-  let callback,baseKey;
+  if(grid===mosjoGrid){
+    // Exercise the portrait grid and a hole without a saved direction.
+    const [lon,,,lat]=grid.bounds;
+    const square=(x,y)=>[[x,y],[x+10,y],[x+10,y+10],[x,y+10]].map(([u,v])=>
+      [lon+u*(grid.bounds[2]-lon)/8192,lat-v*(lat-grid.bounds[1])/16384]);
+    state.areas[0].points=square(3200,5500);
+    state.areas.push({type:'tee',hole:3,points:square(2400,7300)},{type:'green',hole:3,points:square(2700,7400)});
+    state.boundary=square(2500,7500);
+  }
+  let callback;
   const node=()=>({setAttribute:noop,after:noop,getContext:()=>({drawImage:noop,getImageData:()=>({data:new Uint8ClampedArray(128*192*4)})})});
   const env={
     query:new URLSearchParams('detail=2'),
     validHole:()=>true,
     smoothClosedPolygon:p=>p,
     setTimeout:f=>callback=f,clearTimeout:noop,
-    C:{Rectangle:{fromDegrees:(...s)=>s},GeographicTilingScheme:class{},UrlTemplateImageryProvider:class{constructor(){this.errorEvent={addEventListener:noop}}},Credit:class{},Color:{fromCssColorString:s=>s}},
+    C:{Rectangle:{fromDegrees:(...s)=>s},GeographicTilingScheme:class{},UrlTemplateImageryProvider:class{requestImage(){return "original"}constructor(){this.errorEvent={addEventListener:noop}}},Credit:class{},Color:{fromCssColorString:s=>s}},
     viewer:{imageryLayers:{remove(old){layers.splice(layers.indexOf(old),1)},addImageryProvider(provider){const layer={provider,show:true};layers.push(layer);return layer}},scene:{globe:{},sun:{},moon:{},requestRender:noop}},
-    window:{PayPlayTurf:{async create(){return {install:noop}},createMarked(){return {install:noop,update(areas){const key=JSON.stringify(areas.map(a=>[a.type,a.points]));if(key===baseKey)return false;baseKey=key;return true}}}}},
+    window:{},
     state,courseMeta:{id,imagery:'orthophoto'},
-    fetch:async()=>({ok:true,json:async()=>metadata}),document:{createElement:node,querySelector:()=>tools},
+    fetch:async()=>({ok:true,json:async()=>grid}),document:{createElement:node,querySelector:()=>tools},
     Image:MockImage,Path2D:MockPath,
     $:()=>info,imageryOriginalPreview:false,defaultVisualSettings:state.visualSettings,
     drawAreasAndAxis:noop,status:noop,console
   };
   vm.createContext(env);
+  vm.runInContext(read('pay-play.js'),env);
+  env.window.PayPlayTurf.create=async()=>({install:noop});
   await vm.runInContext(detailSource+'\nconst makeDetail=createDetail;\n'+loader+'\nloadOrthophoto()',env);
-  if(id==='mosjobanan'){assert.equal(layers.length,1);continue;}
+  if(id==='mosjobanan' && grid===metadata){assert.equal(layers.length,1);continue;}
   assert.equal(layers.length,3);
   const original=layers[0],summer=layers[1];
   let detailed=layers[2];
@@ -55,6 +67,17 @@ for(const id of ['pay-and-play','gustavsvik','mosjobanan']) {
   // Actual polygon changes still refresh the affected imagery layers.
   state.areas[0].points[0][1]+=.00005;
   refresh();assert.notEqual(layers[2],detailed);
-  if(id==='gustavsvik')assert.notEqual(layers[1],summer);
+  if(id!=='pay-and-play')assert.notEqual(layers[1],summer);
+  if(grid===mosjoGrid){
+    assert.equal(summer.provider.requestImage(5,10,4),'original');
+    // A throttled request inside the projected fairway must reach the renderer.
+    env.C.Resource=class {fetchImage(){return undefined}};
+    assert.equal(summer.provider.requestImage(6,10,4),undefined);
+    detailed=layers[2];
+    state.axes[3]=clone(state.axes[1]);refresh();
+    assert.equal(layers[2],detailed);
+    state.boundary[0][0]+=.00002;refresh();
+    assert.notEqual(layers[2],detailed);
+  }
   console.log(id+' measurement drags preserve imagery; saved geometry still refreshes');
 }

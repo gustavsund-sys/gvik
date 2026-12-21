@@ -99,30 +99,52 @@
     }
     return {draw,install};
   }
-  // The main course uses its live polygons rather than the Pay & Play
-  // photograph's fixed footprint. All paths are in level-4 image pixels.
-  function createMarked(bounds,smoothGreen) {
+  // Mosjö has dark fairways and very bright dormant grass. Compress the
+  // latter separately, keeping local contrast and the original shadows.
+  function summerMosjo(pixels,mask) {
+    for(let i=0;i<pixels.length;i+=4) {
+      if(!mask[i+3] || !pixels[i+3])continue;
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      const light=.25*r+.65*g+.10*b;
+      const marked=mask[i+1]>=128;
+      // Cool shadows can be as bright as the deep green turf on holes 4–9.
+      const sun=ramp(light,48,62)*Math.max(ramp(g-b,0,4),ramp(light,60,74));
+      const grass=marked ? ramp(g-b,-8,0) : ramp(g-b,-1,6)*(1-ramp(r-g,14,26));
+      const mix=mask[i+3]/255*grass*sun*(1-ramp(light,150,185));
+      mask[i+3]=255*mix;
+      if(!mix)continue;
+      const dry=ramp(r-g,-9,4);
+      const tone=marked ? 95+mask[i]*.19 : 91;
+      const value=tone+(light-75)*(.65-.31*dry)-dry*11;
+      pixels[i]+=mix*(value-(marked?29:26)+dry*6+.12*(r-g+10)-r);
+      pixels[i+1]+=mix*(value-g);
+      pixels[i+2]+=mix*(.53*value+4+.18*(b-g+10)-b);
+    }
+  }
+  // Live polygons are projected onto the level-4 grid of each orthophoto.
+  function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false) {
     const [west,south,east,north]=bounds;
     let shapes=[],signature;
-    function update(areas) {
+    function update(areas,boundary=[]) {
+      if(mosjo && boundary.length>=3)areas=[{type:'rough',points:boundary},...areas];
       const key=JSON.stringify(areas.map(a=>[a.type,a.points]));
       if(key===signature)return false;
       const next=[];
-      for(const type of ['fairway','tee','green','bunker','water']) {
+      for(const type of ['rough','fairway','tee','green','bunker','water']) {
         for(const area of areas) {
           if(area.type!==type || !Array.isArray(area.points) || area.points.length<3)continue;
           const path=new Path2D();
           const points=type==='green'?smoothGreen(area.points):area.points;
           let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
           points.forEach(([lon,lat],i)=>{
-            const x=(lon-west)*16384/(east-west),y=(north-lat)*8192/(north-south);
+            const x=(lon-west)*width/(east-west),y=(north-lat)*height/(north-south);
             if(i)path.lineTo(x,y);else path.moveTo(x,y);
             left=Math.min(left,x);right=Math.max(right,x);
             top=Math.min(top,y);bottom=Math.max(bottom,y);
           });
           path.closePath();
           const turf=type!=='bunker'&&type!=='water';
-          const pad=turf?(type==='tee'?84:168):2;
+          const pad=!turf ? 2 : mosjo ? 0 : (type==='tee' ? 84 : 168);
           next.push({path,type,turf,pad,left:left-pad,right:right+pad,top:top-pad,bottom:bottom+pad});
         }
       }
@@ -145,7 +167,7 @@
       // Red encodes target grass tone. Fade the rough outside playing
       // surfaces, then clip out water and sand before colouring the turf.
       ctx.strokeStyle='#3b0000';
-      for(const {path,turf,pad} of visible)if(turf) {
+      for(const {path,turf,pad} of visible)if(turf && pad) {
         for(let band=12;band>=1;band--) {
           ctx.globalAlpha=(13-band)*.025;
           ctx.lineWidth=2*pad*band/12;
@@ -154,7 +176,10 @@
       }
       ctx.globalAlpha=1;
       for(const {path,type,turf} of visible) {
-        if(turf) {
+        if(type==='rough') {
+          ctx.fillStyle='#3b0000';
+          ctx.fill(path);
+        } else if(turf) {
           ctx.fillStyle=type==='green'?'#a3ff00':type==='tee'?'#7bff00':'#4aff00';
           ctx.fill(path);
         } else {
@@ -173,11 +198,12 @@
       // Keep neutral paths and gravel in the unmarked margins.
       for(let i=0;i<coverage.length;i+=4) {
         if(coverage[i+2])coverage[i+3]=0;
-        else if(coverage[i+3] && coverage[i+1]<128)
+        else if(!mosjo && coverage[i+3] && coverage[i+1]<128)
           coverage[i+3]*=ramp(photo.data[i+1]-photo.data[i+2],0,7);
       }
       const labels=detail?.label(coverage,x0,y0,scale,photo.data);
-      grade(photo.data,coverage,coverage);
+      if(mosjo)summerMosjo(photo.data,coverage);
+      else grade(photo.data,coverage,coverage);
       if(labels)detail.finish(photo.data,labels,scale,x0,y0);
       ctx.putImageData(photo,0,0);
       if(detail && scale===2)return detail.render(ctx.canvas,photo.data,coverage,labels,x0,y0);

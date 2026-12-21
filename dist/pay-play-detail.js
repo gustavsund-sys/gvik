@@ -1,7 +1,7 @@
-// Display-only 2x preview for the shared May 2026 orthophoto.
+// Display-only 2x preview for the May 2026 orthophotos.
 // The atlas contains high-pass samples of generated fairway, green and sand.
 // Only surface detail comes from it. All geometry is in the source grid.
-export async function createDetail(url, bounds, smoothGreen) {
+export async function createDetail(url, bounds, smoothGreen, [width,height]=[16384,8192], mosjo=false) {
   const image = new Image();
   image.src = url;
   await image.decode();
@@ -23,7 +23,7 @@ export async function createDetail(url, bounds, smoothGreen) {
   // remains the exact clip, including on bunkers that span several tiles.
   function bunkerRim(points) {
     const rim=smoothGreen(points).map(([lon,lat])=>[
-      (lon-west)*16384/(east-west),(north-lat)*8192/(north-south)
+      (lon-west)*width/(east-west),(north-lat)*height/(north-south)
     ]);
     const samples=[];
     let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
@@ -68,11 +68,11 @@ export async function createDetail(url, bounds, smoothGreen) {
     const green=area.type==='green';
     const line=axis?.length>=2 ? axis : points;
     const [lon,lat]=line[0], [endLon,endLat]=line[line.length-1];
-    const heading=Math.atan2((lat-endLat)*8192/(north-south),(endLon-lon)*16384/(east-west));
+    const heading=Math.atan2((lat-endLat)*height/(north-south),(endLon-lon)*width/(east-west));
     const angle=heading+(green ? .42 : .67)*(area.hole%2 ? 1 : -1);
-    const c=Math.cos(angle),s=Math.sin(angle), step=green ? 6 : 21;
-    const xs=points.map(p=>(p[0]-west)*16384/(east-west));
-    const ys=points.map(p=>(north-p[1])*8192/(north-south));
+    const c=Math.cos(angle),s=Math.sin(angle), step=mosjo ? (green ? 4 : 12) : (green ? 6 : 21);
+    const xs=points.map(p=>(p[0]-west)*width/(east-west));
+    const ys=points.map(p=>(north-p[1])*height/(north-south));
     const x=(Math.min(...xs)+Math.max(...xs))/2, y=(Math.min(...ys)+Math.max(...ys))/2;
     const radius=Math.hypot(Math.max(...xs)-x,Math.max(...ys)-y)+step;
     const bands=new Path2D();
@@ -94,7 +94,15 @@ export async function createDetail(url, bounds, smoothGreen) {
     const direction=area=>{
       if(area.type!=='fairway' && area.type!=='green')return null;
       const axis=defaultAxes[area.hole];
-      return axis?.length>=2 ? [axis[0],axis[axis.length-1]] : null;
+      if(axis?.length>=2)return [axis[0],axis[axis.length-1]];
+      // Several Mosjö holes have no saved axis. Use the fixed tee and
+      // green polygons, independent of the selected tee or measuring points.
+      if(!mosjo)return null;
+      const center=points=>[0,1].map(k=>points.reduce((sum,p)=>sum+p[k],0)/points.length);
+      const hole=areas.filter(a=>a.hole===area.hole && a.points?.length>=3);
+      const tees=hole.filter(a=>a.type==='tee').map(a=>center(a.points));
+      const green=hole.find(a=>a.type==='green');
+      return tees.length && green ? [center(tees),center(green.points)] : null;
     };
     const key = JSON.stringify(surfaceAreas.map(a=>[a.type,a.hole,a.points,direction(a)]));
     if (key === signature) return false;
@@ -108,7 +116,7 @@ export async function createDetail(url, bounds, smoothGreen) {
         const points = type === 'green' ? smoothGreen(area.points) : area.points;
         let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
         points.forEach(([lon,lat],i) => {
-          const x = (lon-west)*16384/(east-west), y = (north-lat)*8192/(north-south);
+          const x = (lon-west)*width/(east-west), y = (north-lat)*height/(north-south);
           left=Math.min(left,x); right=Math.max(right,x);
           top=Math.min(top,y); bottom=Math.max(bottom,y);
           if (!i) path.moveTo(x,y);
@@ -185,7 +193,7 @@ export async function createDetail(url, bounds, smoothGreen) {
         ctx.fillStyle=type==='green'?'#00bd00':'#bc0000';
         ctx.fill(bands);
       }
-      ctx.lineWidth=type==='green'?10:type==='fairway'?6:4;
+      ctx.lineWidth=type==='green'?(mosjo?6:10):type==='fairway'&&!mosjo?6:4;
       ctx.strokeStyle=type==='green'?'#009000':type==='fairway'?'#900000':'#000090';
       ctx.stroke(path);
       ctx.restore();
