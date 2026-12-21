@@ -124,3 +124,9 @@ for(const scale of [.5,1,2]){
   assert.equal(seam[r]+seam[r+1],255);
 }
 console.log('Mosjö fairway edges fade continuously across tile seams');
+
+// Sun-dried rough should look warmer than the cut turf, yet retain green.
+const dryGrass=[140,132,120], longGrass=sample(dryGrass,[59,0,0,255]);
+assert.ok(longGrass[1]>longGrass[0] && longGrass[1]-longGrass[0]<12);
+assert.ok(sample(dryGrass)[1]-sample(dryGrass)[0]>15);
+assert.deepEqual(sample([67,80,68],[59,0,0,255]),[65,91,52]);

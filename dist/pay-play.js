@@ -119,11 +119,14 @@
       mask[i+3]=255*mix;
       if(!mix)continue;
       const dry=ramp(r-g,-9,4)*ramp(light,76,108);
+      // Restore some straw colour in the bright, warm patches of long grass.
+      // Keep dark rough and shadows cool, and fade out before the cut line.
+      const straw=dry*ramp(light,85,145)*ramp(g-b,0,4)*(1-ramp(marked,0,.5));
       const tone=91+marked*(4+mask[i]*.19);
       const value=tone+(light-75)*(.56-.23*dry)-dry*10-shade*(8+marked*14);
-      pixels[i]+=mix*(value-(26+3*marked)+dry*6+.08*(r-g+10)-r);
-      pixels[i+1]+=mix*(value-g);
-      pixels[i+2]+=mix*(.53*value+4+shade*8+.08*(b-g+10)-b);
+      pixels[i]+=mix*(value-(26+3*marked)+dry*6+straw*26+.08*(r-g+10)-r);
+      pixels[i+1]+=mix*(value+straw*13-g);
+      pixels[i+2]+=mix*(.53*value+4+shade*8+straw*6+.08*(b-g+10)-b);
     }
   }
   // Fade only the fairway mask. Five level-4 pixels on each side of

@@ -113,7 +113,7 @@ async function loadOrthophoto(){
     const span=m.tileSize*2**4; // Masks and mower passes use level-4 pixels.
     const rasterSize=[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     try {
-      await import('./pay-play.js?v=8');
+      await import('./pay-play.js?v=9');
       const turf=markedCourse
         ? window.PayPlayTurf.createMarked(m.bounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
