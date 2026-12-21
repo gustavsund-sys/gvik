@@ -90,23 +90,123 @@
       return ctx.canvas;
     }
     function install(provider,C,template,detail) {
-      const original=provider.requestImage.bind(provider);
-      provider.requestImage=(x,y,z,request)=>{
-        const scale=2**(z-3), span=512/scale;
+      installTiles(provider,C,template,(x,y,scale)=>{
+        const span=512/scale;
         const left=x*span-672,top=y*span-928;
-        if(left>=width || top>=height || left+span<=0 || top+span<=0)
-          return original(x,y,z,request);
-        // Request a top-down HTMLImageElement. Cesium's ImageBitmap loader can
-        // flip rows for WebGL. Preserve undefined for throttled requests.
-        const url=template.replace('{z}',z).replace('{x}',x).replace('{y}',y);
-        const pending=new C.Resource({url,request}).fetchImage({preferImageBitmap:false});
-        return pending?.then(image=>{
-          try {return draw(image,left,top,scale,z>=2?detail:undefined)}
-          catch (error) {console.warn('Visar ursprunglig kartbild',error);return image}
-        });
-      };
+        if(left>=width || top>=height || left+span<=0 || top+span<=0)return;
+        return image=>draw(image,left,top,scale,scale>=.5?detail:undefined);
+      });
     }
     return {draw,install};
   }
-  window.PayPlayTurf={create};
+  // The main course uses its live polygons rather than the Pay & Play
+  // photograph's fixed footprint. All paths are in level-4 image pixels.
+  function createMarked(bounds,smoothGreen) {
+    const [west,south,east,north]=bounds;
+    let shapes=[],signature;
+    function update(areas) {
+      const key=JSON.stringify(areas.map(a=>[a.type,a.points]));
+      if(key===signature)return false;
+      const next=[];
+      for(const type of ['fairway','tee','green','bunker','water']) {
+        for(const area of areas) {
+          if(area.type!==type || !Array.isArray(area.points) || area.points.length<3)continue;
+          const path=new Path2D();
+          const points=type==='green'?smoothGreen(area.points):area.points;
+          let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+          points.forEach(([lon,lat],i)=>{
+            const x=(lon-west)*16384/(east-west),y=(north-lat)*8192/(north-south);
+            if(i)path.lineTo(x,y);else path.moveTo(x,y);
+            left=Math.min(left,x);right=Math.max(right,x);
+            top=Math.min(top,y);bottom=Math.max(bottom,y);
+          });
+          path.closePath();
+          const turf=type!=='bunker'&&type!=='water';
+          const pad=turf?(type==='tee'?84:168):2;
+          next.push({path,type,turf,pad,left:left-pad,right:right+pad,top:top-pad,bottom:bottom+pad});
+        }
+      }
+      shapes=next;
+      signature=key;
+      return true;
+    }
+    function intersect(x,y,scale) {
+      const span=1024/scale;
+      return shapes.filter(a=>a.left<(x+1)*span && a.right>x*span &&
+        a.top<(y+1)*span && a.bottom>y*span);
+    }
+    function draw(source,x,y,scale,detail,visible=intersect(x,y,scale)) {
+      if(!visible.length)return source;
+      const ctx=context(512,512),x0=x*512,y0=y*512;
+      ctx.save();
+      ctx.translate(-x0,-y0);
+      ctx.scale(scale/2,scale/2);
+      ctx.lineJoin='round';
+      // Red encodes target grass tone. Fade the rough outside playing
+      // surfaces, then clip out water and sand before colouring the turf.
+      ctx.strokeStyle='#3b0000';
+      for(const {path,turf,pad} of visible)if(turf) {
+        for(let band=12;band>=1;band--) {
+          ctx.globalAlpha=(13-band)*.025;
+          ctx.lineWidth=2*pad*band/12;
+          ctx.stroke(path);
+        }
+      }
+      ctx.globalAlpha=1;
+      for(const {path,type,turf} of visible) {
+        if(turf) {
+          ctx.fillStyle=type==='green'?'#a3ff00':type==='tee'?'#7bff00':'#4aff00';
+          ctx.fill(path);
+        } else {
+          // Use an explicit exclusion channel, also for anti-aliased edges.
+          ctx.fillStyle=ctx.strokeStyle='#0000ff';
+          ctx.fill(path);
+          ctx.lineWidth=3;
+          ctx.stroke(path);
+        }
+      }
+      ctx.restore();
+      const coverage=ctx.getImageData(0,0,512,512).data;
+      ctx.clearRect(0,0,512,512);
+      ctx.drawImage(source,0,0);
+      const photo=ctx.getImageData(0,0,512,512);
+      // Keep neutral paths and gravel in the unmarked margins.
+      for(let i=0;i<coverage.length;i+=4) {
+        if(coverage[i+2])coverage[i+3]=0;
+        else if(coverage[i+3] && coverage[i+1]<128)
+          coverage[i+3]*=ramp(photo.data[i+1]-photo.data[i+2],0,7);
+      }
+      const labels=detail?.label(coverage,x0,y0,scale,photo.data);
+      grade(photo.data,coverage,coverage);
+      if(labels)detail.finish(photo.data,labels,scale,x0,y0);
+      ctx.putImageData(photo,0,0);
+      if(detail && scale===2)return detail.render(ctx.canvas,photo.data,coverage,labels,x0,y0);
+      return ctx.canvas;
+    }
+    function install(provider,C,template,detail) {
+      installTiles(provider,C,template,(x,y,scale)=>{
+        const visible=intersect(x,y,scale);
+        if(!visible.some(a=>a.type!=='water' && (a.turf||detail)))return;
+        return image=>draw(image,x,y,scale,scale>=.5?detail:undefined,visible);
+      });
+    }
+    return {update,draw,install};
+  }
+
+  function installTiles(provider,C,template,renderer) {
+    const original=provider.requestImage.bind(provider);
+    provider.requestImage=(x,y,z,request)=>{
+      const draw=renderer(x,y,2**(z-3));
+      if(!draw)return original(x,y,z,request);
+      // Cesium may flip ImageBitmap rows. Request top-down pixels and
+      // preserve undefined when Cesium throttles a request.
+      const url=template.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+      const pending=new C.Resource({url,request}).fetchImage({preferImageBitmap:false});
+      return pending?.then(image=>{
+        try {return draw(image)}
+        catch(error) {console.warn('Visar ursprunglig kartbild',error);return image}
+      });
+    };
+  }
+  window.PayPlayTurf={create,createMarked};
 })();

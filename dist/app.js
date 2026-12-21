@@ -101,15 +101,23 @@ async function loadOrthophoto(){
   };
   const original=addLayer(new C.UrlTemplateImageryProvider(options));
   orthophotoLayer=original;
-  if(courseMeta.id==='pay-and-play' && m.tileSize===512 && m.levelZeroTilesX===2 &&
+  const markedCourse=courseMeta.id==='gustavsvik';
+  if((markedCourse || courseMeta.id==='pay-and-play') && m.tileSize===512 && m.levelZeroTilesX===2 &&
      m.levelZeroTilesY===1 && m.date==='2026-05-02' &&
      m.bounds.join(',')==='15.194,59.2415,15.24,59.2545') {
     try {
-      await import('./pay-play.js?v=4');
-      const turf=await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
-      const adjusted=new C.UrlTemplateImageryProvider(options);
-      turf.install(adjusted,C,options.url);
-      const summer=addLayer(adjusted);
+      await import('./pay-play.js?v=5');
+      const turf=markedCourse
+        ? window.PayPlayTurf.createMarked(m.bounds,smoothClosedPolygon)
+        : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
+      const surfaces=()=>state.areas.filter(area=>validHole(area.hole));
+      const buildLayer=detail=>{
+        const provider=new C.UrlTemplateImageryProvider(options);
+        turf.install(provider,C,options.url,detail);
+        return addLayer(provider);
+      };
+      turf.update?.(surfaces());
+      let summer=buildLayer();
       const button=document.createElement('button');
       button.type='button';
       button.id='turf-preview-toggle';
@@ -127,38 +135,44 @@ async function loadOrthophoto(){
       const note=document.createElement('p');
       const description='Sommarvy med digitalt förbättrat gräs. Bilden visar inte banans aktuella skick.';
       info.append(note);
-      let detailed, detailButton, useDetail=false;
+      let detail, detailed, detailButton, useDetail=false;
       if(query.get('detail')==='2' && m.maximumLevel===4) {
         try {
-          const {createDetail}=await import('./pay-play-detail.js?v=3');
-          const detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon);
-          const buildLayer=()=>{
-            const provider=new C.UrlTemplateImageryProvider(options);
-            turf.install(provider,C,options.url,detail);
-            return addLayer(provider);
-          };
-          detail.update(state.areas.filter(area=>validHole(area.hole)),state.axes);
-          detailed=buildLayer();
+          const {createDetail}=await import('./pay-play-detail.js?v=4');
+          detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon);
+          detail.update(surfaces(),state.axes);
+          detailed=buildLayer(detail);
           useDetail=true;
           detailButton=document.createElement('button');
           detailButton.type='button';
           detailButton.onclick=()=>{useDetail=!useDetail;applyVisualSettings()};
           button.after(detailButton);
-          // Rebuild cached tiles only when the editor changes surface geometry.
-          let timer;
-          refreshDetail=()=>{
-            clearTimeout(timer);
-            timer=setTimeout(()=>{
-              try {
-                if(!detail.update(state.areas.filter(area=>validHole(area.hole)),state.axes))return;
-                const old=detailed;
-                detailed=buildLayer();
-                viewer.imageryLayers.remove(old);
-                applyVisualSettings();
-              } catch(error) {console.warn('Kunde inte uppdatera detaljvyn',error)}
-            },250);
-          };
         } catch(error) {console.warn('Visar sommarvy i 1×',error)}
+      }
+      if(turf.update || detailed) {
+        let timer;
+        refreshDetail=()=>{
+          clearTimeout(timer);
+          timer=setTimeout(()=>{
+            try {
+              const areas=surfaces();
+              const baseChanged=turf.update?.(areas);
+              const detailChanged=detailed && detail.update(areas,state.axes);
+              if(!baseChanged && !detailChanged)return;
+              if(baseChanged) {
+                const old=summer;
+                summer=buildLayer();
+                viewer.imageryLayers.remove(old);
+              }
+              if(detailed && (baseChanged || detailChanged)) {
+                const old=detailed;
+                detailed=buildLayer(detail);
+                viewer.imageryLayers.remove(old);
+              }
+              applyVisualSettings();
+            } catch(error) {console.warn('Kunde inte uppdatera kartbilden',error)}
+          },250);
+        };
       }
       turfPreview=enabled=>{
         if(detailed) {

@@ -1,4 +1,4 @@
-// Display-only 2x preview for the 2026 Pay & Play orthophoto.
+// Display-only 2x preview for the shared May 2026 orthophoto.
 // The atlas contains high-pass samples of generated fairway, green and sand.
 // Only surface detail comes from it. All geometry is in the source grid.
 export async function createDetail(url, bounds, smoothGreen) {
@@ -96,14 +96,17 @@ export async function createDetail(url, bounds, smoothGreen) {
         const path = new Path2D();
         if(type==='bunker')rims.push(bunkerRim(area.points));
         const points = type === 'green' ? smoothGreen(area.points) : area.points;
+        let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
         points.forEach(([lon,lat],i) => {
           const x = (lon-west)*16384/(east-west), y = (north-lat)*8192/(north-south);
+          left=Math.min(left,x); right=Math.max(right,x);
+          top=Math.min(top,y); bottom=Math.max(bottom,y);
           if (!i) path.moveTo(x,y);
           else path.lineTo(x,y);
         });
         path.closePath();
         const bands=type==='fairway'||type==='green' ? passes(area,points,axes[area.hole]) : null;
-        next.push({path,color,type,bands});
+        next.push({path,color,type,bands,left,top,right,bottom});
       }
     }
 
@@ -155,12 +158,14 @@ export async function createDetail(url, bounds, smoothGreen) {
     }
   }
   function label(coverage,x0,y0,scale=2,original) {
-    if (!paths.length) return;
+    const visible=paths.filter(a=>a.right*scale>=2*x0 && a.left*scale<=2*(x0+w) &&
+      a.bottom*scale>=2*y0 && a.top*scale<=2*(y0+w));
+    if (!visible.length) return;
     canvas.width = canvas.height = w;
     ctx.translate(-x0,-y0);
     ctx.scale(scale/2,scale/2);
     ctx.lineJoin='round';
-    for (const {path,color,type,bands} of paths) {
+    for (const {path,color,type,bands} of visible) {
       ctx.fillStyle = color;
       ctx.fill(path);
       if(type==='water') continue;
