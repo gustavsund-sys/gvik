@@ -81,7 +81,7 @@
       const photo=ctx.getImageData(0,0,w,h);
       const labels=detail?.label(coverage,(left+672)*scale,(top+928)*scale,scale,photo.data);
       grade(photo.data,coverage,colors);
-      if(labels) detail.finish(photo.data,labels,scale);
+      if(labels) detail.finish(photo.data,labels,scale,(left+672)*scale,(top+928)*scale);
       ctx.putImageData(photo,0,0);
       if(detail && scale===2) {
         try {return detail.render(ctx.canvas,photo.data,coverage,labels,(left+672)*scale,(top+928)*scale)}

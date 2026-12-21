@@ -18,7 +18,51 @@ export async function createDetail(url, bounds, smoothGreen) {
     Math.round(4*Math.sin(i*Math.PI*14/1024)+3*Math.sin(i*Math.PI*6/1024)));
 
   const [west,south,east,north] = bounds;
-  let paths = [], signature;
+  let paths = [], bunkers = [], signature;
+  // Sample a rounded line just for the rake direction. The editor polygon
+  // remains the exact clip, including on bunkers that span several tiles.
+  function bunkerRim(points) {
+    const rim=smoothGreen(points).map(([lon,lat])=>[
+      (lon-west)*16384/(east-west),(north-lat)*8192/(north-south)
+    ]);
+    const samples=[];
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+    rim.forEach(([x,y],i)=>{
+      const [u,v]=rim[(i+1)%rim.length];
+      const length=Math.hypot(u-x,v-y), count=Math.ceil(length/2);
+      for(let j=0;j<count;j++) {
+        const t=(j+.5)/count;
+        samples.push(x+(u-x)*t,y+(v-y)*t,length/count);
+      }
+      left=Math.min(left,x); right=Math.max(right,x);
+      top=Math.min(top,y); bottom=Math.max(bottom,y);
+    });
+    return {left,top,right,bottom,samples:new Float32Array(samples)};
+  }
+  // A smooth distance to the rim bends the rake tracks around the ends.
+  // Integrate inverse eighth powers instead of switching nearest edges at
+  // the centreline. The seventh root converts the line integral to pixels.
+  function rake(x,y,scale) {
+    let total=0;
+    for(const rim of bunkers) {
+      if(x<rim.left-3||x>rim.right+3||y<rim.top-3||y>rim.bottom+3)continue;
+      const p=rim.samples;
+      for(let i=0;i<p.length;i+=3) {
+        const dx=x-p[i],dy=y-p[i+1],q=1/(1+dx*dx+dy*dy);
+        total+=p[i+2]*q*q*q*q;
+      }
+    }
+    if(!total)return 0;
+    const d=Math.pow(total,-1/7);
+    const drift=.55*Math.sin(.11*x+.06*y)+.35*Math.sin(.14*y-.05*x);
+    const track=d+drift+.5*Math.sin(.41*d+.025*x);
+    // Let some strokes fade or cross an earlier pass, avoiding regular rings.
+    const strength=.66+.31*Math.sin(.12*x-.16*y)+.23*Math.sin(.29*d+.08*y);
+    const broad=7*Math.sin(track*.94)+2*Math.sin(track*1.88);
+    const phase=2.94*track+.66*Math.sin(.18*x+.13*y);
+    const fine=scale===2 ? 10*Math.sin(phase)+4*Math.sin(2*phase) : 0;
+    return ramp(d,1.3,3.8)*strength*(broad+fine)-18*(1-ramp(d,1,3.5));
+  }
   // Draw alternating mower passes in map coordinates so adjacent tiles agree.
   function passes(area,points,axis) {
     const green=area.type==='green';
@@ -44,12 +88,13 @@ export async function createDetail(url, bounds, smoothGreen) {
   function update(areas,axes={}) {
     const key = JSON.stringify([areas.map(a=>[a.type,a.hole,a.points]),axes]);
     if (key === signature) return false;
-    const next = [];
+    const next = [], rims=[];
     // Paint more specific surfaces last. Use the same green as the editor.
     for (const [type,color] of [['fairway','#f00'],['green','#0f0'],['bunker','#00f'],['water','#000']]) {
       for (const area of areas) {
         if (area.type !== type || !area.points || area.points.length < 3) continue;
         const path = new Path2D();
+        if(type==='bunker')rims.push(bunkerRim(area.points));
         const points = type === 'green' ? smoothGreen(area.points) : area.points;
         points.forEach(([lon,lat],i) => {
           const x = (lon-west)*16384/(east-west), y = (north-lat)*8192/(north-south);
@@ -63,6 +108,7 @@ export async function createDetail(url, bounds, smoothGreen) {
     }
 
     paths = next;
+    bunkers = rims;
     signature = key;
     return true;
   }
@@ -81,7 +127,7 @@ export async function createDetail(url, bounds, smoothGreen) {
   }
   // Channel specifies the surface. Intensity distinguishes the two mowing
   // directions and the narrow inside edge. Keep photographic light variation.
-  function finish(p,labels,scale) {
+  function finish(p,labels,scale,x0,y0) {
     for(let i=0;i<p.length;i+=4) {
       if(!labels[i+3])continue;
       const r=p[i],g=p[i+1],b=p[i+2], light=.25*r+.65*g+.10*b;
@@ -90,10 +136,11 @@ export async function createDetail(url, bounds, smoothGreen) {
       const grass=labels[i],green=labels[i+1],sand=labels[i+2];
       if(sand>=128) {
         const mix=daylight*ramp(light,72,103)*(1-ramp(g-r,1,16));
-        const tone=180+.28*(light-150)+.12*(sand-255);
+        const relief=scale===1 ? rake(2*(x0+(i/4)%w+.5),2*(y0+Math.floor(i/stride)+.5),scale) : 0;
+        const tone=166+.34*(light-150)+.09*(sand-255)+relief;
         p[i]+=mix*(tone+13-r);
         p[i+1]+=mix*(tone+4-g);
-        p[i+2]+=mix*(tone-16-b);
+        p[i+2]+=mix*(tone-14-b);
       } else if(grass>=128 || green>=128) {
         const mix=daylight*ramp(g-b,4,22)*ramp(g-r,0,12);
         const putting=green>=128,level=putting?green:grass;
@@ -139,11 +186,15 @@ export async function createDetail(url, bounds, smoothGreen) {
   function render(source, p, coverage, labels, x0, y0) {
     if (source.width !== w || source.height !== w) return source;
     let result, out, photo;
-    for (let y=1; y<w-1; y++) for (let x=1; x<w-1; x++) {
+    for (let y=0; y<w; y++) for (let x=0; x<w; x++) {
       const i = y*stride+x*4;
       const marked = labels && labels[i+3] >= 128;
       if (!marked && !coverage[i+3]) continue;
       const sand = marked && labels[i+2] >= 128;
+      // Sand relief uses world coordinates and must reach the tile boundary.
+      // Skip only the 3x3 prediction there, where neighbours are missing.
+      const boundary = x===0 || y===0 || x===w-1 || y===w-1;
+      if (boundary && !sand) continue;
       const green = marked && labels[i+1] >= 128;
       if (marked && !sand && !green && labels[i] < 128) continue;
       const r=p[i], g=p[i+1], b=p[i+2], light=.25*r+.65*g+.1*b;
@@ -161,20 +212,21 @@ export async function createDetail(url, bounds, smoothGreen) {
       // half-size copy. Predict four luminance offsets, limiting edge halos.
       for (let v=0; v<2; v++) for (let u=0; u<2; u++) {
         const a=u?4:-4, d=v?stride:-stride;
-        const prediction=.097*(p[center+a]+p[center+d]-2*g)
+        const prediction=boundary ? 0 : .097*(p[center+a]+p[center+d]-2*g)
           -.456*(p[center-a]+p[center-d]-2*g)
           +.003*(p[center+a+d]-g)+.205*(p[center-a-d]-g)
           +.007*(p[center+a-d]+p[center-a+d]-2*g);
         const j=((2*y+v)*2*w+2*x+u)*4;
-        const edge=Math.max(-10,Math.min(10,g+prediction-pixels[j+1]));
+        const edge=boundary ? 0 : Math.max(-10,Math.min(10,g+prediction-pixels[j+1]));
         // Global pixel phase keeps the material stationary during camera moves.
         const tx=2*(x+x0)+u, ty=2*(y+y0)+v;
         const X=tx+wave[ty&1023], Y=ty+wave[tx&1023];
-        const grain = sand ? (texture[16448+(X%40)+128*(Y%40)]*1.6
-            +texture[16448+((ty>>1)%40)+128*((tx>>1)%40)]*1.1)
+        const grain = sand ? (texture[16448+(X%40)+128*(Y%40)]*3.2
+            +texture[16448+((ty>>1)%40)+128*((tx>>1)%40)]*1.7)
           : green ? texture[16384+(X&63)+128*(Y&63)]*2.2
           : (texture[(X&127)+128*(Y&127)] + .6*texture[((Y>>1)&127)+128*((X>>1)&127)])*(marked?3.5:3);
-        const delta=mix*(edge+Math.max(-12,Math.min(12,grain)));
+        const relief=sand ? rake((tx+.5)/2,(ty+.5)/2,2) : 0;
+        const delta=mix*(edge+Math.max(-12,Math.min(12,grain))+relief);
         pixels[j]+=delta;
         pixels[j+1]+=delta;
         pixels[j+2]+=delta;

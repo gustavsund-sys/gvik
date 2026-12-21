@@ -103,7 +103,7 @@ async function loadOrthophoto(){
      m.levelZeroTilesY===1 && m.date==='2026-05-02' &&
      m.bounds.join(',')==='15.194,59.2415,15.24,59.2545') {
     try {
-      await import('./pay-play.js?v=3');
+      await import('./pay-play.js?v=4');
       const turf=await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
       const adjusted=new C.UrlTemplateImageryProvider(options);
       turf.install(adjusted,C,options.url);
@@ -128,7 +128,7 @@ async function loadOrthophoto(){
       let detailed, detailButton, useDetail=false;
       if(query.get('detail')==='2' && m.maximumLevel===4) {
         try {
-          const {createDetail}=await import('./pay-play-detail.js?v=2');
+          const {createDetail}=await import('./pay-play-detail.js?v=3');
           const detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon);
           const buildLayer=()=>{
             const provider=new C.UrlTemplateImageryProvider(options);
