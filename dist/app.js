@@ -116,27 +116,35 @@ async function loadOrthophoto(){
   // Install just one layer, after the best available summer view is ready.
   const mosjo=courseMeta.id==='mosjobanan';
   const markedCourse=courseMeta.id==='gustavsvik'||mosjo;
+  // The crop reuses the original aligned tiles and their pixel coordinates.
+  const source=m.sourceGrid;
+  const cropped=mosjo && m.maximumLevel===2 && m.levelZeroTilesX===2 && m.levelZeroTilesY===3 &&
+    m.bounds.join(',')==='15.131139163328385,59.173432092079125,15.15311029841672,59.190289592298896' &&
+    source?.bounds?.join(',')==='15.131139163328385,59.15657459185935,15.175081433505058,59.20152792577875' &&
+    source.rasterSize?.join(',')==='8192,16384' && source.levelOffset===2 &&
+    source.tileOffset?.join(',')==='0,2';
   const matchesGrid=mosjo
-    ? m.levelZeroTilesX===1 && m.levelZeroTilesY===2 &&
-      m.bounds.join(',')==='15.131139163328385,59.15657459185935,15.175081433505058,59.20152792577875'
+    ? cropped || (m.levelZeroTilesX===1 && m.levelZeroTilesY===2 &&
+      m.bounds.join(',')==='15.131139163328385,59.15657459185935,15.175081433505058,59.20152792577875')
     : m.levelZeroTilesX===2 && m.levelZeroTilesY===1 &&
       m.bounds.join(',')==='15.194,59.2415,15.24,59.2545';
   if((markedCourse || courseMeta.id==='pay-and-play') && m.tileSize===512 &&
      m.date==='2026-05-02' && matchesGrid) {
     const span=m.tileSize*2**4; // Masks and mower passes use level-4 pixels.
-    const rasterSize=[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
+    const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
+    const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import('./pay-play.js?v=9');
+      await import('./pay-play.js?v=10');
       const turf=markedCourse
-        ? window.PayPlayTurf.createMarked(m.bounds,smoothClosedPolygon,rasterSize,mosjo)
+        ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
       const surfaces=()=>state.areas.filter(area=>validHole(area.hole));
       turf.update?.(surfaces(),state.boundary);
       let detail;
-      if(m.maximumLevel===4) {
+      if(m.maximumLevel===4 || cropped) {
         try {
           const {createDetail}=await import('./pay-play-detail.js?v=8');
-          const renderer=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon,rasterSize,mosjo);
+          const renderer=await createDetail('assets/pay-play-detail.webp?v=1',renderBounds,smoothClosedPolygon,rasterSize,mosjo);
           // Mowing follows the saved course layout, never the player's
           // movable distance-measuring points or selected tee.
           renderer.update(surfaces(),state.defaultAxes);
@@ -145,7 +153,7 @@ async function loadOrthophoto(){
       }
       const buildLayer=()=>{
         const provider=new C.UrlTemplateImageryProvider(options);
-        turf.install(provider,C,options.url,detail);
+        turf.install(provider,C,options.url,detail,cropped?source:undefined);
         return addLayer(provider);
       };
       orthophotoLayer=buildLayer();

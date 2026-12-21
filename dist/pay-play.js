@@ -285,20 +285,21 @@
       if(detail && scale===2)return detail.render(ctx.canvas,photo.data,coverage,labels,x0,y0);
       return ctx.canvas;
     }
-    function install(provider,C,template,detail) {
+    function install(provider,C,template,detail,sourceGrid) {
       installTiles(provider,C,template,(x,y,scale)=>{
         const visible=intersect(x,y,scale);
         if(!visible.some(a=>a.type!=='water' && (a.turf||detail)))return;
         return image=>draw(image,x,y,scale,scale>=.5?detail:undefined,visible);
-      });
+      },sourceGrid);
     }
     return {update,draw,install};
   }
 
-  function installTiles(provider,C,template,renderer) {
+  function installTiles(provider,C,template,renderer,sourceGrid) {
     const original=provider.requestImage.bind(provider);
     provider.requestImage=(x,y,z,request)=>{
-      const draw=renderer(x,y,2**(z-3));
+      const offset=sourceGrid?.tileOffset||[0,0],factor=2**z;
+      const draw=renderer(x+offset[0]*factor,y+offset[1]*factor,2**(z+(sourceGrid?.levelOffset||0)-3));
       if(!draw)return original(x,y,z,request);
       // Cesium may flip ImageBitmap rows. Request top-down pixels and
       // preserve undefined when Cesium throttles a request.

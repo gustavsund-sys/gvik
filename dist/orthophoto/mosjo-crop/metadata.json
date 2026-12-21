@@ -1,0 +1,45 @@
+{
+  "bounds": [
+    15.131139163328385,
+    59.173432092079125,
+    15.15311029841672,
+    59.190289592298896
+  ],
+  "tileSize": 512,
+  "maximumLevel": 2,
+  "levelZeroTilesX": 2,
+  "levelZeroTilesY": 3,
+  "sources": [
+    "o65575_5075_25_mr26.tif",
+    "o65600_5075_25_mr26.tif"
+  ],
+  "sourceResolutionMetres": 0.16,
+  "date": "2026-05-02",
+  "cacheVersion": "20260502-mosjo-crop1",
+  "sourceCRS": "EPSG:3006",
+  "tileCRS": "EPSG:4326",
+  "rasterSize": [
+    4096,
+    6144
+  ],
+  "tileCount": 126,
+  "attribution": "© Lantmäteriet, CC BY 4.0",
+  "processing": "RGB GeoTIFF mosaic reprojected to EPSG:4326; WebP quality 88; exact subset of source tile grid",
+  "sourceGrid": {
+    "bounds": [
+      15.131139163328385,
+      59.15657459185935,
+      15.175081433505058,
+      59.20152792577875
+    ],
+    "rasterSize": [
+      8192,
+      16384
+    ],
+    "levelOffset": 2,
+    "tileOffset": [
+      0,
+      2
+    ]
+  }
+}

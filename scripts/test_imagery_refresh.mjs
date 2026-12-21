@@ -11,23 +11,25 @@ const detailSource=read('pay-play-detail.js').replace('export async function cre
 const noop=()=>{};
 const metadata={tileSize:512,levelZeroTilesX:2,levelZeroTilesY:1,maximumLevel:4,date:'2026-05-02',bounds:[15.194,59.2415,15.24,59.2545]};
 const mosjoGrid={...metadata,levelZeroTilesX:1,levelZeroTilesY:2,bounds:[15.131139163328385,59.15657459185935,15.175081433505058,59.20152792577875]};
+const croppedGrid=JSON.parse(read('orthophoto/mosjo-crop/metadata.json'));
 class MockPath {moveTo(){}lineTo(){}closePath(){}}
 class MockImage {width=128;height=192;async decode(){}}
 const clone=o=>JSON.parse(JSON.stringify(o));
 
 for(const [id,grid,scenario] of [
   ['pay-and-play',metadata],['gustavsvik',metadata],['mosjobanan',mosjoGrid],
-  ['mosjobanan',metadata,'wrong-grid'],['mosjobanan',mosjoGrid,'legacy-link'],
+  ['mosjobanan',metadata,'wrong-grid'],['mosjobanan',mosjoGrid,'legacy-link'],['mosjobanan',croppedGrid],
   ['gustavsvik',metadata,'missing-detail']
 ]) {
   const layers=[],info={append(note){this.note=note}};
   const axes={1:[[15.20,59.247],[15.201,59.247],[15.202,59.247],[15.203,59.247]]};
   const state={areas:[{type:'fairway',hole:1,points:[[15.20,59.247],[15.202,59.247],[15.202,59.248],[15.20,59.248]]}],axes:clone(axes),defaultAxes:clone(axes),imagery:false,visualSettings:{brightness:1,contrast:1,saturation:1,gamma:1,atmosphere:0}};
-  if(grid===mosjoGrid){
+  if(grid===mosjoGrid || grid===croppedGrid){
     // Exercise the portrait grid and a hole without a saved direction.
-    const [lon,,,lat]=grid.bounds;
+    const originalBounds=(grid.sourceGrid||grid).bounds;
+    const [lon,,,lat]=originalBounds;
     const square=(x,y)=>[[x,y],[x+10,y],[x+10,y+10],[x,y+10]].map(([u,v])=>
-      [lon+u*(grid.bounds[2]-lon)/8192,lat-v*(lat-grid.bounds[1])/16384]);
+      [lon+u*(originalBounds[2]-lon)/8192,lat-v*(lat-originalBounds[1])/16384]);
     state.areas[0].points=square(3200,5500);
     state.areas.push({type:'tee',hole:3,points:square(2400,7300)},{type:'green',hole:3,points:square(2700,7400)});
     state.boundary=square(2500,7500);
@@ -94,10 +96,11 @@ for(const [id,grid,scenario] of [
   state.areas[0].points[0][1]+=.00005;
   refresh();assert.notEqual(layers[0],detailed);
   if(grid===mosjoGrid){
-    assert.equal(layers[0].provider.requestImage(5,10,4),'original');
+    const z=grid===croppedGrid?2:4,y=grid===croppedGrid?2:10;
+    assert.equal(layers[0].provider.requestImage(5,y,z),'original');
     // A throttled request inside the projected fairway must reach the renderer.
     env.C.Resource=class {fetchImage(){return undefined}};
-    assert.equal(layers[0].provider.requestImage(6,10,4),undefined);
+    assert.equal(layers[0].provider.requestImage(6,y,z),undefined);
     detailed=layers[0];
     state.axes[3]=clone(state.axes[1]);refresh();
     assert.equal(layers[0],detailed);
