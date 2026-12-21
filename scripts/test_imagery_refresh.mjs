@@ -103,3 +103,24 @@ assert.ok(sample(shadow,[59,0,0,255])[1]>shadow[1]+10);
 assert.deepEqual(sample(shadow,[0,0,0,255]),shadow);
 assert.deepEqual(sample(shadow,[0,0,255,0]),shadow);
 console.log('Mosjö fairway continuity, shade contrast and water protection passed');
+
+// A straight cut on a tile seam must produce the same ramp as one in
+// the middle of a tile. Sample the full transition at three zoom levels.
+const {featherFairway,fairwayRadius}=vm.runInNewContext(read('pay-play.js')
+  .replace('window.PayPlayTurf={create,createMarked};','return {featherFairway,fairwayRadius};'));
+for(const scale of [.5,1,2]){
+  const r=fairwayRadius(scale),size=512+2*r;
+  const row=cut=>{
+    const raw=new Uint8ClampedArray(4*size*size),out=new Uint8ClampedArray(4*512*512);
+    for(let y=0;y<size;y++)raw.fill(255,4*(size*y+cut+r),4*size*(y+1));
+    featherFairway(raw,out,r);
+    return Array.from({length:512},(_,x)=>out[4*(128*512+x)+3]);
+  };
+  const seam=row(512).slice(-r-1).concat(row(0).slice(0,r+1));
+  assert.deepEqual(seam,row(256).slice(255-r,257+r));
+  assert.equal(seam[0],0);
+  assert.equal(seam.at(-1),255);
+  assert.ok(seam.every((v,i)=>!i || v>seam[i-1]));
+  assert.equal(seam[r]+seam[r+1],255);
+}
+console.log('Mosjö fairway edges fade continuously across tile seams');

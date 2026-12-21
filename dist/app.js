@@ -113,7 +113,7 @@ async function loadOrthophoto(){
     const span=m.tileSize*2**4; // Masks and mower passes use level-4 pixels.
     const rasterSize=[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     try {
-      await import('./pay-play.js?v=7');
+      await import('./pay-play.js?v=8');
       const turf=markedCourse
         ? window.PayPlayTurf.createMarked(m.bounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
@@ -145,7 +145,7 @@ async function loadOrthophoto(){
       let detail, detailed, detailButton, useDetail=false;
       if(query.get('detail')==='2' && m.maximumLevel===4) {
         try {
-          const {createDetail}=await import('./pay-play-detail.js?v=7');
+          const {createDetail}=await import('./pay-play-detail.js?v=8');
           detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon,rasterSize,mosjo);
           // Mowing follows the saved course layout, never the player's
           // movable distance-measuring points or selected tee.
@@ -292,7 +292,8 @@ function drawAreasAndAxis(){
   clearEntities(areaEntities);clearEntities(axisEntities);mapLabelLayout=[];if(axisDragEntity){viewer.entities.remove(axisDragEntity);axisDragEntity=null}if(state.view==='overview'){drawOverviewRouting();drawGpsAxis();viewer.scene.requestRender();return}for(const entity of overviewRoutingEntities)entity.show=false;
   for(const area of state.areas.filter(a=>String(a.hole)===state.view)){
     const [color,label]=areaVisualStyle(area),labelPlacement=areaLabelPosition(area),displayName=(area.name||`${label} (Hål ${area.hole})`).trim(),selected=area.id===selectedAreaId,activeTee=document.body.classList.contains('user-mode')&&area.type==='tee'&&state.axisTees[state.view]===area.id,rounded=area.type==='green',feathered=area.type==='tee'||area.type==='green',renderPoints=rounded?smoothClosedPolygon(area.points):area.points,emphasis=selected||activeTee;
-    const polygon=viewer.entities.add({polygon:{hierarchy:C.Cartesian3.fromDegreesArray(renderPoints.flat()),material:areaMaterial(area,color,emphasis),outline:true,outlineColor:C.Color.fromCssColorString(color).withAlpha(emphasis?1:.42),heightReference:C.HeightReference.CLAMP_TO_GROUND,classificationType:C.ClassificationType.TERRAIN,zIndex:selected?12:8}});polygon.addProperty('areaId');polygon.areaId=area.id;areaEntities.push(polygon);if(feathered){const feather=[...renderPoints,renderPoints[0]];areaEntities.push(viewer.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArray(feather.flat()),width:activeTee?12:7,material:C.Color.fromCssColorString(color).withAlpha(activeTee?.3:.12),clampToGround:true,zIndex:selected?11:7}}))}
+    const softFairway=courseMeta.id==='mosjobanan' && area.type==='fairway' && !selected && turfPreview && turfEnabled && !imageryOriginalPreview;
+    const polygon=viewer.entities.add({polygon:{hierarchy:C.Cartesian3.fromDegreesArray(renderPoints.flat()),material:areaMaterial(area,color,emphasis),outline:!softFairway,outlineColor:C.Color.fromCssColorString(color).withAlpha(emphasis?1:.42),heightReference:C.HeightReference.CLAMP_TO_GROUND,classificationType:C.ClassificationType.TERRAIN,zIndex:selected?12:8}});polygon.addProperty('areaId');polygon.areaId=area.id;areaEntities.push(polygon);if(feathered){const feather=[...renderPoints,renderPoints[0]];areaEntities.push(viewer.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArray(feather.flat()),width:activeTee?12:7,material:C.Color.fromCssColorString(color).withAlpha(activeTee?.3:.12),clampToGround:true,zIndex:selected?11:7}}))}
     const showAreaLabel=!['fairway','water','bunker','green'].includes(area.type)&&(!document.body.classList.contains('user-mode')||activeTee);
     if(showAreaLabel){const areaLabel=viewer.entities.add({position:C.Cartesian3.fromDegrees(...labelPlacement.position),billboard:{image:roundedTeeLabel(displayName,color),scale:1/3,pixelOffset:labelPlacement.pixelOffset,verticalOrigin:C.VerticalOrigin.BOTTOM,heightReference:C.HeightReference.CLAMP_TO_GROUND,disableDepthTestDistance:Number.POSITIVE_INFINITY}});areaLabel.addProperty('areaId');areaLabel.areaId=area.id;areaEntities.push(areaLabel);mapLabelLayout.push({entity:areaLabel,width:Math.max(72,displayName.length*7.5+22),height:30,baseY:area.type==='green'?-58:-12,priority:area.type==='green'?0:1})}
     if(area.type==='bunker'){const approach=bunkerDistanceFromSelectedTee(area);if(approach?.point){const text=`${Math.round(approach.distance)} m`,fixedPosition=terrainPosition(approach.point,.4),distanceLabel=viewer.entities.add({position:fixedPosition,label:{text,font:'700 14px Inter, system-ui, sans-serif',fillColor:C.Color.WHITE,outlineColor:C.Color.fromCssColorString('#102f28').withAlpha(.9),outlineWidth:3,style:C.LabelStyle.FILL_AND_OUTLINE,showBackground:false,pixelOffset:C.Cartesian2.ZERO,verticalOrigin:C.VerticalOrigin.CENTER,heightReference:C.HeightReference.NONE,disableDepthTestDistance:Number.POSITIVE_INFINITY}});areaEntities.push(distanceLabel)}}

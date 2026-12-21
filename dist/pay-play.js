@@ -126,6 +126,44 @@
       pixels[i+2]+=mix*(.53*value+4+shade*8+.08*(b-g+10)-b);
     }
   }
+  // Fade only the fairway mask. Five level-4 pixels on each side of
+  // Mosjö's cut line are about 3 m in total. The padded mask includes
+  // neighbouring geometry, so the transition continues across tile seams.
+  const fairwayRadius=scale=>Math.round(5*scale/2);
+  function featherFairway(raw,out,radius) {
+    const size=512+2*radius, side=2*radius+1;
+    // Running column sums give a constant-cost local coverage estimate.
+    const columns=new Uint16Array(size);
+    for(let y=0;y<size;y++) {
+      let sum=0;
+      for(let x=0;x<size;x++) {
+        const i=4*(y*size+x)+3;
+        columns[x]+=raw[i]-(y>=side ? raw[i-4*side*size] : 0);
+        sum+=columns[x]-(x>=side ? columns[x-side] : 0);
+        if(!sum || x<2*radius || y<2*radius)continue;
+        const t=sum/(255*side*side),j=4*((y-2*radius)*512+x-2*radius);
+        out[j]=74;
+        out[j+1]=255;
+        out[j+3]=255*t*t*(3-2*t);
+      }
+    }
+  }
+  function paintFairways(ctx,visible,x0,y0,scale) {
+    const radius=fairwayRadius(scale),size=512+2*radius;
+    const mask=context(size,size);
+    mask.translate(radius-x0,radius-y0);
+    mask.scale(scale/2,scale/2);
+    for(const area of visible)if(area.type==='fairway')mask.fill(area.path);
+    const raw=mask.getImageData(0,0,size,size).data;
+    const image=mask.createImageData(512,512);
+    featherFairway(raw,image.data,radius);
+    mask.resetTransform();
+    mask.putImageData(image,0,0);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(mask.canvas,0,0,512,512,0,0,512,512);
+    ctx.restore();
+  }
   // Live polygons are projected onto the level-4 grid of each orthophoto.
   function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false) {
     const [west,south,east,north]=bounds;
@@ -169,8 +207,11 @@
     }
     function intersect(x,y,scale) {
       const span=1024/scale;
-      return shapes.filter(a=>a.left<(x+1)*span && a.right>x*span &&
-        a.top<(y+1)*span && a.bottom>y*span);
+      return shapes.filter(a=>{
+        const extra=mosjo && a.type==='fairway' ? fairwayRadius(scale)*2/scale : 0;
+        return a.left<(x+1)*span+extra && a.right>x*span-extra &&
+          a.top<(y+1)*span+extra && a.bottom>y*span-extra;
+      });
     }
     function draw(source,x,y,scale,detail,visible=intersect(x,y,scale)) {
       if(!visible.length)return source;
@@ -190,6 +231,7 @@
         }
       }
       ctx.globalAlpha=1;
+      let painted=false;
       for(const {path,type,turf} of visible) {
         if(type==='rough') {
           ctx.fillStyle='#3b0000';
@@ -207,6 +249,9 @@
             ctx.fill(ponds);
             ctx.restore();
           }
+        } else if(mosjo && type==='fairway' && fairwayRadius(scale)) {
+          if(!painted)paintFairways(ctx,visible,x0,y0,scale);
+          painted=true;
         } else if(turf) {
           ctx.fillStyle=type==='green'?'#a3ff00':type==='tee'?'#7bff00':'#4aff00';
           ctx.fill(path);

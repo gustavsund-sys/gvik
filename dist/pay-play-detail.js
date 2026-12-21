@@ -195,14 +195,18 @@ export async function createDetail(url, bounds, smoothGreen, [width,height]=[163
         ctx.fillStyle=type==='green'?'#00bd00':'#bc0000';
         ctx.fill(bands);
       }
-      ctx.lineWidth=type==='green'?(mosjo?6:10):type==='fairway'&&!mosjo?6:4;
-      ctx.strokeStyle=type==='green'?'#009000':type==='fairway'?'#900000':'#000090';
-      ctx.stroke(path);
+      if(!mosjo || type!=='fairway') {
+        ctx.lineWidth=type==='green'?(mosjo?6:10):type==='fairway'?6:4;
+        ctx.strokeStyle=type==='green'?'#009000':type==='fairway'?'#900000':'#000090';
+        ctx.stroke(path);
+      }
       ctx.restore();
     }
     const labels = ctx.getImageData(0,0,w,w).data;
     // Sand and water are excluded from the grass colour correction.
     for (let i=0; i<labels.length; i+=4) {
+      // Fade the last mower passes into the same transition as the turf.
+      if(mosjo && labels[i]>=128)labels[i+3]*=ramp(coverage[i+1],128,255);
       if (labels[i+3]>=128 && labels[i]<128 && labels[i+1]<128 &&
           !besideShadow(original,i)) coverage[i+3]=0;
     }
