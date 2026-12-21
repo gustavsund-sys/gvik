@@ -85,13 +85,23 @@ export async function createDetail(url, bounds, smoothGreen) {
     }
     return bands;
   }
-  function update(areas,axes={}) {
-    const key = JSON.stringify([areas.map(a=>[a.type,a.hole,a.points]),axes]);
+  function update(areas,defaultAxes={}) {
+    // Only the two endpoints affect the direction of mower passes.
+    // Intermediate points, tee selection and unrelated axes cannot
+    // invalidate imagery.
+    const surfaceAreas=areas.filter(a=>['fairway','green','bunker','water'].includes(a.type) &&
+      Array.isArray(a.points) && a.points.length>=3);
+    const direction=area=>{
+      if(area.type!=='fairway' && area.type!=='green')return null;
+      const axis=defaultAxes[area.hole];
+      return axis?.length>=2 ? [axis[0],axis[axis.length-1]] : null;
+    };
+    const key = JSON.stringify(surfaceAreas.map(a=>[a.type,a.hole,a.points,direction(a)]));
     if (key === signature) return false;
     const next = [], rims=[];
     // Paint more specific surfaces last. Use the same green as the editor.
     for (const [type,color] of [['fairway','#f00'],['green','#0f0'],['bunker','#00f'],['water','#000']]) {
-      for (const area of areas) {
+      for (const area of surfaceAreas) {
         if (area.type !== type || !area.points || area.points.length < 3) continue;
         const path = new Path2D();
         if(type==='bunker')rims.push(bunkerRim(area.points));
@@ -105,7 +115,7 @@ export async function createDetail(url, bounds, smoothGreen) {
           else path.lineTo(x,y);
         });
         path.closePath();
-        const bands=type==='fairway'||type==='green' ? passes(area,points,axes[area.hole]) : null;
+        const bands=type==='fairway'||type==='green' ? passes(area,points,direction(area)) : null;
         next.push({path,color,type,bands,left,top,right,bottom});
       }
     }

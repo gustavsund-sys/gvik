@@ -138,9 +138,11 @@ async function loadOrthophoto(){
       let detail, detailed, detailButton, useDetail=false;
       if(query.get('detail')==='2' && m.maximumLevel===4) {
         try {
-          const {createDetail}=await import('./pay-play-detail.js?v=4');
+          const {createDetail}=await import('./pay-play-detail.js?v=5');
           detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon);
-          detail.update(surfaces(),state.axes);
+          // Mowing follows the saved course layout, never the player's
+          // movable distance-measuring points or selected tee.
+          detail.update(surfaces(),state.defaultAxes);
           detailed=buildLayer(detail);
           useDetail=true;
           detailButton=document.createElement('button');
@@ -157,7 +159,7 @@ async function loadOrthophoto(){
             try {
               const areas=surfaces();
               const baseChanged=turf.update?.(areas);
-              const detailChanged=detailed && detail.update(areas,state.axes);
+              const detailChanged=detailed && detail.update(areas,state.defaultAxes);
               if(!baseChanged && !detailChanged)return;
               if(baseChanged) {
                 const old=summer;
