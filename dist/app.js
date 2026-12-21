@@ -59,7 +59,7 @@ function relocateHeaderActions(){const actions=document.querySelector('.header-a
 function applyUiMode(mode){const builder=mode==='builder';document.body.classList.toggle('builder-mode',builder);document.body.classList.toggle('user-mode',!builder);$('mode-title').textContent=builder?'Märk upp banan.':'Utforska banan.';$('mode-intro').textContent=builder?'Välj ett hål och justera banans områden, axlar, kameravyer och 3D-objekt.':'Välj ett hål, utforska längderna och växla mellan överblick och greenvy.';$('settings-toggle').innerHTML=builder?'×':'<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 3 2 3-2 3 1 2-3-1-3 2-2-2-3-3-1-1-3Z"/></svg>';$('settings-toggle').title=builder?'Stäng kartbyggaren':'Kartbyggare · inloggning';$('settings-toggle').setAttribute('aria-label',builder?'Stäng kartbyggaren':'Logga in i kartbyggaren');objectBuilder?.setBuilderMode(builder);relocatePlayerTools(builder);relocateHeaderActions();updateGuideUi()}
 function courseConfig(){return{boundary:state.boundary,guides:state.guides,routes:state.routes,areas:state.areas,axes:state.axes,defaultAxes:state.defaultAxes,axisTees:state.axisTees,par3:state.par3,holeViews:state.holeViews,startView:state.startView,desktopStartView:state.desktopStartView,flagPositions:state.flagPositions,visualSettings:state.visualSettings,objects3d:state.objects3d,vegetationSections:state.vegetationSections,axesRevision:state.axesRevision}}
 function localSnapshot(){return{boundary:state.boundary,guides:state.guides,routes:state.routes,areas:state.areas,axes:state.axes,defaultAxes:state.defaultAxes,axisTees:state.axisTees,par3:state.par3,holeViews:state.holeViews,startView:state.startView,desktopStartView:state.desktopStartView,flagPositions:state.flagPositions,visualSettings:state.visualSettings,objects3d:state.objects3d,vegetationSections:state.vegetationSections,defaultsRevision:state.defaultsRevision,axesRevision:state.axesRevision}}
-function persistLocal(){try{store.setItem(courseStorageKey,JSON.stringify(localSnapshot()))}catch{status('Justeringen fungerar, men kunde inte sparas i webbläsaren.')}}
+function persistLocal(){refreshDetail?.();try{store.setItem(courseStorageKey,JSON.stringify(localSnapshot()))}catch{status('Justeringen fungerar, men kunde inte sparas i webbläsaren.')}}
 function adoptMergedConfig(config){for(const key of ['boundary','guides','routes','areas','axes','defaultAxes','axisTees','par3','holeViews','startView','desktopStartView','flagPositions','visualSettings','objects3d','vegetationSections','axesRevision'])if(config[key]!==undefined)state[key]=JSON.parse(JSON.stringify(config[key]));persistLocal();if(viewer){drawCourseMask();drawAreasAndAxis();redrawGuides();objectBuilder?.render();syncVisualControls();applyVisualSettings();updateGuideUi()}}
 function conflictLabel(fields){const names={areas:'kartområden',objects3d:'3D-objekt',vegetationSections:'vegetation',axes:'längdaxlar',defaultAxes:'standardaxlar',holeViews:'hålvyer',boundary:'yttergränsen',visualSettings:'bildinställningar'};return[...new Set(fields.map(field=>names[field.split(':')[0]]||field.split(':')[0]))].join(', ')}
 function scheduleCloudSave(){if(!cloudBuilderActive||!document.body.classList.contains('builder-mode'))return;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(async()=>{try{const module=await getFirebaseModule(),result=await module.saveCourseConfig(courseConfig(),cloudBaseConfig,cloudRevision,state.courseId);cloudBaseConfig=JSON.parse(JSON.stringify(result.config));cloudRevision=result.revision;adoptMergedConfig(result.config);status('Sparat och synkat med Firebase ✓')}catch(error){if(error?.code==='course-conflict')status(`Sparningen stoppades: ${conflictLabel(error.conflicts)} ändrades även i en annan flik. Dina lokala ändringar finns kvar.`);else status('Kunde inte spara i Firebase. Logga in igen och försök.')}},700)}
@@ -88,7 +88,7 @@ function updateVisualOutputs(){for(const key of ['brightness','contrast','satura
 function syncVisualControls(){const values={brightness:state.visualSettings.brightness*100,contrast:state.visualSettings.contrast*100,saturation:state.visualSettings.saturation*100,gamma:state.visualSettings.gamma*100,atmosphere:state.visualSettings.atmosphere*100,fairway:state.visualSettings.fairwayOpacity*100,bunker:state.visualSettings.bunkerOpacity*100,water:state.visualSettings.waterOpacity*100};for(const [key,value] of Object.entries(values))if($(`visual-${key}`))$(`visual-${key}`).value=Math.round(value);updateVisualOutputs()}
 function applyVisualSettings(){turfPreview?.(turfEnabled&&!imageryOriginalPreview);const settings=imageryOriginalPreview?defaultVisualSettings:state.visualSettings;if(orthophotoLayer){orthophotoLayer.brightness=imageryOriginalPreview?1:settings.brightness;orthophotoLayer.contrast=imageryOriginalPreview?1:settings.contrast;orthophotoLayer.saturation=imageryOriginalPreview?1:settings.saturation;orthophotoLayer.gamma=imageryOriginalPreview?1:settings.gamma}if(viewer?.scene?.fog){const depth=imageryOriginalPreview?0:settings.atmosphere;viewer.scene.fog.enabled=depth>.001;viewer.scene.fog.renderable=depth>.001;viewer.scene.fog.density=.00015+depth*.00135;viewer.scene.fog.visualDensityScalar=.15+depth*.85;viewer.scene.fog.minimumBrightness=.78}if(viewer){drawAreasAndAxis();viewer.scene.requestRender()}}
 
-let turfPreview, turfEnabled=true;
+let turfPreview, refreshDetail, turfEnabled=true;
 async function loadOrthophoto(){
   const response=await fetch(`${courseMeta.imagery}/metadata.json`); if(!response.ok) throw Error('Ortofotots metadata saknas');
   const m=await response.json(), rectangle=C.Rectangle.fromDegrees(...m.bounds);orthophotoBounds=m.bounds;
@@ -103,7 +103,7 @@ async function loadOrthophoto(){
      m.levelZeroTilesY===1 && m.date==='2026-05-02' &&
      m.bounds.join(',')==='15.194,59.2415,15.24,59.2545') {
     try {
-      await import('./pay-play.js?v=1');
+      await import('./pay-play.js?v=2');
       const turf=await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
       const adjusted=new C.UrlTemplateImageryProvider(options);
       turf.install(adjusted,C,options.url);
@@ -123,15 +123,55 @@ async function loadOrthophoto(){
       document.querySelector('.map-tools').prepend(button);
       const info=$('map-info-panel');
       const note=document.createElement('p');
-      note.textContent='Sommarvy med digitalt förbättrat gräs. Bilden visar inte banans aktuella skick.';
+      const description='Sommarvy med digitalt förbättrat gräs. Bilden visar inte banans aktuella skick.';
       info.append(note);
+      let detailed, detailButton, useDetail=false;
+      if(query.get('detail')==='2' && m.maximumLevel===4) {
+        try {
+          const {createDetail}=await import('./pay-play-detail.js?v=1');
+          const detail=await createDetail('assets/pay-play-detail.webp?v=1',m.bounds,smoothClosedPolygon);
+          const buildLayer=()=>{
+            const provider=new C.UrlTemplateImageryProvider(options);
+            turf.install(provider,C,options.url,detail);
+            return addLayer(provider);
+          };
+          detail.update(state.areas);
+          detailed=buildLayer();
+          useDetail=true;
+          detailButton=document.createElement('button');
+          detailButton.type='button';
+          detailButton.onclick=()=>{useDetail=!useDetail;applyVisualSettings()};
+          button.after(detailButton);
+          // Rebuild cached tiles only when the editor changes surface geometry.
+          let timer;
+          refreshDetail=()=>{
+            clearTimeout(timer);
+            timer=setTimeout(()=>{
+              try {
+                if(!detail.update(state.areas))return;
+                const old=detailed;
+                detailed=buildLayer();
+                viewer.imageryLayers.remove(old);
+                applyVisualSettings();
+              } catch(error) {console.warn('Kunde inte uppdatera detaljvyn',error)}
+            },250);
+          };
+        } catch(error) {console.warn('Visar sommarvy i 1×',error)}
+      }
       turfPreview=enabled=>{
-        summer.show=enabled;
+        if(detailed) {
+          detailed.show=enabled && useDetail;
+          detailButton.hidden=!enabled;
+          detailButton.textContent=useDetail?'Visa 1×':'Visa 2×';
+          detailButton.title=useDetail?'Visa vanlig sommarvy':'Visa genererade detaljer vid hög zoom';
+        }
+        summer.show=enabled && !useDetail;
         original.show=!enabled;
-        orthophotoLayer=enabled?summer:original;
+        orthophotoLayer=enabled?(useDetail?detailed:summer):original;
         button.textContent=enabled?'Visa original':'Visa sommarvy';
         button.title=enabled?'Jämför med Lantmäteriets originalfoto':'Visa digitalt restaurerat gräs';
         button.setAttribute('aria-pressed',String(enabled));
+        note.textContent=description+(useDetail?' Vid hög zoom visas AI-genererade ytstrukturer.':'');
         note.hidden=!enabled;
       };
     } catch (error) {console.warn('Sommarvyn kunde inte laddas.',error)}

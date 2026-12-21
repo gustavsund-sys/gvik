@@ -67,7 +67,7 @@
     tone.src=toneURL;
     await tone.decode();
     const area=mask();
-    function draw(source,left,top,scale) {
+    function draw(source,left,top,scale,detail) {
       const w=source.width,h=source.height;
       const ctx=context(w,h);
       const sample=map=>{
@@ -79,11 +79,16 @@
       ctx.clearRect(0,0,w,h);
       ctx.drawImage(source,0,0);
       const photo=ctx.getImageData(0,0,w,h);
+      const labels=detail?.label(coverage,(left+672)*scale,(top+928)*scale);
       grade(photo.data,coverage,colors);
       ctx.putImageData(photo,0,0);
+      if(detail) {
+        try {return detail.render(ctx.canvas,photo.data,coverage,labels,(left+672)*scale,(top+928)*scale)}
+        catch(error) {console.warn('Visar sommarvy i 1×',error)}
+      }
       return ctx.canvas;
     }
-    function install(provider,C,template) {
+    function install(provider,C,template,detail) {
       const original=provider.requestImage.bind(provider);
       provider.requestImage=(x,y,z,request)=>{
         const scale=2**(z-3), span=512/scale;
@@ -95,7 +100,7 @@
         const url=template.replace('{z}',z).replace('{x}',x).replace('{y}',y);
         const pending=new C.Resource({url,request}).fetchImage({preferImageBitmap:false});
         return pending?.then(image=>{
-          try {return draw(image,left,top,scale)}
+          try {return draw(image,left,top,scale,z===4?detail:undefined)}
           catch (error) {console.warn('Visar ursprunglig kartbild',error);return image}
         });
       };
