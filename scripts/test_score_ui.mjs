@@ -4,18 +4,18 @@ import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 const file=f=>readFileSync(new URL('../dist/'+f,import.meta.url),'utf8');
 const storage=new Map();
-function make(course="gustavsvik"){
- const elements=new Map(), listeners={};let updateView,updateHeader,confirmResult=false,confirmCount=0;
+function make(course="gustavsvik",shareOptions={}){
+ const elements=new Map(), listeners={},downloads=[],shared=[];let updateView,updateHeader,confirmResult=false,confirmCount=0;
  const classes=new Set(["user-mode"]);
  const body={classList:{contains:c=>classes.has(c),toggle(c,force){const on=force??!classes.has(c);if(on)classes.add(c);else classes.delete(c);return on}}};
  const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',value:'',attrs:{},setAttribute(k,v){this.attrs[k]=v},hidden:false,classList:{toggle(){}},open:false,html:'',set innerHTML(x){this.html=x},get innerHTML(){return this.html},showModal(){this.open=true},close(){this.open=false},replaceChildren(...opts){this.value=opts[0]?.value},addEventListener(k,f){listeners[k]=f},querySelector(){return {textContent:'',disabled:false}}});return elements.get(id)};
  const state={view:'1'};
- const env=vm.createContext({confirm(){confirmCount++;return confirmResult},window:null,globalThis:null,courseMeta:{id:course},state,crypto:webcrypto,location:{search:'?test',href:'http://localhost/?test'},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},localStorage:{},navigator:{onLine:false},URLSearchParams,URL,Option:function(label,value){this.value=value},MutationObserver:class{constructor(cb){this.cb=cb}observe(target){if(target===body)updateHeader=this.cb;else updateView=this.cb}},setInterval(){},document:{body,getElementById:id=>id==='score-many'&&!el('score-content').html.includes('id="score-many"')?null:el(id),querySelector(q){return {disabled:false,click(){state.view=q.match(/"(\d+)"/)?.[1]}}}},addEventListener(){},console});
+ const env=vm.createContext({confirm(){confirmCount++;return confirmResult},window:null,globalThis:null,courseMeta:{id:course},state,crypto:webcrypto,location:{search:'?test',href:'http://localhost/?test'},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},localStorage:{},navigator:{onLine:false,...(shareOptions.enabled?{canShare(payload){return shareOptions.canShare!==false&&payload.files[0].type==='image/png'},async share(payload){shared.push(payload);if(shareOptions.cancel)throw Object.assign(new Error('cancel'),{name:'AbortError'});if(shareOptions.error)throw new Error('share failed')}}:{})},URLSearchParams,URL,Blob,File,atob,setTimeout(fn){fn()},Option:function(label,value){this.value=value},MutationObserver:class{constructor(cb){this.cb=cb}observe(target){if(target===body)updateHeader=this.cb;else updateView=this.cb}},setInterval(){},document:{body,createElement(tag){if(tag==='canvas')return {getContext(){return {fillRect(){},fillText(){}}},toDataURL(){return 'data:image/png;base64,iVBORw0KGgo='}};return {click(){downloads.push(this.download)}}},getElementById:id=>id==='score-many'&&!el('score-content').html.includes('id="score-many"')?null:el(id),querySelector(q){return {disabled:false,click(){state.view=q.match(/"(\d+)"/)?.[1]}}}},addEventListener(){},console});
  env.window=env;env.globalThis=env;
  vm.runInContext(file('score-engine.js'),env);vm.runInContext(file('score-ui.js'),env);
  const click=action=>listeners.click({target:{closest:()=>({dataset:{action}})}});
  const submit=id=>listeners.submit({preventDefault(){},target:{id}});
- return {el,state,click,submit,classes,confirm(v){confirmResult=v},confirmCount:()=>confirmCount,view(v){state.view=String(v);updateView()},builder(on){body.classList.toggle("builder-mode",on);body.classList.toggle("user-mode",!on);updateHeader()}};
+ return {el,state,click,submit,classes,downloads,shared,confirm(v){confirmResult=v},confirmCount:()=>confirmCount,view(v){state.view=String(v);updateView()},builder(on){body.classList.toggle("builder-mode",on);body.classList.toggle("user-mode",!on);updateHeader()}};
 }
 let t=make();assert.equal(t.classes.has('header-collapsed'),false);t.el('header-menu-toggle').onclick();assert.equal(t.classes.has('header-collapsed'),true);t.el('header-menu-toggle').onclick();assert.equal(t.classes.has('header-collapsed'),false);assert.equal(t.el('round-menu').textContent,'Starta runda');assert.equal(t.el('score-counter').hidden,true);t.el('round-menu').onclick();await t.click('start');t.el('score-hcp').value='18,4';t.el('score-tee').value='54';await t.submit('score-start');
 const saved=()=>JSON.parse(storage.get('gvik-rounds-v1'));
@@ -158,3 +158,14 @@ let confirmed=make('mosjobanan');confirmed.el('round-menu').onclick();await conf
 assert.match(confirmed.el('score-content').html,/data-action="copy"/);
 assert.match(confirmed.el('score-content').html,/data-action="image"/);
 console.log('Legacy code retrieval, collision replacement, and server-confirmed sharing passed');
+
+// Native share sends the generated PNG to the phone without downloading it.
+// Cancel must not trigger a file download; unsupported file sharing falls back.
+for(const config of [{enabled:true},{enabled:true,cancel:true},{enabled:true,canShare:false},{enabled:true,error:true},{}]){
+  const phone=make('mosjobanan',config);phone.el('round-menu').onclick();await phone.click('code');await phone.click('image');
+  const native=config.enabled&&config.canShare!==false;
+  assert.equal(phone.shared.length,native?1:0);
+  assert.equal(phone.downloads.length,!native||config.error?1:0);
+  if(native){assert.equal(phone.shared[0].files[0].name,'rundkod-'+recoded+'.png');assert.equal(phone.shared[0].files[0].type,'image/png')}
+}
+console.log('Native image sharing, cancel and download fallbacks passed');
