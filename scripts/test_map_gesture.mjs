@@ -12,7 +12,8 @@ function setup(){
 for(const touch of [false,true]){
   for(const event of ['pointerdown','touchstart','mousedown','click','wheel','keydown']){
     const t=setup();t.show(touch);assert.equal(t.nodes.length,1);
-    assert(t.nodes[0].innerHTML.includes(touch?'Dra med fingret':'Håll ned vänster musknapp och dra'));
+    if(touch)assert(t.nodes[0].innerHTML.includes('Dra med fingret'));
+    else for(const label of ['Flytta','Ändra vinkel','Zooma','Dra med vänsterknappen','Dra med högerknappen','Scrolla med mushjulet']) assert(t.nodes[0].innerHTML.includes(label));
     t.show(touch);assert.equal(t.nodes.length,1);
     t.listeners.get(event)();assert.equal(t.nodes.length,0);assert.equal(t.listeners.size,0);
     t.show(touch);assert.equal(t.nodes.length,0);
@@ -23,7 +24,7 @@ assert.match(read('map-gesture.css'),/pointer-events:none/);
 assert.match(read('map-gesture.css'),/prefers-reduced-motion:reduce/);
 for(const page of ['index.html','test/index.html','test/baseline.html']){
   const html=read(page);
-  assert.match(html,/map-gesture\.css\?v=1/);
-  assert(html.indexOf('map-gesture.js?v=1')<html.indexOf('app.js?v=132'));
+  assert.match(html,/map-gesture\.css\?v=2/);
+  assert(html.indexOf('map-gesture.js?v=2')<html.indexOf('app.js?v=132'));
 }
 console.log('Gesture hints for mouse and touch, dismissal, early interaction and no repeat passed');

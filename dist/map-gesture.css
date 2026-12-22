@@ -30,3 +30,32 @@
 @media(prefers-reduced-motion:reduce) {
   .map-gesture .gesture-device {animation:none}
 }
+.map-gesture-desktop {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:0;
+  width:390px;
+  max-width:calc(100% - 24px);
+  padding:12px 4px;
+  box-sizing:border-box;
+  white-space:normal;
+}
+.gesture-action {display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 6px;min-width:0}
+.gesture-action+.gesture-action {border-left:1px solid rgba(255,255,255,.14)}
+.gesture-action svg {width:86px;max-width:100%;height:53px}
+.gesture-action strong {font-weight:650;color:#f2f7ef}
+.gesture-action small {font-size:10px;font-weight:450;color:#c4d8ce}
+.gesture-move {animation:map-gesture-drag 2.2s ease-in-out infinite}
+.gesture-angle {animation:map-gesture-tilt 2.2s ease-in-out infinite}
+.gesture-wheel {animation:map-gesture-scroll .85s ease-in-out infinite}
+@keyframes map-gesture-tilt {
+  0%,100% {transform:translateY(-4px)}
+  50% {transform:translateY(4px)}
+}
+@keyframes map-gesture-scroll {
+  0%,100% {transform:translateY(0)}
+  50% {transform:translateY(3px)}
+}
+@media(prefers-reduced-motion:reduce) {
+  .gesture-move,.gesture-angle,.gesture-wheel {animation:none}
+}
