@@ -3,47 +3,7 @@
   "fieldOverrides": [
     {
       "collectionGroup": "rounds",
-      "fieldPath": "v",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "c",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "g",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "t",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "h",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "d",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "s",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "f",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "rounds",
-      "fieldPath": "n",
+      "fieldPath": "*",
       "indexes": []
     }
   ]
