@@ -1,0 +1,17 @@
+#settings-toggle, #lab-panel [hidden] {display:none!important}
+#lab-panel {
+  position:fixed; right:max(10px,env(safe-area-inset-right)); bottom:calc(82px + env(safe-area-inset-bottom));
+  color:#f5fbf7; background:rgba(9,39,33,.94); border:1px solid #ffffff3b;
+  border-radius:14px; box-shadow:0 3px 14px #0003; overflow:hidden; z-index:40;
+  font:500 12px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+#lab-panel button {display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:38px; width:100%;padding:0 10px; background:transparent;border:0;
+  color:inherit; font:inherit;cursor:pointer}
+#lab-panel strong {color:#dcf18c;letter-spacing:.08em;font-size:10px}
+#lab-arrow {font-size:17px}
+#lab-values {padding:0 10px 9px;min-width:139px}
+#lab-values div {display:flex;justify-content:space-between;gap:9px;color:#c2d6ca;margin-bottom:4px}
+#lab-values b {color:white}
+#lab-panel #lab-switch {margin-top:8px;background:#d8ef95;color:#112e25;font-weight:700;justify-content:center;border-radius:9px}
+@media (max-height:480px){#lab-panel{bottom:12px}}

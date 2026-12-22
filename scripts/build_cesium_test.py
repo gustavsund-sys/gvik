@@ -1,0 +1,83 @@
+"""Rebuild the standalone /test/ snapshot from dist. No production files are changed."""
+from pathlib import Path
+import re
+
+root = Path(__file__).resolve().parents[1] / 'dist'
+out = root / 'test'
+out.mkdir(exist_ok=True)
+def read(name):
+    return (root/name).read_text()
+def write(name, data):
+    (out/name).write_text(data)
+def replace(s,old,new):
+    if old not in s:
+        raise ValueError(f'Update test generator for {old!r}')
+    return s.replace(old,new)
+def section(s,start,end,new):
+    i=s.index(start)
+    return s[:i]+new+s[s.index(end,i):]
+
+# Keep external assets shared. Scripts using location.href need explicit parent URLs.
+html = read('index.html')
+html = replace(html,"!url.searchParams.has('test')&&","")
+html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><link rel="stylesheet" href="panel.css?v=1">')
+html = replace(html,'<title>', '<title>TEST · ')
+for name in ['style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
+    html = replace(html,'="'+name,'="../'+name)
+html = replace(html,'</head>', '<script src="panel.js?v=1" defer></script></head>')
+html = replace(html,'id="settings-toggle"','id="settings-toggle" disabled hidden')
+assert html.count('cesium@1.133.0')==2
+write('baseline.html', html)
+write('index.html', html.replace('cesium@1.133.0','cesium@1.148.1'))
+chooser = replace(read('valj-bana.html'),'src="assets/','src="../assets/')
+chooser = replace(chooser,'<head>', '<head><meta name="robots" content="noindex">')
+chooser = replace(chooser,'<h1>Välj bana</h1>', '''<h1>Välj bana</h1>
+    <p style="text-align:center;color:#dbef99">TEST · Cesium 1.148.1</p>
+    <p style="text-align:center">Testrundor sparas bara i den här webbläsaren. Du kan byta motor direkt på kartan.</p>''')
+write('valj-bana.html',chooser)
+
+# Load only public course records. No Firebase Auth, round endpoints or write imports.
+firebase = read('firebase-data.js').split('export async function signInBuilder')[0]
+firebase = re.sub(r'^.*(?:firebase-auth|config-merge|getAuth|builderUid).*\n','',firebase,flags=re.M)
+firebase = replace(firebase,', runTransaction, serverTimestamp','')
+firebase = replace(firebase,'\n});',"\n}, 'cesium-test');")
+write('courses-readonly.js',firebase)
+
+app=read('app.js')
+app=replace(app,"query.has('test') ? sessionStorage : localStorage", """{
+  getItem: key => localStorage.getItem('gvik-lab:'+key),
+  setItem: (key,value) => localStorage.setItem('gvik-lab:'+key,value)
+}""")
+app=replace(app,"localStorage.getItem('gvik-selected-course')","store.getItem('gvik-selected-course')")
+app=replace(app,"localStorage.setItem('gvik-selected-course'","store.setItem('gvik-selected-course'")
+app=replace(app,"next.searchParams.set('course',courseId)","next.searchParams.delete('compareHole');next.searchParams.set('course',courseId)")
+app=replace(app,'./firebase-data.js?v=7','./courses-readonly.js?v=1')
+app=replace(app,'${courseMeta.imagery}/','../${courseMeta.imagery}/')
+for path in ['editor-defaults.json','models/','guides/','assets/','course.geojson','./pay-play']:
+    app=replace(app,path,'../'+path.removeprefix('./'))
+app=replace(app,"courseMeta.terrainPath||'terrain'","'../'+(courseMeta.terrainPath||'terrain')")
+app=replace(app,'state.ready=true;',"""state.ready=true;
+  const comparisonHole=query.get('compareHole');
+  if(comparisonHole && validHole(comparisonHole))selectView(comparisonHole);
+  window.dispatchEvent(new Event('lab-ready'));""")
+app=section(app,"$('settings-toggle').onclick=", "$('hole-menu-toggle').onclick=", '')
+app=section(app,"$('builder-lock-form').onsubmit=", "$('saved-view').onclick=", "$('builder-lock-form').onsubmit=e=>e.preventDefault();\n")
+app=section(app,'async function flushCloudSave()', 'function persist()', 'function scheduleCloudSave(){}\n')
+write('app.js',app)
+write('object-builder.js',read('object-builder.js').replace("'models/","'../models/").replace("'assets/","'../assets/"))
+write('buildings.js',replace(read('buildings.js'),"'models/","'../models/"))
+write('tutorial.js',replace(read('tutorial.js'),'localStorage.', 'store.'))
+
+score=read('score-ui.js')
+score=section(score,'  const local=', '  let cache=', '  const local=store;\n')
+score=section(score,'  const api=', '  function persist()', '')
+score=section(score,'  function syncLabel(', '  function markDirty(', """  function syncLabel(){return storageOK?'Testrond · Sparad i den här webbläsaren':'Lokal lagring kunde inte sparas'}
+  function sync(){}
+""")
+score=section(score,"      body+='<form id=\"score-load", '      const rounds=',"      body+='<p>Testrundor sparas bara i den här webbläsaren.</p>';\n")
+score=section(score,"    }else if(ev.target.id==='score-load')","  });\n  content.addEventListener('click'",'    }\n')
+score=section(score,"      const confirmed=chosen", "    }else if(panel==='hole'", """      body='<h2>Testrond</h2><p>'+syncLabel(e)+'</p>'+action('resume','Till rundan');
+""")
+score=replace(score,"htmButton('code','Visa rundkod')","''")
+score=replace(score,"  window.addEventListener('online',sync);window.addEventListener('focus',sync);setInterval(sync,30000);","")
+write('score-ui.js',score)

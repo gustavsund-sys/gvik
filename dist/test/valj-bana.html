@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="sv">
+<head><meta name="robots" content="noindex">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c2c24">
+  <title>Välj bana · Örebro City Golf</title>
+  <style>
+    :root{color-scheme:dark;font:16px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0c2c24;color:#f5f7f2}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+    main{width:min(100%,420px)}
+    .logo{display:block;width:94px;height:94px;object-fit:contain;margin:0 auto 24px}
+    h1{font-size:28px;line-height:1.15;letter-spacing:-.4px;margin:0 0 24px;text-align:center}
+    nav{display:grid;gap:10px}
+    a{display:flex;align-items:center;justify-content:space-between;gap:16px;text-decoration:none;color:#f5f7f2;background:#143b31;border:1px solid #ffffff30;border-radius:14px;min-height:74px;padding:14px 18px;font-size:17px;font-weight:650}
+    a:hover,a:active{border-color:#d8ed9c;background:#23483d}
+    a:focus-visible{outline:2px solid #d8ed9c;outline-offset:3px}
+    a small{display:block;font-weight:400;font-size:13px;color:#b6cbbf;margin-top:3px}
+    a .arrow{color:#d8ed9c;font-size:25px;line-height:1}
+  </style>
+</head>
+<body>
+  <main>
+    <img class="logo" src="../assets/orebro-city-golf-logo.png" alt="Örebro City Golf & Country Club">
+    <h1>Välj bana</h1>
+    <p style="text-align:center;color:#dbef99">TEST · Cesium 1.148.1</p>
+    <p style="text-align:center">Testrundor sparas bara i den här webbläsaren. Du kan byta motor direkt på kartan.</p>
+    <nav aria-label="Välj bana">
+      <a data-course="gustavsvik" href="./?course=gustavsvik"><span>Gustavsviksbanan<small>18 hål</small></span><span class="arrow" aria-hidden="true">›</span></a>
+      <a data-course="mosjobanan" href="./?course=mosjobanan"><span>Mosjöbanan<small>18 hål</small></span><span class="arrow" aria-hidden="true">›</span></a>
+      <a data-course="pay-and-play" href="./?course=pay-and-play"><span>Pay &amp; Play<small>9 hål</small></span><span class="arrow" aria-hidden="true">›</span></a>
+    </nav>
+  </main>
+  <script>
+    const current=new URL(location.href);
+    for(const link of document.querySelectorAll('[data-course]')){
+      const target=new URL('./',current);target.search=current.search;target.searchParams.set('course',link.dataset.course);link.href=target.href;
+    }
+  </script>
+</body>
+</html>
