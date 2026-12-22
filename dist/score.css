@@ -4,12 +4,14 @@
 #round-menu:hover{background:#e5f5b5}
 #round-menu.round-active{background:#153b31;color:var(--lime);border-color:#b5d46b70}
 /* Replace the overview title; on mobile, the hole number and par have their own compact stack. */
+.user-mode .map-heading-row .hole-step{display:none!important}
 .user-mode .map-heading-row #previous-hole[hidden]+#map-title{display:none}
 .user-mode .map-heading:has(#previous-hole[hidden]){padding:0;background:transparent;border:0;box-shadow:none}
 .mobile-hole-info{display:none}
 .hole-info-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:900px){
   .user-mode .map-heading-row #map-title{display:none}
+  .user-mode .map-heading{padding:0;background:transparent;border:0;box-shadow:none}
   .user-mode .map-heading-row{gap:4px}
   .user-mode .mobile-hole-info:not([hidden]){position:absolute;top:58px;left:8px;width:44px;z-index:25;display:grid;gap:4px;pointer-events:none}
   .mobile-hole-info>div{display:grid;place-items:center;align-content:center;min-height:38px;border:1px solid #ffffff26;border-radius:10px;background:#102f28ed;color:#f5f7f2;line-height:1;font-variant-numeric:tabular-nums}
@@ -24,8 +26,7 @@
 .user-mode .user-hole-controls #score-counter{font-weight:700;color:#102b22;background:var(--lime);padding:8px 14px;white-space:nowrap;line-height:1.2}
 .user-mode .user-hole-controls #score-counter:hover{background:#e5f5b5}
 @media(max-width:900px){
-  .user-mode .map-heading-row #round-menu{font-size:12px;padding:6px 9px;min-height:40px}
-  .user-mode .map-heading:has(#previous-hole[hidden]) #round-menu{min-height:44px}
+  .user-mode .map-heading-row #round-menu{font-size:12px;padding:6px 9px;min-height:44px}
   .user-mode .user-hole-controls #score-counter{width:100%;min-height:44px;font-size:13px}
 }
 @media(max-width:600px){

@@ -21,6 +21,8 @@ vm.runInNewContext(chooser.match(/<script>([\s\S]*?)<\/script>/)[1],{URL,locatio
 for(const link of courses){const url=new URL(link.href);assert.equal(url.pathname,'/gvik/');assert.equal(url.searchParams.get('detail'),'2');assert.equal(url.searchParams.get('course'),link.dataset.course)}
 assert.match(app,/id="next-hole"[^>]*>[^<]*<\/button><button id="round-menu"/);
 assert.equal((app.match(/id="round-menu"/g)||[]).length,1);
+assert.match(css,/\.user-mode \.map-heading-row \.hole-step\{display:none!important\}/);
+assert.doesNotMatch(read('tutorial.js'),/Pilarna bredvid hålnumret/);
 assert.match(css,/#previous-hole\[hidden\]\+#map-title\{display:none\}/);
 assert.match(css,/\.user-mode \.app-header \.brand-copy\{display:none\}/);
 assert.match(css,/#course-picker\{flex:1 1 0;min-width:0;width:0;max-width:none/);
