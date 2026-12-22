@@ -32,4 +32,15 @@ assert.match(css,/\.user-mode \.app-header \.brand-copy\{display:none\}/);
 assert.match(app,/id="header-menu-toggle"[^>]*aria-controls="header-actions"/);
 assert.match(css,/\.user-mode\.header-collapsed main\{height:100%;height:100dvh\}/);
 assert.match(css,/#course-picker\{flex:1 1 0;min-width:0;width:0;max-width:none/);
+// The hole toolbar starts collapsed, remains hidden in overview, and still toggles.
+assert.match(app,/id="user-hole-controls" class="user-hole-controls controls-collapsed" hidden/);
+assert.match(app,/id="player-controls-toggle"[^>]*aria-expanded="false"[^>]*aria-label="Visa vy och tee"/);
+assert.match(read('style.css'),/\.user-mode \.user-hole-controls\[hidden\]\{display:none!important\}/);
+let collapsed=true;
+const toggle={attributes:{'aria-expanded':'false'},setAttribute(k,v){this.attributes[k]=v}};
+const panel={classList:{toggle(name){assert.equal(name,'controls-collapsed');return collapsed=!collapsed}}};
+const handler=read('app.js').split('\n').find(l=>l.startsWith("$('player-controls-toggle').onclick="));
+vm.runInNewContext(handler,{$:id=>id==='player-controls-toggle'?toggle:panel});
+toggle.onclick();assert.equal(collapsed,false);assert.equal(toggle.attributes['aria-expanded'],'true');
+toggle.onclick();assert.equal(collapsed,true);assert.equal(toggle.attributes['aria-expanded'],'false');
 console.log('Course selection, direct links, preserved parameters, overview controls and mobile course picker passed');
