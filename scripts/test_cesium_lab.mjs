@@ -60,11 +60,22 @@ for (const baseline of [false,true]) {
   const performance={now:()=>2350};
   const version=baseline?'1.133':'1.148.1';
   const env={window:{Cesium:{VERSION:version}},state:{ready:true,imagery:true,view:'7'},viewer:{scene},
-    URL,performance,document:{createElement:()=>panel,body:{append(){}}},
+    URL,performance,document:{createElement(tag){
+      assert.equal(tag,'div','The hole menu hides aside elements in player mode');
+      return panel;
+    },body:{append(node){assert.equal(node.id,'lab-panel')}}},
     location:{href:'https://example.org/gvik/test/'+(baseline?'baseline.html':'')+'?course=mosjobanan',
       pathname:baseline?'/gvik/test/baseline.html':'/gvik/test/',search:'?course=mosjobanan',assign(url){destination=new URL(url)}},
     setInterval(fn){tick=fn}};
   vm.runInNewContext(file('test/panel.js'),env);
+  assert.match(panel.innerHTML,/<div id="lab-values" hidden>/);
+  elements['#lab-values']={hidden:true};
+  elements['#lab-toggle'].onclick();
+  assert.equal(elements['#lab-values'].hidden,false);
+  assert.equal(elements['#lab-arrow'].textContent,'−');
+  elements['#lab-toggle'].onclick();
+  assert.equal(elements['#lab-values'].hidden,true);
+  assert.equal(elements['#lab-arrow'].textContent,'+');
   assert.equal(elements['#lab-version'].textContent,version);
   assert.equal(elements['#lab-memory'].hidden,true);
   for(let i=0;i<=60;i++){performance.now=()=>2350+i*1000/60;scene.frame()}

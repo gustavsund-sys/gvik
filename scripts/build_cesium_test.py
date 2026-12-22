@@ -24,7 +24,7 @@ html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><l
 html = replace(html,'<title>', '<title>TEST · ')
 for name in ['style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
     html = replace(html,'="'+name,'="../'+name)
-html = replace(html,'</head>', '<script src="panel.js?v=1" defer></script></head>')
+html = replace(html,'</head>', '<script src="panel.js?v=2" defer></script></head>')
 html = replace(html,'id="settings-toggle"','id="settings-toggle" disabled hidden')
 assert html.count('cesium@1.133.0')==2
 write('baseline.html', html)

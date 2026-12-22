@@ -1,12 +1,13 @@
 (() => {
-  const panel = document.createElement('aside');
+  const panel = document.createElement('div');
   panel.id = 'lab-panel';
+  panel.setAttribute('role','region');
   panel.setAttribute('aria-label','Prestanda i testmiljön');
   panel.innerHTML = `
-    <button id="lab-toggle" aria-expanded="true" aria-controls="lab-values">
-      <strong>TEST</strong><span id="lab-rate">Laddar…</span><span id="lab-arrow" aria-hidden="true">−</span>
+    <button id="lab-toggle" aria-expanded="false" aria-controls="lab-values">
+      <strong>TEST</strong><span id="lab-rate">Laddar…</span><span id="lab-arrow" aria-hidden="true">+</span>
     </button>
-    <div id="lab-values">
+    <div id="lab-values" hidden>
       <div>Cesium <b id="lab-version"></b></div>
       <div>Kartstart <b id="lab-start">…</b></div>
       <div id="lab-memory">JS-minne <b id="lab-heap"></b></div>
