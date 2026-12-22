@@ -106,6 +106,88 @@ def clubhouse(face):
             face(trim,.87,(u,v,2.32),(u,v+.05,2.32),(u,v+.05,3.17),(u,v,3.17))
 
 
+def mosjo_club(face):
+    # Positive v faces the practice greens. The parking lot is behind the ridge.
+    trim, siding, cap = 'eeefeb', '393938', '363c41'
+
+    def panel(a,b,v,z,h,color,tone=1):
+        face(color,tone,(a,v,z),(b,v,z),(b,v,h),(a,v,h))
+
+    def box(a,b,v,t,z,h,color):
+        panel(a,b,t,z,h,color)
+        panel(a,b,v,z,h,color,.74)
+        for u in (a,b):
+            face(color,.8,(u,v,z),(u,t,z),(u,t,h),(u,v,h))
+        for level,tone in [(h,1),(z,.56)]:
+            face(color,tone,(a,v,level),(b,v,level),(b,t,level),(a,t,level))
+
+    def windows(a,b,v,z,h,n,transom=True):
+        panel(a,b,v+.025,z,h,trim)
+        panel(a+.09,b-.09,v+.055,z+.08,h-.08,'40535b')
+        if transom:
+            panel(a+.09,b-.09,v+.075,z+.11,z+(h-z)*.44,'627372')
+            panel(a,b,v+.095,z+(h-z)*.44,z+(h-z)*.44+.07,trim)
+        for i in range(1,n):
+            u = a+i*(b-a)/n
+            panel(u-.042,u+.042,v+.12,z+.06,h-.06,trim)
+
+    # White clerestory and shallow metal roof with two solar arrays.
+    box(-26.8,26.8,-8.25,8.25,-1,3.54,siding)
+    box(-26.8,26.8,-8.25,8.25,3.54,5.48,trim)
+    box(-27,27,-8.5,8.5,5.44,5.59,cap)
+    for u in (-19,-5.5,8):
+        windows(u,u+5.7,8.25,4.14,4.76,5,False)
+    for side in (-1,1):
+        def roof(u,v,offset=0):
+            return (u,v*side,5.59+.47*(1-v/8.5)+offset)
+        face('56616a',1 if side>0 else .8,roof(-27,0),roof(27,0),roof(27,8.5),roof(-27,8.5))
+        for u in (-27,27):
+            face(cap,1,roof(u,0),roof(u,8.5),(u,0,5.59))
+        for i in range(20):
+            a = -25+2.5*i
+            for r,t in ((.65,3.68),(3.8,6.85)):
+                if side == -1 and i == 6 and r < 1:
+                    continue  # Clearance around the chimney
+                face('253743' if i%3 else '30424e',1,roof(a,r,.075),roof(a+2.4,r,.075),
+                     roof(a+2.4,t,.075),roof(a,t,.075))
+    box(-9.5,-8.85,-2.1,-1.45,5.7,8.18,'765f54')
+    box(-9.57,-8.78,-2.16,-1.39,8.16,8.34,cap)
+
+    # Projecting dining room, sheltered doorway and right window band.
+    box(-33.2,1.9,7.85,13.7,-1,3.12,siding)
+    box(-33.5,2.2,7.9,14.4,3.07,3.46,'424547')
+    panel(-33.5,2.2,14.41,3.05,3.23,'25292b')
+    for a,b,v in ((-33.2,1.9,13.7),(7.7,26.8,8.25)):
+        for i in range(16):
+            panel(a,b,v+.012,.21+i*.175,.24+i*.175,'292b2c')
+    for u in (-32.6,-23.9,-15.2,-6.5):
+        windows(u,u+7.64,13.7,1.01,2.41,6)
+    box(1.95,7.7,8.1,13.46,3.06,3.38,'773d34')
+    for u in (2.18,7.46):
+        box(u-.11,u+.11,8.15,13.26,-1,3.11,'874339')
+    panel(2.31,7.34,8.31,-.3,3.04,'232627')
+    windows(3.43,6.2,8.38,.05,2.55,2,False)
+    box(7.7,27,8.12,9.25,2.88,3.1,cap)
+    for u in (8.3,17.45):
+        windows(u,u+8.64,8.25,.84,2.36,7)
+
+    # Low glazed end pavilion below the white hip roof.
+    box(-39,-30,8.8,16.9,-1,3.14,trim)
+    windows(-38.8,-33.5,16.9,.13,2.85,4,False)
+    windows(-33.24,-30.25,16.9,.13,2.85,2,False)
+    box(-39.25,-29.75,8.55,17.15,3.1,3.24,'adafac')
+    for a,b in [((-39.25,8.55),(-29.75,8.55)),((-29.75,8.55),(-29.75,17.15)),
+                ((-29.75,17.15),(-39.25,17.15)),((-39.25,17.15),(-39.25,8.55))]:
+        face('f0f0ec',1 if a[1]>9 else .8,(*a,3.24),(*b,3.24),(-34.5,12.85,4.42))
+    for u in (2.55,7.12):
+        box(u-.055,u+.055,15.16,15.27,-.55,10.45,trim)
+        box(u-.081,u+.081,15.13,15.30,.12,3.78,'a44939')
+        # Narrow, folded blue and yellow pennants.
+        for z,color in ((10.39,'295886'),(10.24,'deb344')):
+            face(color,1,(u,15.22,z),(u+.88,15.03,z-.38),(u+1.62,15.21,9.68),
+                 (u+.88,15.03,z-.5),(u,15.22,z-.15))
+
+
 def local_faces(x,y,angle):
     # Clockwise from east along roof ridge. All dimensions in metres.
     a = math.radians(angle)
@@ -154,14 +236,6 @@ def block(x,y,angle,length,width,h,rise,wall,roof,kind='house'):
             face(roof,.83,(side*L,-W,h),(side*L,W,h),(side*(L-hip),0,h+rise))
         else:
             face('879096',1,(-L,0,h+rise+.04),(L,0,h+rise+.04),(L,side*.13,h+rise+.04-.13*rise/W),(-L,side*.13,h+rise+.04-.13*rise/W))
-        if kind=='solar':
-            def panel(u,v):
-                return (u,side*v,h+rise*(1-v/W)+.08)
-            for i in range(20):
-                p = (L-1)*(i/10-1)
-                q = p+(L-1)/10-.08
-                for r,t in [(.6,W*.47),(W*.47+.08,W-.65)]:
-                    face('263644' if i%3 else '30404c',1,panel(p,r),panel(q,r),panel(q,t),panel(p,t))
 
 
 def save():
@@ -188,11 +262,9 @@ def save():
 
 
 start('mosjobanan','mosjo-club','Klubbhus med solpaneler',3157,4604)
-block(3157,4604,-33,54,17,5,1.25,'998e79','57626a','solar')
+mosjo_club(local_faces(*origin,-33))
 block(3124,4575,-33,49,6,3.8,.5,'797972','414b54')
-block(3156,4658,-33,22,6,3.2,.45,cream,'818689')
 block(3071,4662,-33,10,11,4,.65,cream,'535e5e')
-block(3088,4696,-33,9,9,3,2,cream,'f4f3ea','hip')
 save()
 start('mosjobanan','mosjo-wing','Längan vid parkeringen',3333,4558)
 block(3333,4558,-33,33,10,3.7,1.4,'756954',slate)
