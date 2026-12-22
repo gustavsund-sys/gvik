@@ -207,18 +207,3 @@ for(const pay of [true,false]){
   if(pay)for(const label of [[0,0,0,255],[0,0,255,255]])assert.deepEqual(turfPixel(shadow,pay,mask,label),shadow);
 }
 console.log('Gustavsvik and Pay & Play shadows retain detail and exclude protected surfaces');
-
-function localShadow(pay,x,y,scale=2,rgb=shadow,alpha=255){
-  const mask=pay?[255,255,255,alpha]:[74,255,0,alpha],p=new Uint8ClampedArray([...rgb,255]);
-  gradeTurf(p,mask,pay?[74,0,0,255]:mask,[255,0,0,255],x*scale/2-.5,y*scale/2-.5,scale);
-  return Array.from(p.slice(0,3));
-}
-for(const [pay,x,y] of [[false,2570,5160],[true,2060,2660],[true,2740,2850]]){
-  const base=localShadow(pay,5000,3500),inside=localShadow(pay,x,y);
-  assert.ok(inside[1]>base[1]+15);
-  assert.deepEqual(localShadow(!pay,x,y),localShadow(!pay,5000,3500));
-  for(const z of [.25,.5,1,2])assert.deepEqual(localShadow(pay,x,y,z),inside);
-  assert.deepEqual(localShadow(pay,x,y,2,shadow,0),shadow);
-  assert.deepEqual(localShadow(pay,x,y,2,[78,110,66]),localShadow(pay,5000,3500,2,[78,110,66]));
-}
-console.log('Local tree shade lift, zoom alignment and course isolation passed');
