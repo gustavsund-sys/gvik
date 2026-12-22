@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 const file=f=>readFileSync(new URL('../dist/'+f,import.meta.url),'utf8');
 const storage=new Map();
-function make(){
+function make(course="gustavsvik"){
  const elements=new Map(), listeners={};let updateView;
  const el=id=>{if(!elements.has(id))elements.set(id,{textContent:'',value:'',hidden:false,classList:{toggle(){}},open:false,html:'',set innerHTML(x){this.html=x},get innerHTML(){return this.html},showModal(){this.open=true},close(){this.open=false},replaceChildren(...opts){this.value=opts[0]?.value},addEventListener(k,f){listeners[k]=f},querySelector(){return {textContent:'',disabled:false}}});return elements.get(id)};
  const state={view:'1'};
- const env=vm.createContext({window:null,globalThis:null,courseMeta:{id:'gustavsvik'},state,crypto:webcrypto,location:{search:'?test',href:'http://localhost/?test'},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},localStorage:{},navigator:{onLine:false},URLSearchParams,URL,Option:function(label,value){this.value=value},MutationObserver:class{constructor(cb){updateView=cb}observe(){}},setInterval(){},document:{getElementById:id=>id==='score-many'&&!el('score-content').html.includes('id="score-many"')?null:el(id),querySelector(q){return {disabled:false,click(){state.view=q.match(/"(\d+)"/)?.[1]}}}},addEventListener(){},console});
+ const env=vm.createContext({window:null,globalThis:null,courseMeta:{id:course},state,crypto:webcrypto,location:{search:'?test',href:'http://localhost/?test'},sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},localStorage:{},navigator:{onLine:false},URLSearchParams,URL,Option:function(label,value){this.value=value},MutationObserver:class{constructor(cb){updateView=cb}observe(){}},setInterval(){},document:{getElementById:id=>id==='score-many'&&!el('score-content').html.includes('id="score-many"')?null:el(id),querySelector(q){return {disabled:false,click(){state.view=q.match(/"(\d+)"/)?.[1]}}}},addEventListener(){},console});
  env.window=env;env.globalThis=env;
  vm.runInContext(file('score-engine.js'),env);vm.runInContext(file('score-ui.js'),env);
  const click=action=>listeners.click({target:{closest:()=>({dataset:{action}})}});
@@ -31,3 +31,23 @@ t.view(1);assert.equal(t.el('score-counter').hidden,false);assert.equal(t.el('sc
 const done=saved();done.rounds[code].r.f=true;done.rounds[code].r.s='4'.repeat(18);storage.set('gvik-rounds-v1',JSON.stringify(done));t=make();
 assert.equal(t.el('round-menu').textContent,'Starta runda');assert.equal(t.el('score-counter').hidden,true);t.el('round-menu').onclick();assert.match(t.el('score-content').html,/Mina rundor/);
 console.log('Score UI start, code, score, next, picked up, scorecard, reload and edit passed');
+
+const expectedPars={
+  gustavsvik:[5,3,4,3,4,4,4,3,4,5,4,5,4,3,4,4,3,4],
+  mosjobanan:[4,4,3,5,3,4,4,4,4,4,4,4,3,5,4,3,4,4],
+  'pay-and-play':[3,3,3,3,3,3,4,4,3]
+};
+for(const [course,pars] of Object.entries(expectedPars)){
+  const ui=make(course);
+  for(const [i,par] of pars.entries()){
+    ui.view(i+1);
+    assert.equal(ui.el('mobile-hole-info').hidden,false);
+    assert.equal(ui.el('mobile-hole-number').textContent,String(i+1));
+    assert.equal(ui.el('mobile-hole-par').textContent,String(par));
+  }
+  ui.view('overview');
+  assert.equal(ui.el('mobile-hole-info').hidden,true);
+  ui.view(pars.length+1);
+  assert.equal(ui.el('mobile-hole-info').hidden,true);
+}
+console.log('Mobile hole and par indicators passed for all 45 holes and overview');

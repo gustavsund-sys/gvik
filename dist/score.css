@@ -3,9 +3,24 @@
 #round-menu{min-height:44px;padding:8px 12px;font-size:13px;font-weight:700;white-space:nowrap;color:#102b22;background:var(--lime);border-color:transparent;flex:none}
 #round-menu:hover{background:#e5f5b5}
 #round-menu.round-active{background:#153b31;color:var(--lime);border-color:#b5d46b70}
-/* Replace the overview title, not the hole title or its navigation arrows. */
+/* Replace the overview title; on mobile, the hole number and par have their own compact stack. */
 .user-mode .map-heading-row #previous-hole[hidden]+#map-title{display:none}
 .user-mode .map-heading:has(#previous-hole[hidden]){padding:0;background:transparent;border:0;box-shadow:none}
+.mobile-hole-info{display:none}
+.hole-info-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:900px){
+  .user-mode .map-heading-row #map-title{display:none}
+  .user-mode .map-heading-row{gap:4px}
+  .user-mode .mobile-hole-info:not([hidden]){position:absolute;top:58px;left:8px;width:44px;z-index:25;display:grid;gap:4px;pointer-events:none}
+  .mobile-hole-info>div{display:grid;place-items:center;align-content:center;min-height:38px;border:1px solid #ffffff26;border-radius:10px;background:#102f28ed;color:#f5f7f2;line-height:1;font-variant-numeric:tabular-nums}
+  .hole-number-badge strong{font:700 20px/1 system-ui,sans-serif}
+  .hole-par-badge{gap:3px}
+  .hole-par-badge span{font-size:9px;font-weight:650;text-transform:uppercase;letter-spacing:.5px;color:#c5d5cd}
+  .hole-par-badge strong{font-size:16px}
+  .user-mode.hole-menu-open .mobile-hole-info{display:none}
+  .user-mode .map-shell:has(.mobile-hole-info:not([hidden])) #status{left:60px;max-width:calc(100% - 72px)}
+}
+
 .user-mode .user-hole-controls #score-counter{font-weight:700;color:#102b22;background:var(--lime);padding:8px 14px;white-space:nowrap;line-height:1.2}
 .user-mode .user-hole-controls #score-counter:hover{background:#e5f5b5}
 @media(max-width:900px){

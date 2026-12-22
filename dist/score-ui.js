@@ -17,6 +17,14 @@
   function persist(){try{local.setItem(key,JSON.stringify(cache));storageOK=true}catch{storageOK=false}updateButton()}
   function updateButton(){
     const r=data(),h=currentHole(),s=r?.s[h-1];
+    const holeInfo=$('mobile-hole-info'),par=C[course]?.par[h-1];
+    if(holeInfo){
+      holeInfo.hidden=!Number.isInteger(par);
+      if(!holeInfo.hidden){
+        if($('mobile-hole-number').textContent!==String(h))$('mobile-hole-number').textContent=String(h);
+        if($('mobile-hole-par').textContent!==String(par))$('mobile-hole-par').textContent=String(par);
+      }
+    }
     const active=!!r&&!r.f;
     roundBtn.textContent=active?'Scorekort':'Starta runda';
     roundBtn.title=active?'Öppna scorekort':'Starta runda eller hämta sparad runda';
