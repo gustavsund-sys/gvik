@@ -116,8 +116,8 @@
       body='<h2>Din rundkod</h2><p>Spara koden. Den som har den kan öppna och ändra rundan.</p><div class="score-code">'+pretty(chosen)+'</div><p id="score-sync" role="status">'+syncLabel(e)+'</p><p>Koden kan användas på en annan enhet när rundan har synkroniserats.</p>'+htmButton('copy','Kopiera kod')+htmButton('image','Spara kod som bild')+(e.dirty?htmButton('retry','Försök synkronisera igen'):'')+action('resume','Till rundan');
     }else if(panel==='hole'||panel==='saved'){
       const c=C[r.c],i=hole-1,ch=E.playingHcp(r.c,r.g,r.t,r.h),x=E.extra(ch,c.index[i]);
-      body='<div class="score-row"><div><h2>Hål '+hole+'</h2><p>Par '+c.par[i]+' · Index '+c.index[i]+' · '+x+' extraslag</p></div><div class="score-number">'+(draft??'–')+'</div></div>';
-      body+='<div class="score-keys">'+Array.from({length:9},(_,j)=>htmButton('num-'+(j+1),j+1,draft===j+1?'selected':'')).join('')+'</div><div class="score-row">'+htmButton('more','10+ slag')+htmButton('pick','Upptagen boll',draft==='X'?'selected':'')+'</div>';
+      body='<div class="score-hole-heading"><h2>Hål '+hole+'</h2><nav class="score-hole-nav" aria-label="Byt hål"><button type="button" data-action="step-prev" aria-label="Föregående hål" title="Föregående hål" '+(hole===1?'disabled':'')+'>‹</button><button type="button" data-action="step-next" aria-label="Nästa hål" title="Nästa hål" '+(hole===c.par.length?'disabled':'')+'>›</button></nav></div><p class="score-hole-meta">Par '+c.par[i]+' · Index '+c.index[i]+' · '+x+' extraslag</p>';
+      body+='<div class="score-keys">'+Array.from({length:9},(_,j)=>htmButton('num-'+(j+1),j+1,draft===j+1?'selected':'')).join('')+'</div><div class="score-row">'+htmButton('more','10+ slag',typeof draft==='number'&&draft>=10?'selected':'')+htmButton('pick','Upptagen boll',draft==='X'?'selected':'')+'</div>';
       if(typeof draft==='number'&&draft>=10)body+='<label>Antal slag<input id="score-many" inputmode="numeric" type="number" min="10" max="32" value="'+draft+'"></label>';
       body+=htmButton('save','Spara score','score-primary')+htmButton('clear','Rensa score');
       if(panel==='saved'){body+='<div class="score-result"><strong>'+E.points(r,i)+' poäng</strong><span>Score sparad</span></div>'+action(hole<c.par.length?'next':'card',hole<c.par.length?'Nästa hål':'Visa scorekort')}
@@ -132,7 +132,16 @@
     content.innerHTML=body+'<p class="score-message" role="status"></p>';
     content.querySelector('.score-message').textContent=message;
   }
-  function openHole(i){hole=i;const s=data().s[i-1];draft=s==='-'?null:s==='X'?'X':parseInt(s,36);open('hole')}
+  const decodeStroke=s=>!s||s==='-'?null:s==='X'?'X':parseInt(s,36);
+  const readDraft=()=>$('score-many')?Number($('score-many').value):draft;
+  function openHole(i){hole=i;draft=decodeStroke(data().s[i-1]);open('hole')}
+  function stepHole(offset){
+    const r=data(),next=hole+offset;
+    if(!r||next<1||next>C[r.c].par.length)return;
+    if(readDraft()!==decodeStroke(r.s[hole-1])&&!window.confirm('Du har osparade slag. Vill du byta hål utan att spara?'))return;
+    navigate(next);openHole(next);
+    content.querySelector('[data-action="step-'+(offset<0?'prev':'next')+'"]:not(:disabled)')?.focus?.({preventScroll:true});
+  }
   function selectResume(){const r=data();if(!r)return open('home');if(r.f)return open('card');const i=r.s.indexOf('-')+1;if(!i)return open('card');navigate(i);openHole(i)}
   function setScore(s){const r=data();r.s=r.s.slice(0,hole-1)+s+r.s.slice(hole);if(s==='-')r.f=false;change()}
   function showMessage(s){message=s;const el=content.querySelector('.score-message');if(el)el.textContent=s}
@@ -163,7 +172,8 @@
     else if(a==='pick'){draft='X';panel='hole';render()}
     else if(a==='save'){if($('score-many'))draft=Number($('score-many').value);if(draft!=='X'&&(!Number.isInteger(draft)||draft<1||draft>32)){showMessage('Välj antal slag.');return}setScore(draft==='X'?'X':draft.toString(36).toUpperCase());panel='saved';render()}
     else if(a==='clear'){setScore('-');openHole(hole)}
-    else if(a==='next'){navigate(hole+1);openHole(hole+1)}
+    else if(a==='step-prev')stepHole(-1);
+    else if(a==='step-next'||a==='next')stepHole(1);
     else if(a==='finish'){if(!r.s.includes('-')){r.f=true;change();open('card')}}
     else if(a==='reopen'){r.f=false;change();open('card')}
     else if(a==='fork'){newRound({...r,n:0})}
