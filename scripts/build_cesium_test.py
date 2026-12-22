@@ -26,9 +26,12 @@ for name in ['style.css','score.css','tutorial.css','local-terrain.js','courses.
     html = replace(html,'="'+name,'="../'+name)
 html = replace(html,'</head>', '<script src="panel.js?v=2" defer></script></head>')
 html = replace(html,'id="settings-toggle"','id="settings-toggle" disabled hidden')
-assert html.count('cesium@1.133.0')==2
-write('baseline.html', html)
-write('index.html', html.replace('cesium@1.133.0','cesium@1.148.1'))
+# Keep both test versions pinned even if production is rolled back.
+versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
+if len(versions)!=2 or versions[0]!=versions[1]:
+    raise ValueError('Expected matching Cesium JS and CSS versions')
+for page,version in [('baseline.html','1.133.0'),('index.html','1.148.1')]:
+    write(page,html.replace('cesium@'+versions[0]+'/', 'cesium@'+version+'/'))
 chooser = replace(read('valj-bana.html'),'src="assets/','src="../assets/')
 chooser = replace(chooser,'<head>', '<head><meta name="robots" content="noindex">')
 chooser = replace(chooser,'<h1>Välj bana</h1>', '''<h1>Välj bana</h1>
