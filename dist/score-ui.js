@@ -10,6 +10,31 @@
   for(const [code,e] of Object.entries(cache.rounds))if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)||!E.valid(e?.r))delete cache.rounds[code];
   let chosen=cache.rounds[cache.active[course]]?cache.active[course]:null, panel='home', hole=1,draft=null,message='',loading=false,storageOK=true,syncing=false;
   const entry=()=>cache.rounds[chosen], data=()=>entry()?.r;
+  const headerToggle=$('header-menu-toggle');
+  let previousActiveCode=null;
+  function syncHeaderToggle(){
+    if(!headerToggle)return;
+    const builder=document.body.classList.contains('builder-mode');
+    const collapsed=!builder&&document.body.classList.contains('header-collapsed');
+    headerToggle.disabled=builder;
+    headerToggle.setAttribute('aria-expanded',String(!collapsed));
+    const label=builder?'Örebro City Golf & Country Club':collapsed?'Visa banval och inställningar':'Dölj banval och inställningar';
+    headerToggle.setAttribute('aria-label',label);
+    headerToggle.title=label;
+  }
+  function setHeaderCollapsed(collapsed){
+    if(!headerToggle)return;
+    document.body.classList.toggle('header-collapsed',collapsed);
+    syncHeaderToggle();
+    if(typeof viewer!=='undefined'&&viewer)requestAnimationFrame(()=>{
+      if(viewer){viewer.resize();viewer.scene.requestRender();if(typeof layoutMapLabels==='function')layoutMapLabels()}
+    });
+  }
+  if(headerToggle){
+    headerToggle.onclick=()=>{if(!document.body.classList.contains('builder-mode'))setHeaderCollapsed(!document.body.classList.contains('header-collapsed'))};
+    new MutationObserver(syncHeaderToggle).observe(document.body,{attributes:true,attributeFilter:['class']});
+    syncHeaderToggle();
+  }
   const currentHole=()=>typeof state!=='undefined'&&Number(state.view)||0;
   const pretty=code=>code.match(/.{1,4}/g).join('-');
   const date=d=>new Date(d*86400000).toLocaleDateString('sv-SE',{timeZone:'UTC'});
@@ -26,6 +51,9 @@
       }
     }
     const active=!!r&&!r.f;
+    const activeCode=active?chosen:null;
+    if(activeCode&&activeCode!==previousActiveCode)setHeaderCollapsed(true);
+    previousActiveCode=activeCode;
     roundBtn.textContent=active?'Scorekort':'Starta runda';
     roundBtn.title=active?'Öppna scorekort':'Starta runda eller hämta sparad runda';
     roundBtn.classList.toggle('round-active',active);

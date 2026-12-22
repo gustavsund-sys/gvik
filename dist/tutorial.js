@@ -7,7 +7,7 @@
     ['Välj vy och tee', 'Överblick visar hålets sparade kartvy. Greenvy tar dig närmare greenen. Välj Tee 54, 47 eller 40 med knapparna längst ner. Fäll ned menyn med pilen för mer plats åt kartan.', '54 · 47 · 40'],
     ['Utforska avstånden', 'Dra i längdaxelns runda punkter för att planera ditt slag. Siffrorna visar fågelvägsavstånd från vald teeposition till respektive punkt. Mätstickan låter dig mäta mellan två punkter på kartan.', '↔'],
     ['Avstånd från din position', 'Välj ett hål och tryck på GPS-symbolen för att visa avståndet från din position till green. Tillåt platsåtkomst om webbläsaren frågar. Tryck igen för att ta bort GPS-linjen. Noggrannheten beror på telefonens positionsmätning.', '⌖'],
-    ['Flytta runt och utforska', 'På mobilen drar du med fingret för att flytta kartan och nyper med två fingrar för att zooma. På datorn flyttar du med vänsterdrag, roterar med högerdrag och zoomar med scroll. Frågetecknet i den övre listen öppnar den här guiden igen.', '↗']
+    ['Flytta runt och utforska', 'På mobilen drar du med fingret för att flytta kartan och nyper med två fingrar för att zooma. På datorn flyttar du med vänsterdrag, roterar med högerdrag och zoomar med scroll. Tryck på klubbloggan för att visa eller dölja banval och inställningar. Frågetecknet i den övre listen öppnar guiden igen.', '↗']
   ];
   const button = document.createElement('button');
   button.className = 'tutorial-toggle';

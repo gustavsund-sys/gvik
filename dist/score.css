@@ -1,3 +1,26 @@
+/* The club logo toggles the header; the collapsed header consumes no map height. */
+#header-menu-toggle{display:grid;place-items:center;flex:none;min-width:40px;min-height:44px;padding:0;border:0;border-radius:12px;background:transparent;line-height:1;position:relative}
+#header-menu-toggle:not(:disabled):hover{background:#ffffff14}
+#header-menu-toggle:disabled{opacity:1;cursor:default}
+.user-mode.header-collapsed .app-header{position:absolute;z-index:40;top:0;left:0;width:auto;height:auto;padding:0;border:0;background:transparent;box-shadow:none;pointer-events:none}
+.user-mode.header-collapsed .app-header .brand{margin:12px 0 0 18px}
+.user-mode.header-collapsed .app-header .brand-copy,.user-mode.header-collapsed .app-header .header-actions{display:none!important}
+.user-mode.header-collapsed #header-menu-toggle{pointer-events:auto;width:48px;height:48px;border:1px solid #ffffff26;background:#102f28f5;border-radius:12px}
+.user-mode.header-collapsed #header-menu-toggle .brand-logo{width:37px;height:37px;object-fit:contain}
+.user-mode.header-collapsed #header-menu-toggle::after{content:"";position:absolute;right:4px;bottom:4px;width:5px;height:5px;border-right:1.5px solid #e1efc9;border-bottom:1.5px solid #e1efc9;transform:rotate(45deg)}
+.user-mode.header-collapsed main{height:100%;height:100dvh}
+.user-mode.header-collapsed .hole-menu-toggle{top:76px}
+.user-mode.header-collapsed.hole-menu-open aside{padding-top:76px}
+@media(max-width:900px){
+  .user-mode.header-collapsed .app-header .brand{margin:8px 0 0 8px}
+  .user-mode.header-collapsed #header-menu-toggle{width:44px;height:44px}
+  .user-mode.header-collapsed #header-menu-toggle .brand-logo{width:34px;height:34px}
+  .user-mode.header-collapsed .hole-menu-toggle{top:58px}
+  .user-mode.header-collapsed .mobile-hole-info:not([hidden]){top:108px}
+  .user-mode.header-collapsed.hole-menu-open aside{top:110px;padding-top:6px}
+  .user-mode.header-collapsed #status{left:60px;max-width:calc(100% - 72px)}
+}
+
 /* Round management stays at the top; hole scoring belongs to the player controls. */
 .builder-mode #round-menu,.builder-mode #score-counter,#score-counter[hidden]{display:none!important}
 #round-menu{min-height:44px;padding:8px 12px;font-size:13px;font-weight:700;white-space:nowrap;color:#102b22;background:var(--lime);border-color:transparent;flex:none}

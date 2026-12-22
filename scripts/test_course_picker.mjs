@@ -25,5 +25,7 @@ assert.match(css,/\.user-mode \.map-heading-row \.hole-step\{display:none!import
 assert.doesNotMatch(read('tutorial.js'),/Pilarna bredvid hålnumret/);
 assert.match(css,/#previous-hole\[hidden\]\+#map-title\{display:none\}/);
 assert.match(css,/\.user-mode \.app-header \.brand-copy\{display:none\}/);
+assert.match(app,/id="header-menu-toggle"[^>]*aria-controls="header-actions"/);
+assert.match(css,/\.user-mode\.header-collapsed main\{height:100%;height:100dvh\}/);
 assert.match(css,/#course-picker\{flex:1 1 0;min-width:0;width:0;max-width:none/);
 console.log('Course selection, direct links, preserved parameters, overview controls and mobile course picker passed');
