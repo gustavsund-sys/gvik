@@ -46,5 +46,5 @@
   button.onclick = open;
   let hidden = false;
   try { hidden = localStorage.getItem(key) === 'true'; } catch {}
-  if (!hidden) open();
+  if (!hidden && !builderEntry) open();
 })();

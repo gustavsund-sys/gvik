@@ -18,6 +18,10 @@
     a:focus-visible{outline:2px solid #d8ed9c;outline-offset:3px}
     a small{display:block;font-weight:400;font-size:13px;color:#b6cbbf;margin-top:3px}
     a .arrow{color:#d8ed9c;font-size:25px;line-height:1}
+    .builder-entry{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;color:#8aa99c;background:transparent;opacity:.38;cursor:pointer}
+    .builder-entry:hover,.builder-entry:focus-visible,.builder-entry[aria-pressed=true]{opacity:1;background:#143b31}
+    .builder-entry svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round}
+    @media(max-width:767px),(pointer:coarse){.builder-entry{display:none}}
   </style>
 </head>
 <body>
@@ -30,11 +34,28 @@
       <a data-course="pay-and-play" href="./?course=pay-and-play"><span>Pay &amp; Play<small>9 hål</small></span><span class="arrow" aria-hidden="true">›</span></a>
     </nav>
   </main>
+  <!-- builder-entry-start -->
+  <button class="builder-entry" id="builder-entry" type="button" aria-label="Kartbyggaren" title="Kartbyggaren" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 3 2 3-2 3 1 2-3-1-3 2-2-2-3-3-1-1-3Z"/></svg></button>
+  <!-- builder-entry-end -->
   <script>
     const current=new URL(location.href);
-    for(const link of document.querySelectorAll('[data-course]')){
-      const target=new URL('./',current);target.search=current.search;target.searchParams.set('course',link.dataset.course);link.href=target.href;
+    const gear=document.getElementById('builder-entry');
+    let editing=false;
+    function updateLinks(){
+      for(const link of document.querySelectorAll('[data-course]')){
+        const target=new URL('./',current);target.search=current.search;
+        target.searchParams.delete('builder');target.searchParams.delete('compareHole');
+        target.searchParams.set('course',link.dataset.course);
+        if(editing)target.searchParams.set('builder','1');
+        link.href=target.href;
+      }
     }
+    if(gear)gear.onclick=()=>{
+      editing=!editing;gear.setAttribute('aria-pressed',String(editing));
+      document.querySelector('h1').textContent=editing?'Välj bana att redigera':'Välj bana';
+      updateLinks();
+    };
+    updateLinks();
   </script>
 </body>
 </html>

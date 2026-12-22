@@ -1,4 +1,4 @@
-#settings-toggle, #lab-panel [hidden] {display:none!important}
+#lab-panel [hidden] {display:none!important}
 #lab-panel {
   position:fixed; right:max(10px,env(safe-area-inset-right)); bottom:calc(82px + env(safe-area-inset-bottom));
   color:#f5fbf7; background:rgba(9,39,33,.94); border:1px solid #ffffff3b;

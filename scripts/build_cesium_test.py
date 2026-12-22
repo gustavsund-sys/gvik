@@ -20,12 +20,12 @@ def section(s,start,end,new):
 # Keep external assets shared. Scripts using location.href need explicit parent URLs.
 html = read('index.html')
 html = replace(html,"!url.searchParams.has('test')&&","")
-html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><link rel="stylesheet" href="panel.css?v=1">')
+html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><link rel="stylesheet" href="panel.css?v=2">')
 html = replace(html,'<title>', '<title>TEST · ')
 for name in ['style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
     html = replace(html,'="'+name,'="../'+name)
 html = replace(html,'</head>', '<script src="panel.js?v=2" defer></script></head>')
-html = replace(html,'id="settings-toggle"','id="settings-toggle" disabled hidden')
+# Home navigation stays enabled in the lab, but never opens the builder.
 # Keep both test versions pinned even if production is rolled back.
 versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
 if len(versions)!=2 or versions[0]!=versions[1]:
@@ -37,6 +37,7 @@ chooser = replace(chooser,'<head>', '<head><meta name="robots" content="noindex"
 chooser = replace(chooser,'<h1>Välj bana</h1>', '''<h1>Välj bana</h1>
     <p style="text-align:center;color:#dbef99">TEST · Cesium 1.148.1</p>
     <p style="text-align:center">Testrundor sparas bara i den här webbläsaren. Du kan byta motor direkt på kartan.</p>''')
+chooser = re.sub(r'<!-- builder-entry-start -->.*?<!-- builder-entry-end -->', '', chooser, flags=re.S)
 write('valj-bana.html',chooser)
 
 # Load only public course records. No Firebase Auth, round endpoints or write imports.
@@ -47,6 +48,7 @@ firebase = replace(firebase,'\n});',"\n}, 'cesium-test');")
 write('courses-readonly.js',firebase)
 
 app=read('app.js')
+app=replace(app,"const builderEntry = query.get('builder')==='1'&&!query.has('test');", 'const builderEntry = false;')
 app=replace(app,"query.has('test') ? sessionStorage : localStorage", """{
   getItem: key => localStorage.getItem('gvik-lab:'+key),
   setItem: (key,value) => localStorage.setItem('gvik-lab:'+key,value)
@@ -63,7 +65,7 @@ app=replace(app,'state.ready=true;',"""state.ready=true;
   const comparisonHole=query.get('compareHole');
   if(comparisonHole && validHole(comparisonHole))selectView(comparisonHole);
   window.dispatchEvent(new Event('lab-ready'));""")
-app=section(app,"$('settings-toggle').onclick=", "$('hole-menu-toggle').onclick=", '')
+app=section(app,'function openBuilderLogin()', "$('hole-menu-toggle').onclick=", "function openBuilderLogin(){}\nasync function leaveBuilder(){return true}\n$('settings-toggle').onclick=()=>{const url=new URL('valj-bana.html',location.href);url.search=location.search;for(const key of ['course','builder','compareHole'])url.searchParams.delete(key);location.href=url.href};\n")
 app=section(app,"$('builder-lock-form').onsubmit=", "$('saved-view').onclick=", "$('builder-lock-form').onsubmit=e=>e.preventDefault();\n")
 app=section(app,'async function flushCloudSave()', 'function persist()', 'function scheduleCloudSave(){}\n')
 write('app.js',app)
