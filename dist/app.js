@@ -180,7 +180,7 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import('./pay-play.js?v=13');
+      await import('./pay-play.js?v=14');
       const turf=markedCourse
         ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');

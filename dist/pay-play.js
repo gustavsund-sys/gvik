@@ -43,7 +43,25 @@
     return ctx.canvas;
   }
   const ramp=(v,lo,hi)=>Math.max(0,Math.min(1,(v-lo)/(hi-lo)));
-  function grade(pixels, mask, tone, labels) {
+  // Feather the two dense tree belts in the May ortho's level-4 grid.
+  // Distances are independent of zoom, tile boundaries and player tee choice.
+  function belt(x,y,ax,ay,bx,by,inner,outer) {
+    const dx=bx-ax,dy=by-ay;
+    const u=ramp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy),0,1);
+    const d=ramp(Math.hypot(x-ax-u*dx,y-ay-u*dy),inner,outer);
+    return 1-d*d*(3-2*d);
+  }
+  function treeShadeLift(x,y,gustav) {
+    if(gustav) {
+      if(x<2220 || x>2960 || y<4560 || y>5870)return 0;
+      return belt(x,y,2490,4830,2690,5600,126,270);
+    }
+    if(x<1550 || x>3040 || y<2290 || y>3270)return 0;
+    return Math.max(belt(x,y,1780,2760,2450,2520,116,230),
+                    belt(x,y,2450,2520,2810,2820,128,230),
+                    belt(x,y,2810,2820,2630,3060,90,210));
+  }
+  function grade(pixels, mask, tone, labels, x0=0, y0=0, scale=2, width=512) {
     for(let i=0;i<pixels.length;i+=4) {
       if(!mask[i+3] || !pixels[i+3]) continue;
       const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
@@ -62,7 +80,9 @@
         const shade=1-sun*sun*(3-2*sun);
         const amount=turf*shade*(rough+(1-rough)*marked);
         if(amount>0) {
-          const value=30+.74*light+marked*(3+12*t);
+          const x=(x0+(i/4)%width+.5)*2/scale,y=(y0+Math.floor(i/4/width)+.5)*2/scale;
+          const lift=treeShadeLift(x,y,mapped)*(17+5*marked);
+          const value=30+.74*light+marked*(3+12*t)+lift;
           pixels[i]+=amount*(value-21+.22*(r-g+12)-r);
           pixels[i+1]+=amount*(value-g);
           pixels[i+2]+=amount*(.54*value+12+.22*(b-g-6)-b);
@@ -96,7 +116,7 @@
       ctx.drawImage(source,0,0);
       const photo=ctx.getImageData(0,0,w,h);
       const labels=detail?.label(coverage,(left+672)*scale,(top+928)*scale,scale,photo.data);
-      grade(photo.data,coverage,colors,labels);
+      grade(photo.data,coverage,colors,labels,(left+672)*scale,(top+928)*scale,scale,w);
       if(labels) detail.finish(photo.data,labels,scale,(left+672)*scale,(top+928)*scale);
       ctx.putImageData(photo,0,0);
       if(detail && scale===2) {
@@ -342,7 +362,7 @@
       }
       const labels=detail?.label(coverage,x0,y0,scale,photo.data);
       if(mosjo)summerMosjo(photo.data,coverage);
-      else grade(photo.data,coverage,coverage,labels);
+      else grade(photo.data,coverage,coverage,labels,x0,y0,scale);
       if(labels)detail.finish(photo.data,labels,scale,x0,y0);
       ctx.putImageData(photo,0,0);
       if(detail && scale===2)return detail.render(ctx.canvas,photo.data,coverage,labels,x0,y0);
