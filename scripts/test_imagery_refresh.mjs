@@ -175,3 +175,15 @@ assert.ok(reflection[0]<reflection[1] && reflection[2]-reflection[0]<35);
 assert.ok(pond(deep)[1]>deep[1] && pond(deep)[1]<reflection[1]);
 assert.ok(new Set(Array.from({length:32},(_,x)=>pond(grey,x)[1])).size>3);
 console.log('Mosjö water retains reflections and protects banks');
+
+// Gustavsvik has lighter water than Mosjö, even away from the bank.
+function gustavPond(rgb) {
+  const data=new Uint8ClampedArray([...rgb,255]);
+  shadeWater(data,0,3500,4100,2,.84,false);
+  return Array.from(data.slice(0,3));
+}
+const pale=gustavPond([129,136,120]);
+assert.ok(pale[2]>pale[1] && pale[1]>pale[0]);
+assert.deepEqual(gustavPond([72,103,63]),[72,103,63]);
+assert.deepEqual(gustavPond([180,182,174]),[180,182,174]);
+console.log('Gustavsvik pale water, grass and bright banks passed');

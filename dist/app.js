@@ -134,7 +134,7 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import('./pay-play.js?v=11');
+      await import('./pay-play.js?v=12');
       const turf=markedCourse
         ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
@@ -262,8 +262,12 @@ function labelsOverlap(a,b){return a.left<b.right+6&&a.right+6>b.left&&a.top<b.b
 function smoothClosedPolygon(points,passes=2){let result=points.map(p=>p.slice());for(let pass=0;pass<passes;pass++){const next=[];for(let i=0;i<result.length;i++){const a=result[i],b=result[(i+1)%result.length];next.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}result=next}return result}
 const surfaceTextureCache=new Map();
 function surfaceTexture(type){if(surfaceTextureCache.has(type))return surfaceTextureCache.get(type);const content=type==='bunker'?`<rect width="96" height="96" fill="#f1dfae"/><g fill="#fff7d9" opacity=".72"><circle cx="8" cy="15" r="1.1"/><circle cx="31" cy="8" r=".8"/><circle cx="55" cy="21" r="1.2"/><circle cx="82" cy="12" r=".9"/><circle cx="18" cy="43" r=".8"/><circle cx="43" cy="55" r="1.1"/><circle cx="73" cy="47" r=".7"/><circle cx="91" cy="68" r="1.1"/><circle cx="12" cy="81" r="1"/><circle cx="58" cy="87" r=".8"/></g><g fill="none" stroke="#bca36d" stroke-width=".65" opacity=".3"><path d="M-8 31 Q14 25 38 31 T86 31 T134 31"/><path d="M-8 72 Q14 66 38 72 T86 72 T134 72"/></g>`:type==='fairway'?`<rect width="96" height="96" fill="#72a955"/><g fill="none" stroke="#d7efb7" stroke-width=".7" opacity=".34"><path d="M4 96 18 0M24 96 38 0M44 96 58 0M64 96 78 0M84 96 98 0"/></g><g fill="none" stroke="#315f35" stroke-width=".45" opacity=".22"><path d="M14 96 28 0M54 96 68 0M94 96 108 0"/></g>`:`<rect width="96" height="96" fill="#5f9dac"/><g fill="none" stroke="#b8e0e5" stroke-width="1" opacity=".28"><path d="M-8 24 Q16 17 40 24 T88 24 T136 24"/><path d="M-8 57 Q16 50 40 57 T88 57 T136 57"/><path d="M-8 82 Q16 75 40 82 T88 82 T136 82"/></g>`;const uri=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">${content}</svg>`)}`;surfaceTextureCache.set(type,uri);return uri}
+function usePhotoWater(area,selected) {
+  return summerActive && !selected && area.type==='water' &&
+    (courseMeta.id==='gustavsvik' || courseMeta.id==='mosjobanan');
+}
 function areaMaterial(area,color,emphasis){
-  if(courseMeta.id==='mosjobanan' && summerActive && area.type==='water' && !emphasis) {
+  if(usePhotoWater(area,emphasis)) {
     const settings=previewDefaults?defaultVisualSettings:state.visualSettings;
     return C.Color.fromCssColorString('#43646a').withAlpha(settings.waterOpacity);
   }
@@ -279,7 +283,8 @@ function drawAreasAndAxis(){
   clearEntities(areaEntities);clearEntities(axisEntities);mapLabelLayout=[];if(axisDragEntity){viewer.entities.remove(axisDragEntity);axisDragEntity=null}if(state.view==='overview'){drawOverviewRouting();drawGpsAxis();viewer.scene.requestRender();return}for(const entity of overviewRoutingEntities)entity.show=false;
   for(const area of state.areas.filter(a=>String(a.hole)===state.view)){
     const [color,label]=areaVisualStyle(area),labelPlacement=areaLabelPosition(area),displayName=(area.name||`${label} (Hål ${area.hole})`).trim(),selected=area.id===selectedAreaId,activeTee=document.body.classList.contains('user-mode')&&area.type==='tee'&&state.axisTees[state.view]===area.id,rounded=area.type==='green',feathered=area.type==='tee'||area.type==='green',renderPoints=rounded?smoothClosedPolygon(area.points):area.points,emphasis=selected||activeTee;
-    const softEdge=courseMeta.id==='mosjobanan' && ['fairway','water'].includes(area.type) && !selected && summerActive;
+    const softEdge=usePhotoWater(area,selected) ||
+      (courseMeta.id==='mosjobanan' && area.type==='fairway' && !selected && summerActive);
     const polygon=viewer.entities.add({polygon:{hierarchy:C.Cartesian3.fromDegreesArray(renderPoints.flat()),material:areaMaterial(area,color,emphasis),outline:!softEdge,outlineColor:C.Color.fromCssColorString(color).withAlpha(emphasis?1:.42),heightReference:C.HeightReference.CLAMP_TO_GROUND,classificationType:C.ClassificationType.TERRAIN,zIndex:selected?12:8}});polygon.addProperty('areaId');polygon.areaId=area.id;areaEntities.push(polygon);if(feathered){const feather=[...renderPoints,renderPoints[0]];areaEntities.push(viewer.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArray(feather.flat()),width:activeTee?12:7,material:C.Color.fromCssColorString(color).withAlpha(activeTee?.3:.12),clampToGround:true,zIndex:selected?11:7}}))}
     const showAreaLabel=!['fairway','water','bunker','green'].includes(area.type)&&(!document.body.classList.contains('user-mode')||activeTee);
     if(showAreaLabel){const areaLabel=viewer.entities.add({position:C.Cartesian3.fromDegrees(...labelPlacement.position),billboard:{image:roundedTeeLabel(displayName,color),scale:1/3,pixelOffset:labelPlacement.pixelOffset,verticalOrigin:C.VerticalOrigin.BOTTOM,heightReference:C.HeightReference.CLAMP_TO_GROUND,disableDepthTestDistance:Number.POSITIVE_INFINITY}});areaLabel.addProperty('areaId');areaLabel.areaId=area.id;areaEntities.push(areaLabel);mapLabelLayout.push({entity:areaLabel,width:Math.max(72,displayName.length*7.5+22),height:30,baseY:area.type==='green'?-58:-12,priority:area.type==='green'?0:1})}

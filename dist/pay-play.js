@@ -178,10 +178,12 @@
     return (1-b)*((1-a)*value(u,v)+a*value(u+1,v))+
       b*((1-a)*value(u,v+1)+a*value(u+1,v+1));
   }
-  function shadeWater(data,i,x,y,scale,opacity) {
+  function shadeWater(data,i,x,y,scale,opacity,mosjo=true) {
     const r=data[i],g=data[i+1],b=data[i+2],light=.25*r+.6*g+.15*b;
     // Keep vegetation, bright banks and reflected light from the ortho.
-    const mix=opacity*(1-ramp(g-b,8,19))*(1-ramp(light,103,135));
+    // Gustavsvik has pale, silty water with a stronger green cast.
+    const mix=opacity*(mosjo ? (1-ramp(g-b,8,19))*(1-ramp(light,103,135)) :
+      (1-ramp(g-b,19,30))*(1-ramp(light,140,170))*(1-ramp(g-r,12,22)));
     if(!mix)return;
     const wind=waterNoise(x/37,y/26);
     const ripple=scale>0.5 ? waterNoise(x/6,(y+.19*x+wind*3)/1.45) : 0;
@@ -292,10 +294,8 @@
       }
       // In the blue exclusion mask, red now distinguishes pond interiors
       // from sand and the protective shoreline stroke. Shade overlaps once.
-      if(mosjo) {
-        ctx.fillStyle='#ff00ff';
-        for(const a of visible)if(a.type==='water')ctx.fill(a.path);
-      }
+      ctx.fillStyle='#ff00ff';
+      for(const a of visible)if(a.type==='water')ctx.fill(a.path);
       ctx.restore();
       const coverage=ctx.getImageData(0,0,512,512).data;
       ctx.clearRect(0,0,512,512);
@@ -303,17 +303,17 @@
       const photo=ctx.getImageData(0,0,512,512);
       // Keep neutral paths and gravel in the unmarked margins.
       for(let i=0;i<coverage.length;i+=4) {
-        if(mosjo && coverage[i+3]) {
+        if(coverage[i+3]) {
           const marked=coverage[i+2]===255 && coverage[i]>0;
           // Only grade dark, cool water in the extra photo-specific pond guards.
-          const guarded=!coverage[i+2] && !coverage[i] && !coverage[i+1];
+          const guarded=mosjo && !coverage[i+2] && !coverage[i] && !coverage[i+1];
           if(marked || guarded) {
             const g=photo.data[i+1];
             const strength=marked ? .84*coverage[i]/255 :
               .68*(1-ramp(g,45,58))*(1-ramp(g-photo.data[i+2],0,6));
             if(strength) {
               shadeWater(photo.data,i,(x0+(i/4%512)+.5)*2/scale,
-                (y0+(i>>>11)+.5)*2/scale,scale,strength);
+                (y0+(i>>>11)+.5)*2/scale,scale,strength,mosjo);
               coverage[i+3]=0;
             }
           }
@@ -333,7 +333,7 @@
     function install(provider,C,template,detail,sourceGrid) {
       installTiles(provider,C,template,(x,y,scale)=>{
         const visible=intersect(x,y,scale);
-        if(!visible.some(a=>a.type==='water' ? mosjo : (a.turf||detail)))return;
+        if(!visible.some(a=>a.type==='water' || a.turf || detail))return;
         return image=>draw(image,x,y,scale,scale>=.5?detail:undefined,visible);
       },sourceGrid);
     }
