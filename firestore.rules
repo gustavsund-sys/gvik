@@ -31,7 +31,7 @@ service cloud.firestore {
             || (d.c == 'pay-and-play' && d.t in ['senior','knatte']))
           && d.s is string && d.s.matches('[1-9A-X-]+')
           && d.s.size() == (d.c == 'pay-and-play' ? 9 : 18)
-          && d.f is bool && (!d.f || !d.s.matches('.*-.*'))
+          && d.f is bool
           && d.n is int && d.n > 0;
       }
       allow get: if id.matches('[0-9a-f]{64}');

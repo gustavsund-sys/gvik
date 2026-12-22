@@ -26,7 +26,7 @@ assert.equal(t.el('header-menu-toggle').attrs['aria-expanded'],'false');
 t.el('header-menu-toggle').onclick();
 assert.equal(t.classes.has('header-collapsed'),false);
 assert.equal(t.el('header-menu-toggle').attrs['aria-expanded'],'true');
-assert.equal(t.el('round-menu').textContent,'Scorekort');assert.equal(t.el('score-counter').hidden,false);assert.equal(t.el('score-counter').textContent,'Registrera score');
+assert.equal(t.el('round-menu').textContent,'Pågående rond');assert.equal(t.el('score-counter').hidden,false);assert.equal(t.el('score-counter').textContent,'Registrera score');
 await t.click('resume');
 assert.match(t.el('score-content').html,/data-action="step-prev"[^>]*disabled/);
 assert.doesNotMatch(t.el('score-content').html,/score-number/);
@@ -49,7 +49,7 @@ t.builder(true);assert.equal(t.el('header-menu-toggle').disabled,true);assert.eq
 t.builder(false);assert.equal(t.el('header-menu-toggle').disabled,false);assert.equal(t.el('header-menu-toggle').attrs['aria-expanded'],'false');
 t.el('score-counter').onclick();assert.match(t.el('score-content').html,/class="selected" data-action="num-5"/);
 await t.click('num-4');await t.click('save');assert.equal(saved().rounds[code].r.s[0],'4');assert.match(t.el('score-content').html,/3 poäng/);
-t.view('overview');assert.equal(t.el('score-counter').hidden,true);assert.equal(t.el('round-menu').textContent,'Scorekort');
+t.view('overview');assert.equal(t.el('score-counter').hidden,true);assert.equal(t.el('round-menu').textContent,'Pågående rond');
 t.view(1);assert.equal(t.el('score-counter').hidden,false);assert.equal(t.el('score-counter').textContent,'4 slag · 3 p');
 const done=saved();done.rounds[code].r.f=true;done.rounds[code].r.s='4'.repeat(18);storage.set('gvik-rounds-v1',JSON.stringify(done));t=make();
 assert.equal(t.classes.has('header-collapsed'),false);assert.equal(t.el('round-menu').textContent,'Starta runda');assert.equal(t.el('score-counter').hidden,true);t.el('round-menu').onclick();assert.match(t.el('score-content').html,/Mina rundor/);
@@ -86,3 +86,34 @@ pay.el('score-many').value='12';await pay.click('step-prev');assert.equal(pay.st
 await pay.click('save');await pay.click('step-prev');assert.equal(pay.state.view,'7');
 await pay.click('step-next');assert.equal(pay.state.view,'8');assert.match(pay.el('score-content').html,/id="score-many"[^>]*value="12"/);
 console.log('Hole arrows, boundaries, unsaved score protection and 10+ selection passed');
+
+// End a partial round, retaining both played and unplayed holes.
+const payCode=saved().active['pay-and-play'];
+assert.match(pay.el('score-content').html,/Visa hålvy/);
+assert.doesNotMatch(pay.el('score-content').html,/Rensa score/);
+await pay.click('view-hole');assert.equal(pay.el('score-dialog').open,false);assert.equal(pay.state.view,'8');
+pay.el('round-menu').onclick();
+assert.match(pay.el('score-content').html,/Pågående rond/);
+assert.match(pay.el('score-content').html,/Avsluta runda/);
+assert.match(pay.el('score-content').html,/Starta ny runda/);
+await pay.click('finish');assert.equal(saved().rounds[payCode].r.f,false);
+pay.confirm(true);await pay.click('finish');
+assert.equal(saved().rounds[payCode].r.f,true);assert.equal(saved().rounds[payCode].r.s,'-------C-');
+assert.equal(pay.el('round-menu').textContent,'Starta runda');assert.equal(pay.el('score-counter').hidden,true);
+assert.match(pay.el('score-content').html,/Avslutad rond/);
+let fresh=make('pay-and-play');assert.equal(fresh.el('round-menu').textContent,'Starta runda');
+fresh.el('round-menu').onclick();assert.match(fresh.el('score-content').html,/avslutad/);
+await fresh.click('open-'+payCode);assert.match(fresh.el('score-content').html,/Avslutad rond/);
+await fresh.click('reopen');assert.equal(saved().rounds[payCode].r.f,false);
+assert.equal(fresh.el('round-menu').textContent,'Pågående rond');
+// New round archives the old one only on confirmed submission, including across courses.
+await fresh.click('start');fresh.el('score-hcp').value='18,0';fresh.el('score-tee').value='senior';
+await fresh.submit('score-start');assert.equal(saved().rounds[payCode].r.f,false);assert.equal(saved().active['pay-and-play'],payCode);
+fresh.confirm(true);await fresh.submit('score-start');
+const replacement=saved().active['pay-and-play'];assert.notEqual(replacement,payCode);assert.equal(saved().rounds[payCode].r.f,true);assert.equal(saved().rounds[payCode].r.s,'-------C-');assert.equal(saved().rounds[replacement].r.f,false);
+let other=make('mosjobanan');assert.equal(other.el('round-menu').textContent,'Pågående rond');assert.equal(other.el('score-counter').hidden,true);
+other.el('round-menu').onclick();assert.match(other.el('score-content').html,/Pay & Play[^<]*\(pågår\)/);
+await other.click('start');other.el('score-hcp').value='18,0';other.el('score-tee').value='54';other.confirm(true);await other.submit('score-start');
+assert.ok(saved().rounds[replacement].r.f);
+assert.equal(Object.values(saved().rounds).filter(e=>!e.r.f).length,1);
+console.log('Partial-round finish, reload, reopening, confirmation, new round, cross-course replacement and map return passed');
