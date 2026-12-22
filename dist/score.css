@@ -1,5 +1,22 @@
-.builder-mode #score-counter{display:none!important}
-#score-counter{font-weight:700;color:#e4f4aa;border:1px solid #b5d46b70;background:#173c2f;padding:9px 10px;max-width:118px;white-space:normal;line-height:1.2}
+/* Round management stays at the top; hole scoring belongs to the player controls. */
+.builder-mode #round-menu,.builder-mode #score-counter,#score-counter[hidden]{display:none!important}
+#round-menu{position:absolute;left:50%;transform:translateX(-50%);z-index:3;min-height:44px;padding:8px 20px;font-weight:750;white-space:nowrap;color:#102b22;background:var(--lime);border-color:transparent}
+#round-menu:hover{background:#e5f5b5}
+#round-menu.round-active{background:#153b31;color:var(--lime);border-color:#b5d46b70}
+.user-mode .user-hole-controls #score-counter{font-weight:700;color:#102b22;background:var(--lime);padding:8px 14px;white-space:nowrap;line-height:1.2}
+.user-mode .user-hole-controls #score-counter:hover{background:#e5f5b5}
+@media(max-width:740px){
+  .user-mode .app-header{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:56px 46px;height:102px}
+  .user-mode .app-header .brand{min-width:0;grid-column:1;grid-row:1}
+  .user-mode .app-header .brand-copy{min-width:0}
+  .user-mode .app-header .brand-copy strong,.user-mode .app-header .brand-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .user-mode .app-header .header-actions{grid-column:2;grid-row:1}
+  .user-mode #round-menu{position:static;transform:none;grid-column:1/-1;grid-row:2;justify-self:center;align-self:start;min-height:40px;padding:7px 20px}
+  .user-mode main{height:calc(100dvh - 102px)}
+}
+@media(max-width:900px){.user-mode .user-hole-controls #score-counter{width:100%;min-height:44px;font-size:13px}}
+@media(max-width:400px){.user-mode .app-header .header-actions #course-picker{max-width:118px;padding-right:15px}}
+
 #score-dialog{box-sizing:border-box;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 28px);margin:auto;border:1px solid #426459;border-radius:20px;background:#102f28;color:#f5f8ee;padding:18px;box-shadow:0 12px 64px #0008;overflow:auto;overscroll-behavior:contain}
 #score-dialog::backdrop{background:#061a15b3;backdrop-filter:blur(3px)}
 #score-dialog h2{margin:0 40px 8px 0;font:700 23px/1.2 system-ui}
@@ -30,4 +47,4 @@
 #score-content .score-table button{width:auto;min-width:38px;min-height:34px;padding:5px 9px}
 .score-history{display:grid;gap:5px;max-height:240px;overflow:auto}
 #score-content .score-message:empty{display:none}
-@media(max-width:600px){#score-dialog{padding:15px;max-height:calc(100dvh - 18px);width:calc(100vw - 18px)}#score-counter{max-width:85px;font-size:12px}}
+@media(max-width:600px){#score-dialog{padding:15px;max-height:calc(100dvh - 18px);width:calc(100vw - 18px)}}

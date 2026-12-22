@@ -6,7 +6,7 @@
   let cache={rounds:{},active:{},prefs:{}};
   try{const parsed=JSON.parse(local.getItem(key));if(parsed?.rounds&&parsed.active&&parsed.prefs)cache=parsed}catch{}
   const course=typeof courseMeta!=='undefined'?courseMeta.id:'gustavsvik';
-  const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter');
+  const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter'),roundBtn=$('round-menu');
   for(const [code,e] of Object.entries(cache.rounds))if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)||!E.valid(e?.r))delete cache.rounds[code];
   let chosen=cache.rounds[cache.active[course]]?cache.active[course]:null, panel='home', hole=1,draft=null,message='',loading=false,storageOK=true,syncing=false;
   const entry=()=>cache.rounds[chosen], data=()=>entry()?.r;
@@ -17,8 +17,13 @@
   function persist(){try{local.setItem(key,JSON.stringify(cache));storageOK=true}catch{storageOK=false}updateButton()}
   function updateButton(){
     const r=data(),h=currentHole(),s=r?.s[h-1];
-    scoreBtn.textContent=!r?'Score':h&&s&&s!=='-'?(s==='X'?'X':parseInt(s,36))+' slag · '+E.points(r,h-1)+' p':'Scorekort';
-    scoreBtn.title=r?'Öppna scorekort':'Starta runda eller hämta sparad runda';
+    const active=!!r&&!r.f;
+    roundBtn.textContent=active?'Scorekort':'Starta runda';
+    roundBtn.title=active?'Öppna scorekort':'Starta runda eller hämta sparad runda';
+    roundBtn.classList.toggle('round-active',active);
+    scoreBtn.hidden=!active||!h;
+    scoreBtn.textContent=s&&s!=='-'?(s==='X'?'X':parseInt(s,36)+' slag')+' · '+E.points(r,h-1)+' p':'Registrera score';
+    scoreBtn.title=h?'Registrera eller ändra score för hål '+h:'Registrera score';
   }
   function syncLabel(e){return !storageOK?'Lokal lagring kunde inte sparas':e.conflict?'Konflikt med servern – välj en kopia eller hämta om':e.base&&!e.dirty?'Sparad på servern':e.error?'Sparad lokalt – servern kunde inte nås':'Sparad lokalt – väntar på servern'}
   async function sync(){
@@ -130,7 +135,8 @@
     else if(a==='image')await image();
     else if(a==='retry'){entry().retryAt=0;void sync();showMessage('Försöker synkronisera…')}
   });
-  scoreBtn.onclick=()=>{const r=data();if(r&&currentHole())openHole(currentHole());else open(r?'card':'home')};
+  roundBtn.onclick=()=>open(data()&&!data().f?'card':'home');
+  scoreBtn.onclick=()=>{if(data()&&!data().f&&currentHole())openHole(currentHole())};
   $('score-close').onclick=()=>dialog.close();
   new MutationObserver(updateButton).observe($('map-title'),{childList:true,subtree:true});
   window.addEventListener('online',sync);window.addEventListener('focus',sync);setInterval(sync,30000);
