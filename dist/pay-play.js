@@ -167,6 +167,30 @@
     ctx.drawImage(mask.canvas,0,0,512,512,0,0,512,512);
     ctx.restore();
   }
+  // Interpolate in photo coordinates so the wind pattern survives tile cuts.
+  function waterNoise(x,y) {
+    const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v;
+    function value(i,j) {
+      let n=Math.imul(i,374761393)+Math.imul(j,668265263);
+      n=Math.imul(n^(n>>>13),1274126177);
+      return n/2147483648;
+    }
+    return (1-b)*((1-a)*value(u,v)+a*value(u+1,v))+
+      b*((1-a)*value(u,v+1)+a*value(u+1,v+1));
+  }
+  function shadeWater(data,i,x,y,scale,opacity) {
+    const r=data[i],g=data[i+1],b=data[i+2],light=.25*r+.6*g+.15*b;
+    // Keep vegetation, bright banks and reflected light from the ortho.
+    const mix=opacity*(1-ramp(g-b,8,19))*(1-ramp(light,103,135));
+    if(!mix)return;
+    const wind=waterNoise(x/37,y/26);
+    const ripple=scale>0.5 ? waterNoise(x/6,(y+.19*x+wind*3)/1.45) : 0;
+    const sky=57+.64*(light-35)+wind*6+(ripple*5.5+7*Math.max(0,ripple-.48))*scale/2;
+    data[i]+=mix*(sky-23-r);
+    data[i+1]+=mix*(sky-g);
+    data[i+2]+=mix*(sky+6+wind*3-b);
+  }
+
   // Live polygons are projected onto the level-4 grid of each orthophoto.
   function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false) {
     const [west,south,east,north]=bounds;
@@ -266,6 +290,12 @@
           ctx.stroke(path);
         }
       }
+      // In the blue exclusion mask, red now distinguishes pond interiors
+      // from sand and the protective shoreline stroke. Shade overlaps once.
+      if(mosjo) {
+        ctx.fillStyle='#ff00ff';
+        for(const a of visible)if(a.type==='water')ctx.fill(a.path);
+      }
       ctx.restore();
       const coverage=ctx.getImageData(0,0,512,512).data;
       ctx.clearRect(0,0,512,512);
@@ -273,6 +303,21 @@
       const photo=ctx.getImageData(0,0,512,512);
       // Keep neutral paths and gravel in the unmarked margins.
       for(let i=0;i<coverage.length;i+=4) {
+        if(mosjo && coverage[i+3]) {
+          const marked=coverage[i+2]===255 && coverage[i]>0;
+          // Only grade dark, cool water in the extra photo-specific pond guards.
+          const guarded=!coverage[i+2] && !coverage[i] && !coverage[i+1];
+          if(marked || guarded) {
+            const g=photo.data[i+1];
+            const strength=marked ? .84*coverage[i]/255 :
+              .68*(1-ramp(g,45,58))*(1-ramp(g-photo.data[i+2],0,6));
+            if(strength) {
+              shadeWater(photo.data,i,(x0+(i/4%512)+.5)*2/scale,
+                (y0+(i>>>11)+.5)*2/scale,scale,strength);
+              coverage[i+3]=0;
+            }
+          }
+        }
         if(coverage[i+2])coverage[i+3]=0;
         else if(!mosjo && coverage[i+3] && coverage[i+1]<128)
           coverage[i+3]*=ramp(photo.data[i+1]-photo.data[i+2],0,7);
@@ -288,7 +333,7 @@
     function install(provider,C,template,detail,sourceGrid) {
       installTiles(provider,C,template,(x,y,scale)=>{
         const visible=intersect(x,y,scale);
-        if(!visible.some(a=>a.type!=='water' && (a.turf||detail)))return;
+        if(!visible.some(a=>a.type==='water' ? mosjo : (a.turf||detail)))return;
         return image=>draw(image,x,y,scale,scale>=.5?detail:undefined,visible);
       },sourceGrid);
     }

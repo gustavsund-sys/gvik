@@ -158,3 +158,20 @@ const dryGrass=[140,132,120], longGrass=sample(dryGrass,[59,0,0,255]);
 assert.ok(longGrass[1]>longGrass[0] && longGrass[1]-longGrass[0]<12);
 assert.ok(sample(dryGrass)[1]-sample(dryGrass)[0]>15);
 assert.deepEqual(sample([67,80,68],[59,0,0,255]),[65,91,52]);
+
+// Preserve bright banks and vegetation. Ripples must stay fixed on redraw.
+const shadeWater=vm.runInNewContext(read('pay-play.js')
+  .replace('window.PayPlayTurf={create,createMarked};','return shadeWater;'));
+function pond(rgb,x=1950) {
+  const data=new Uint8ClampedArray([...rgb,255]);
+  shadeWater(data,0,x,7420,2,.84);
+  return Array.from(data.slice(0,3));
+}
+const grey=[92,92,85],deep=[22,32,45],reflection=pond(grey);
+assert.deepEqual(pond([75,105,55]),[75,105,55]);
+assert.deepEqual(pond([150,155,152]),[150,155,152]);
+assert.deepEqual(pond(grey),reflection);
+assert.ok(reflection[0]<reflection[1] && reflection[2]-reflection[0]<35);
+assert.ok(pond(deep)[1]>deep[1] && pond(deep)[1]<reflection[1]);
+assert.ok(new Set(Array.from({length:32},(_,x)=>pond(grey,x)[1])).size>3);
+console.log('Mosjö water retains reflections and protects banks');
