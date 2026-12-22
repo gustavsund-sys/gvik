@@ -56,4 +56,9 @@ assert.doesNotMatch(read('app.js'),/\$\('measure|state\.mode==='measure'/);
 assert.doesNotMatch(read('style.css'),/measure-menu|measure-toggle|#measure\b/);
 assert.doesNotMatch(read('tutorial.js'),/mätstickan|mätverktyg/i);
 assert.match(read('style.css'),/\.controls-collapsed>#gps-axis-toggle\{[^}]*pointer-events:auto/);
+// The folded toolbar must exempt all three quick actions, and the complete header layout must remain.
+assert.match(read('style.css'),/\.controls-collapsed>:not\(#player-controls-toggle\):not\(#gps-axis-toggle\):not\(#score-actions\)\{display:none!important\}/);
+assert.match(read('style.css'),/\.header-actions\{margin-left:auto;display:flex;align-items:center/);
+assert.match(read('style.css'),/\.app-header \.map-info-toggle,\.app-header \.settings-toggle\{position:static/);
+assert.match(read('style.css'),/\.header-actions #course-picker\{min-height:34px;max-width:190px/);
 console.log('Course selection, direct links, preserved parameters, overview controls and mobile course picker passed');
