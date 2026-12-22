@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js';
 import { getAuth, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js';
-import { doc, getDocFromServer, getFirestore, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js';
+import { doc, getDocFromServer, getFirestore, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js';
 import { mergeCourseConfigs } from './config-merge.js?v=1';
 
 const app = initializeApp({
@@ -33,6 +33,15 @@ export async function loadCourseConfigSnapshot(courseId = 'gustavsvik') {
   return typeof data.configJson === 'string' ? { config: JSON.parse(data.configJson), revision: Number(data.sourceRevision) || 0 } : null;
 }
 
+// Deliver only server-confirmed snapshots, not stale SDK cache or optimistic writes.
+export function watchCourseConfig(courseId,onUpdate,onError) {
+  return onSnapshot(doc(db,'courses',checkedCourseId(courseId)),{includeMetadataChanges:true}, snapshot=>{
+    if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites||!snapshot.exists())return;
+    const data=snapshot.data();
+    if(typeof data.configJson!=='string')return;
+    try{onUpdate({config:JSON.parse(data.configJson),revision:Number(data.sourceRevision)||0})}catch(error){console.warn('Course update:',error)}
+  },onError);
+}
 export async function signInBuilder(email, password) {
   const credential = await signInWithEmailAndPassword(auth, email, password);
   if (credential.user.uid !== builderUid) {

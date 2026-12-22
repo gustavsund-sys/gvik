@@ -43,7 +43,7 @@
   const currentHole=()=>typeof state!=='undefined'&&Number(state.view)||0;
   const pretty=code=>code.length===6?code:code.match(/.{1,4}/g).join('-');
   const date=d=>new Date(d*86400000).toLocaleDateString('sv-SE',{timeZone:'UTC'});
-  const api=()=>import('./firebase-data.js?v=6');
+  const api=()=>import('./firebase-data.js?v=7');
   function persist(){try{local.setItem(key,JSON.stringify(cache));storageOK=true}catch{storageOK=false}updateButton()}
   function updateButton(){
     const activeCode=activeCodeForCourse(course),r=cache.rounds[activeCode]?.r,h=currentHole(),s=r?.s[h-1];

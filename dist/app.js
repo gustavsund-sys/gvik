@@ -13,7 +13,7 @@ const isTouchDevice = () => navigator.maxTouchPoints>0||matchMedia('(pointer:coa
 const defaultVisualSettings={brightness:1,contrast:1,saturation:1,gamma:1,atmosphere:.12,fairwayOpacity:.10,bunkerOpacity:.14,waterOpacity:.12};
 const validPoint = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] > 10 && p[0] < 25 && p[1] > 55 && p[1] < 70;
 const state = {courseId:courseMeta.id,view:'overview',playing:false,progress:0,ready:false,mode:null,points:[],routes:{},boundary:[],guides:{},areas:[],axes:{},defaultAxes:{},axisTees:{},par3:{},holeViews:{},startView:null,desktopStartView:null,flagPositions:{},visualSettings:{...defaultVisualSettings},objects3d:[],vegetationSections:[],defaultsRevision:0,axesRevision:0,terrain:false,localTerrain:false,imagery:false};
-const getFirebaseModule = () => import('./firebase-data.js?v=6');
+const getFirebaseModule = () => import('./firebase-data.js?v=7');
 let hasLocalVisualSettings=false;
 
 try {
@@ -50,7 +50,7 @@ let draggingAxisPoint=null, draggingAreaVertex=null, draggingBoundaryIndex=null,
 let overviewRoutingVisible=false,overviewRoutingEntities=[],overviewRoutingSignature='';
 let mapLabelLayout=[];
 let last=0;
-let cloudBuilderActive=false,cloudSaveTimer=null;
+let cloudBuilderActive=false,cloudSaveTimer=null,cloudSavePending=false,cloudSaveInFlight=null;
 let cloudBaseConfig=null,cloudRevision=0;
 let gpsAxis=null,gpsRequestPending=false,gpsStatusTimer=null,preparedGpsPosition=null,gpsPreparePromise=null;
 
@@ -61,10 +61,32 @@ function relocateHeaderActions(){const actions=document.querySelector('.header-a
 function applyUiMode(mode){const builder=mode==='builder';document.body.classList.toggle('builder-mode',builder);document.body.classList.toggle('user-mode',!builder);$('mode-title').textContent=builder?'Märk upp banan.':'Utforska banan.';$('mode-intro').textContent=builder?'Välj ett hål och justera banans områden, axlar, kameravyer och 3D-objekt.':'Välj ett hål, utforska längderna och växla mellan överblick och greenvy.';$('settings-toggle').innerHTML=builder?'×':'<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 3 2 3-2 3 1 2-3-1-3 2-2-2-3-3-1-1-3Z"/></svg>';$('settings-toggle').title=builder?'Stäng kartbyggaren':'Kartbyggare · inloggning';$('settings-toggle').setAttribute('aria-label',builder?'Stäng kartbyggaren':'Logga in i kartbyggaren');objectBuilder?.setBuilderMode(builder);relocatePlayerTools(builder);relocateHeaderActions();updateGuideUi()}
 function courseConfig(){return{boundary:state.boundary,guides:state.guides,routes:state.routes,areas:state.areas,axes:state.axes,defaultAxes:state.defaultAxes,axisTees:state.axisTees,par3:state.par3,holeViews:state.holeViews,startView:state.startView,desktopStartView:state.desktopStartView,flagPositions:state.flagPositions,visualSettings:state.visualSettings,objects3d:state.objects3d,vegetationSections:state.vegetationSections,axesRevision:state.axesRevision}}
 function localSnapshot(){return{boundary:state.boundary,guides:state.guides,routes:state.routes,areas:state.areas,axes:state.axes,defaultAxes:state.defaultAxes,axisTees:state.axisTees,par3:state.par3,holeViews:state.holeViews,startView:state.startView,desktopStartView:state.desktopStartView,flagPositions:state.flagPositions,visualSettings:state.visualSettings,objects3d:state.objects3d,vegetationSections:state.vegetationSections,defaultsRevision:state.defaultsRevision,axesRevision:state.axesRevision}}
-function persistLocal(){refreshDetail?.();try{store.setItem(courseStorageKey,JSON.stringify(localSnapshot()))}catch{status('Justeringen fungerar, men kunde inte sparas i webbläsaren.')}}
+function writeLocalSnapshot(){try{store.setItem(courseStorageKey,JSON.stringify(localSnapshot()))}catch{status('Justeringen fungerar, men kunde inte sparas i webbläsaren.')}}
+function persistLocal(){refreshDetail?.();writeLocalSnapshot()}
 function adoptMergedConfig(config){for(const key of ['boundary','guides','routes','areas','axes','defaultAxes','axisTees','par3','holeViews','startView','desktopStartView','flagPositions','visualSettings','objects3d','vegetationSections','axesRevision'])if(config[key]!==undefined)state[key]=JSON.parse(JSON.stringify(config[key]));persistLocal();if(viewer){drawCourseMask();drawAreasAndAxis();redrawGuides();objectBuilder?.render();syncVisualControls();applyVisualSettings();updateGuideUi()}}
 function conflictLabel(fields){const names={areas:'kartområden',objects3d:'3D-objekt',vegetationSections:'vegetation',axes:'längdaxlar',defaultAxes:'standardaxlar',holeViews:'hålvyer',boundary:'yttergränsen',visualSettings:'bildinställningar'};return[...new Set(fields.map(field=>names[field.split(':')[0]]||field.split(':')[0]))].join(', ')}
-function scheduleCloudSave(){if(!cloudBuilderActive||!document.body.classList.contains('builder-mode'))return;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(async()=>{try{const module=await getFirebaseModule(),result=await module.saveCourseConfig(courseConfig(),cloudBaseConfig,cloudRevision,state.courseId);cloudBaseConfig=JSON.parse(JSON.stringify(result.config));cloudRevision=result.revision;adoptMergedConfig(result.config);status('Sparat och synkat med Firebase ✓')}catch(error){if(error?.code==='course-conflict')status(`Sparningen stoppades: ${conflictLabel(error.conflicts)} ändrades även i en annan flik. Dina lokala ändringar finns kvar.`);else status('Kunde inte spara i Firebase. Logga in igen och försök.')}},700)}
+async function flushCloudSave(){
+  clearTimeout(cloudSaveTimer);cloudSaveTimer=null;
+  while(cloudSaveInFlight){if(!await cloudSaveInFlight)return false}
+  if(!cloudSavePending)return true;
+  cloudSavePending=false;
+  const sent=JSON.parse(JSON.stringify(courseConfig()));
+  cloudSaveInFlight=(async()=>{try{
+    const module=await getFirebaseModule(),result=await module.saveCourseConfig(sent,cloudBaseConfig,cloudRevision,state.courseId);
+    // If newer edits arrived during the save, merge the next version against the sent snapshot.
+    if(cloudSavePending||JSON.stringify(courseConfig())!==JSON.stringify(sent)){
+      cloudBaseConfig=sent;cloudRevision=-1;cloudSavePending=true;
+    }else{
+      cloudBaseConfig=JSON.parse(JSON.stringify(result.config));cloudRevision=result.revision;adoptMergedConfig(result.config);
+    }
+    status('Sparat och synkat med Firebase ✓');return true;
+  }catch(error){cloudSavePending=true;if(error?.code==='course-conflict')status(`Sparningen stoppades: ${conflictLabel(error.conflicts)} ändrades även i en annan flik. Dina lokala ändringar finns kvar.`);else status('Kunde inte spara i Firebase. Logga in igen och försök.');return false}finally{cloudSaveInFlight=null}})();
+  return await cloudSaveInFlight;
+}
+function scheduleCloudSave(){
+  if(!cloudBuilderActive||!document.body.classList.contains('builder-mode'))return;
+  cloudSavePending=true;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(()=>{void flushCloudSave()},700);
+}
 function persist(){persistLocal();scheduleCloudSave()}
 function syncPublishedAreas(defaults){
   if(!Array.isArray(defaults.areas))return;
@@ -78,8 +100,32 @@ function syncPublishedAreas(defaults){
   state.areas=JSON.parse(JSON.stringify(areas));
   persistLocal();
 }
+// Published vegetation is authoritative for players, including empty arrays after deletions.
+let publishedVegetationRevision=-1,stopVegetationWatch=null,vegetationWatchStarting=false;
+function syncPublishedVegetation(snapshot,{backup=false}={}){
+  if(!snapshot?.config||cloudBuilderActive||document.body.classList.contains('builder-mode'))return false;
+  const revision=Number(snapshot.revision)||0;
+  if(revision<publishedVegetationRevision)return false;
+  publishedVegetationRevision=revision;
+  const keys=['objects3d','vegetationSections'].filter(key=>Array.isArray(snapshot.config[key])&&JSON.stringify(state[key])!==JSON.stringify(snapshot.config[key]));
+  if(!keys.length)return false;
+  if(backup){try{const key=courseStorageKey+'-vegetation-before-sync';if(!store.getItem(key))store.setItem(key,JSON.stringify({objects3d:state.objects3d,vegetationSections:state.vegetationSections}))}catch{}}
+  for(const key of keys)state[key]=JSON.parse(JSON.stringify(snapshot.config[key]));
+  writeLocalSnapshot();
+  objectBuilder?.render();
+  return true;
+}
+async function watchPublishedVegetation(){
+  if(stopVegetationWatch||vegetationWatchStarting||query.has('test'))return;
+  vegetationWatchStarting=true;
+  try{const module=await getFirebaseModule();stopVegetationWatch=module.watchCourseConfig(state.courseId,snapshot=>syncPublishedVegetation(snapshot),()=>{stopVegetationWatch=null})}catch{}finally{vegetationWatchStarting=false}
+}
+async function refreshPublishedVegetation(){
+  if(cloudBuilderActive)return;
+  try{const snapshot=await(await getFirebaseModule()).loadCourseConfigSnapshot(state.courseId);syncPublishedVegetation(snapshot)}catch{}
+}
 async function loadEditorDefaults(){
-  try{let defaults=null;try{const snapshot=await(await getFirebaseModule()).loadCourseConfigSnapshot(state.courseId);defaults=snapshot?.config||null;if(defaults){cloudBaseConfig=JSON.parse(JSON.stringify(defaults));cloudRevision=snapshot.revision;syncPublishedAreas(defaults)}}catch{}if(!defaults&&state.courseId==='gustavsvik')defaults=await fetch('editor-defaults.json?v=50').then(r=>{if(!r.ok)throw Error();return r.json()});if(!state.boundary.length&&Array.isArray(defaults.boundary))state.boundary=defaults.boundary;if(defaults.guides)for(const [id,g] of Object.entries(defaults.guides))if(!state.guides[id])state.guides[id]=g;if(defaults.routes)for(const [id,r] of Object.entries(defaults.routes))if(!state.routes[id])state.routes[id]=r;if(!state.areas.length&&Array.isArray(defaults.areas))state.areas=defaults.areas;const remoteAxesRevision=Number.isFinite(+defaults.axesRevision)?+defaults.axesRevision:51,remoteDefaultAxes=defaults.defaultAxes||defaults.axes;if(defaults.axes&&remoteAxesRevision>state.axesRevision){state.axes=Object.fromEntries(Object.entries(defaults.axes).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.defaultAxes=Object.fromEntries(Object.entries(remoteDefaultAxes||{}).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.axisTees={...(defaults.axisTees||{})};state.par3={...(defaults.par3||{})};state.axesRevision=remoteAxesRevision;persistLocal()}else if(defaults.axes)for(const [id,axis] of Object.entries(defaults.axes)){if(!state.axes[id])state.axes[id]=axis.map(p=>p.slice());if(!state.defaultAxes[id])state.defaultAxes[id]=(remoteDefaultAxes?.[id]||axis).map(p=>p.slice())}if(defaults.axisTees)for(const [id,areaId] of Object.entries(defaults.axisTees))if(!state.axisTees[id])state.axisTees[id]=areaId;if(defaults.par3)for(const [id,value] of Object.entries(defaults.par3))if(!state.par3[id])state.par3[id]=!!value;if(defaults.holeViews)for(const [id,view] of Object.entries(defaults.holeViews))if(!state.holeViews[id])state.holeViews[id]=view;if(!state.startView&&defaults.startView)state.startView=defaults.startView;if(!state.desktopStartView&&defaults.desktopStartView)state.desktopStartView=defaults.desktopStartView;if(defaults.flagPositions&&typeof defaults.flagPositions==='object'&&!Object.keys(state.flagPositions).length)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings&&typeof defaults.visualSettings==='object'&&!hasLocalVisualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};if(!state.objects3d.length&&Array.isArray(defaults.objects3d))state.objects3d=defaults.objects3d;if(!state.vegetationSections.length&&Array.isArray(defaults.vegetationSections))state.vegetationSections=defaults.vegetationSections;if(state.defaultsRevision<50){state.holeViews=Object.fromEntries(Object.entries(defaults.holeViews||{}).map(([id,view])=>[id,{...view}]));if(defaults.startView)state.startView={...defaults.startView};if(defaults.desktopStartView)state.desktopStartView={...defaults.desktopStartView};if(defaults.flagPositions)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};state.defaultsRevision=50;persist()}}catch{}
+  try{let defaults=null;try{const snapshot=await(await getFirebaseModule()).loadCourseConfigSnapshot(state.courseId);defaults=snapshot?.config||null;if(defaults){cloudBaseConfig=JSON.parse(JSON.stringify(defaults));cloudRevision=snapshot.revision;syncPublishedVegetation(snapshot,{backup:true});syncPublishedAreas(defaults)}}catch{}if(!defaults&&state.courseId==='gustavsvik')defaults=await fetch('editor-defaults.json?v=50').then(r=>{if(!r.ok)throw Error();return r.json()});if(!state.boundary.length&&Array.isArray(defaults.boundary))state.boundary=defaults.boundary;if(defaults.guides)for(const [id,g] of Object.entries(defaults.guides))if(!state.guides[id])state.guides[id]=g;if(defaults.routes)for(const [id,r] of Object.entries(defaults.routes))if(!state.routes[id])state.routes[id]=r;if(!state.areas.length&&Array.isArray(defaults.areas))state.areas=defaults.areas;const remoteAxesRevision=Number.isFinite(+defaults.axesRevision)?+defaults.axesRevision:51,remoteDefaultAxes=defaults.defaultAxes||defaults.axes;if(defaults.axes&&remoteAxesRevision>state.axesRevision){state.axes=Object.fromEntries(Object.entries(defaults.axes).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.defaultAxes=Object.fromEntries(Object.entries(remoteDefaultAxes||{}).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.axisTees={...(defaults.axisTees||{})};state.par3={...(defaults.par3||{})};state.axesRevision=remoteAxesRevision;persistLocal()}else if(defaults.axes)for(const [id,axis] of Object.entries(defaults.axes)){if(!state.axes[id])state.axes[id]=axis.map(p=>p.slice());if(!state.defaultAxes[id])state.defaultAxes[id]=(remoteDefaultAxes?.[id]||axis).map(p=>p.slice())}if(defaults.axisTees)for(const [id,areaId] of Object.entries(defaults.axisTees))if(!state.axisTees[id])state.axisTees[id]=areaId;if(defaults.par3)for(const [id,value] of Object.entries(defaults.par3))if(!state.par3[id])state.par3[id]=!!value;if(defaults.holeViews)for(const [id,view] of Object.entries(defaults.holeViews))if(!state.holeViews[id])state.holeViews[id]=view;if(!state.startView&&defaults.startView)state.startView=defaults.startView;if(!state.desktopStartView&&defaults.desktopStartView)state.desktopStartView=defaults.desktopStartView;if(defaults.flagPositions&&typeof defaults.flagPositions==='object'&&!Object.keys(state.flagPositions).length)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings&&typeof defaults.visualSettings==='object'&&!hasLocalVisualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};if(!state.objects3d.length&&Array.isArray(defaults.objects3d))state.objects3d=defaults.objects3d;if(!state.vegetationSections.length&&Array.isArray(defaults.vegetationSections))state.vegetationSections=defaults.vegetationSections;if(state.defaultsRevision<50){state.holeViews=Object.fromEntries(Object.entries(defaults.holeViews||{}).map(([id,view])=>[id,{...view}]));if(defaults.startView)state.startView={...defaults.startView};if(defaults.desktopStartView)state.desktopStartView={...defaults.desktopStartView};if(defaults.flagPositions)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};state.defaultsRevision=50;persist()}}catch{}
 }
 function clearEntities(list){ list.forEach(e=>viewer.entities.remove(e)); list.length=0; }
 function addMarker(point,label,color='#fff'){
@@ -428,7 +474,7 @@ async function boot(){
   catch(e){console.error(e);$('terrain-source').textContent='Höjdmodellen kunde inte laddas';status('Din höjdmodell saknas i vyn. Plan mark visas.');}
   if(window.GvikObjectBuilder)objectBuilder=window.GvikObjectBuilder.create({viewer,C,state,persist,status,mapPoint,terrainPosition});
   try {const data=await fetch('course.geojson').then(r=>{if(!r.ok)throw Error();return r.json()});outlineSource=await C.GeoJsonDataSource.load(data,{clampToGround:true,fill:C.Color.fromCssColorString('#d4ee88').withAlpha(.12),stroke:C.Color.fromCssColorString('#d4ee88'),strokeWidth:1});await viewer.dataSources.add(outlineSource);outlineSource.show=false;} catch {$('outlines').disabled=true;}
-  state.ready=true;document.querySelectorAll('.hole-button').forEach(b=>b.disabled=false); boundaryDraw(); drawCourseMask(); redrawGuides(); drawAreasAndAxis(); updateGuideUi(); updateFlight(); status('Välj ett hål för att visa överblick och längder.'); requestAnimationFrame(frame);
+  state.ready=true;void watchPublishedVegetation();document.querySelectorAll('.hole-button').forEach(b=>b.disabled=false); boundaryDraw(); drawCourseMask(); redrawGuides(); drawAreasAndAxis(); updateGuideUi(); updateFlight(); status('Välj ett hål för att visa överblick och längder.'); requestAnimationFrame(frame);
   viewer.screenSpaceEventHandler.setInputAction(handleMapClick,C.ScreenSpaceEventType.LEFT_CLICK);
   viewer.canvas.addEventListener('click',event=>{const rect=viewer.canvas.getBoundingClientRect();selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);
   let touchStart=null;viewer.canvas.addEventListener('pointerdown',event=>{if(event.pointerType==='touch')touchStart={x:event.clientX,y:event.clientY}},true);viewer.canvas.addEventListener('pointerup',event=>{if(event.pointerType!=='touch'||!touchStart)return;const moved=Math.hypot(event.clientX-touchStart.x,event.clientY-touchStart.y),rect=viewer.canvas.getBoundingClientRect();touchStart=null;if(moved<=12)selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);
@@ -440,11 +486,11 @@ async function boot(){
 for(let i=1;i<=holeCount;i++){ const b=document.createElement('button');b.className='hole-button';b.disabled=true;b.dataset.view=String(i);b.innerHTML=`<span>${i}</span><small>Hål ${i}</small>`;b.onclick=()=>selectView(String(i));$('hole-grid').appendChild(b); }
 $('previous-hole').onclick=()=>{const hole=Number(state.view);if(hole>1)selectView(String(hole-1))};
 $('next-hole').onclick=()=>{const hole=Number(state.view);if(hole<holeCount)selectView(String(hole+1))};
-$('settings-toggle').onclick=()=>{if(document.body.classList.contains('builder-mode')){cloudBuilderActive=false;clearTimeout(cloudSaveTimer);getFirebaseModule().then(module=>module.signOutBuilder()).catch(()=>{});applyUiMode('user');status('Spelarläget visas.');return}$('builder-lock').hidden=false;$('builder-password').value='';$('builder-lock-error').hidden=true;requestAnimationFrame(()=>$('builder-email').focus())};
+$('settings-toggle').onclick=async()=>{if(document.body.classList.contains('builder-mode')){const button=$('settings-toggle');button.disabled=true;try{do{if(!await flushCloudSave())return}while(cloudSavePending);cloudBuilderActive=false;await getFirebaseModule().then(module=>module.signOutBuilder()).catch(()=>{});applyUiMode('user');void refreshPublishedVegetation();status('Spelarläget visas.')}finally{button.disabled=false}return}$('builder-lock').hidden=false;$('builder-password').value='';$('builder-lock-error').hidden=true;requestAnimationFrame(()=>$('builder-email').focus())};
 $('hole-menu-toggle').onclick=()=>setHoleMenu(!document.body.classList.contains('hole-menu-open'));
 $('map-info-toggle').onclick=()=>{const panel=$('map-info-panel'),open=panel.hidden;panel.hidden=!open;$('map-info-toggle').setAttribute('aria-expanded',String(open));$('map-info-toggle').setAttribute('aria-label',open?'Dölj kartinformation':'Visa kartinformation')};
 $('builder-lock-cancel').onclick=()=>{$('builder-lock').hidden=true};
-$('builder-lock-form').onsubmit=async e=>{e.preventDefault();const submit=e.submitter||e.currentTarget.querySelector('[type=submit]');submit.disabled=true;$('builder-lock-error').hidden=true;try{const module=await getFirebaseModule();await module.signInBuilder($('builder-email').value.trim(),$('builder-password').value);const snapshot=await module.loadCourseConfigSnapshot(state.courseId);if(snapshot){cloudBaseConfig=JSON.parse(JSON.stringify(snapshot.config));cloudRevision=snapshot.revision}cloudBuilderActive=true;$('builder-lock').hidden=true;applyUiMode('builder');status('Kartbyggaren är inloggad. Ändringar slås ihop säkert med Firebase.')}catch{$('builder-lock-error').hidden=false;$('builder-password').select()}finally{submit.disabled=false}};
+$('builder-lock-form').onsubmit=async e=>{e.preventDefault();const submit=e.submitter||e.currentTarget.querySelector('[type=submit]');submit.disabled=true;$('builder-lock-error').hidden=true;try{const module=await getFirebaseModule();await module.signInBuilder($('builder-email').value.trim(),$('builder-password').value);const snapshot=await module.loadCourseConfigSnapshot(state.courseId);if(snapshot){syncPublishedVegetation(snapshot,{backup:true});cloudBaseConfig=JSON.parse(JSON.stringify(snapshot.config));cloudRevision=snapshot.revision}cloudBuilderActive=true;$('builder-lock').hidden=true;applyUiMode('builder');status('Kartbyggaren är inloggad. Ändringar slås ihop säkert med Firebase.')}catch{$('builder-lock-error').hidden=false;$('builder-password').select()}finally{submit.disabled=false}};
 $('saved-view').onclick=()=>{markPlayerView(false);if(!applyHoleView(state.view))reset();drawAreasAndAxis();layoutMapLabels();status(`Överblick visas för hål ${state.view}.`);};
 $('green-view').onclick=()=>{if(applyGreenView(state.view)){markPlayerView(true);drawAreasAndAxis();layoutMapLabels();status(`Greenvy visas för hål ${state.view}.`)}};
 $('gps-axis-toggle').onclick=toggleGpsAxis;
@@ -483,6 +529,7 @@ $('relief').onclick=()=>{const show=$('relief').getAttribute('aria-pressed')!=='
 $('play').onclick=()=>{if(state.playing)stop();else{state.mode=null;state.points=[];clearEntities(draftEntities);if(state.progress>=1)state.progress=0;state.playing=true;$('play').textContent='❚❚ Pausa';}};
 $('progress').oninput=e=>{stop();state.progress=e.target.value/1000;applyFlight(state.progress);};
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.mode){state.mode=null;state.points=[];clearEntities(draftEntities);updateBoundaryUi();updateGuideUi();status('Verktyget avbröts.');}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready&&!cloudBuilderActive){if(!stopVegetationWatch)void watchPublishedVegetation();void refreshPublishedVegetation()}});
 window.addEventListener('resize',()=>{if(!viewer)return;viewer.resize();requestAnimationFrame(layoutMapLabels)});
 
 if(navigator.modelContext?.registerTool) navigator.modelContext.registerTool({name:'select_gustavsvik_view',description:`Välj översikten eller ett av hål 1 till ${holeCount} i kartverkstaden.`,inputSchema:{type:'object',properties:{view:{type:'string',enum:['overview',...Array.from({length:holeCount},(_,i)=>String(i+1))]}},required:['view'],additionalProperties:false},execute:({view})=>({content:[{type:'text',text:JSON.stringify(selectView(view))}]} )});
