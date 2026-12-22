@@ -6,17 +6,17 @@
   let cache={rounds:{},active:{},prefs:{}};
   try{const parsed=JSON.parse(local.getItem(key));if(parsed?.rounds&&parsed.active&&parsed.prefs)cache=parsed}catch{}
   const course=typeof courseMeta!=='undefined'?courseMeta.id:'gustavsvik';
-  const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter'),roundBtn=$('round-menu');
+  const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter'),roundBtn=$('round-menu'),newBtn=$('round-new');
   for(const [code,e] of Object.entries(cache.rounds))if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)||!E.valid(e?.r))delete cache.rounds[code];
-  const ongoingCodes=()=>Object.keys(cache.rounds).filter(code=>!cache.rounds[code].r.f);
+  const ongoingCodes=c=>Object.keys(cache.rounds).filter(code=>{const r=cache.rounds[code].r;return !r.f&&r.c===c});
   function activeCodeForCourse(c){
     const preferred=cache.active[c],r=cache.rounds[preferred]?.r;
-    return r&&r.c===c&&!r.f?preferred:ongoingCodes().filter(code=>cache.rounds[code].r.c===c).at(-1)||null;
+    return r&&r.c===c&&!r.f?preferred:ongoingCodes(c).at(-1)||null;
   }
   let chosen=activeCodeForCourse(course)||(cache.rounds[cache.active[course]]?cache.active[course]:null), panel='home', hole=1,draft=null,message='',loading=false,storageOK=true,syncing=false;
   const entry=()=>cache.rounds[chosen], data=()=>entry()?.r;
   const headerToggle=$('header-menu-toggle');
-  let previousActiveCode=null;
+  let previousActiveCode=null,engagedCode=null;
   function syncHeaderToggle(){
     if(!headerToggle)return;
     const builder=document.body.classList.contains('builder-mode');
@@ -55,13 +55,16 @@
         if($('mobile-hole-par').textContent!==String(par))$('mobile-hole-par').textContent=String(par);
       }
     }
-    const active=!!activeCode,anyActive=ongoingCodes().length>0;
-    if(activeCode&&activeCode!==previousActiveCode)setHeaderCollapsed(true);
-    previousActiveCode=activeCode;
-    roundBtn.textContent=anyActive?'Pågående rond':'Starta runda';
-    roundBtn.title=anyActive?'Pågående rond – öppna scorekort eller starta en ny runda':'Starta runda eller hämta sparad runda';
-    roundBtn.classList.toggle('round-active',anyActive);
-    scoreBtn.hidden=!active||!h;
+    const active=!!activeCode,engaged=active&&engagedCode===activeCode,pending=active&&!engaged;
+    if(!active)engagedCode=null;
+    if(engaged&&engagedCode!==previousActiveCode)setHeaderCollapsed(true);
+    previousActiveCode=engaged?engagedCode:null;
+    roundBtn.textContent=engaged?'Scorekort':pending?'Pågående rond':'Starta runda';
+    roundBtn.title=engaged?'Öppna scorekort':pending?'Öppna pågående rond':'Starta runda eller hämta sparad runda';
+    roundBtn.classList.toggle('round-active',active);
+    if(newBtn)newBtn.hidden=!pending;
+    document.body.classList.toggle('round-pending',pending);
+    scoreBtn.hidden=!engaged||!h;
     scoreBtn.textContent=s&&s!=='-'?(s==='X'?'X':parseInt(s,36)+' slag')+' · '+E.points(r,h-1)+' p':'Registrera score';
     scoreBtn.title=h?'Registrera eller ändra score för hål '+h:'Registrera score';
   }
@@ -91,7 +94,7 @@
     return !codes.length||window.confirm((codes.length===1?'Den pågående ronden avslutas':'De '+codes.length+' pågående ronderna avslutas')+' om du fortsätter. Registrerade slag sparas och ospelade hål lämnas tomma. Vill du fortsätta?');
   }
   function activate(code){
-    chosen=code;const r=data();cache.active[r.c]=code;persist();
+    chosen=code;const r=data();cache.active[r.c]=code;if(r.c===course&&!r.f)engagedCode=code;persist();
     if(r.c!==course){const u=new URL(location.href);u.searchParams.set('course',r.c);location.href=u.href;return false}return true;
   }
   function navigate(i){
@@ -164,7 +167,7 @@
     if(ev.target.id==='score-start'){
       const h=E.parseHcp($('score-hcp').value),g=$('score-gender').value,t=$('score-tee').value;
       if(h===null){showMessage('Ange ett giltigt handicap.');return}
-      const old=ongoingCodes();if(!confirmReplacement(old))return;
+      const old=ongoingCodes(course);if(!confirmReplacement(old))return;
       cache.prefs[course]={h,g,t};newRound({v:1,c:course,g,t,h,d:Math.floor(Date.now()/86400000),s:'-'.repeat(C[course].par.length),f:false,n:0},old);
     }else if(ev.target.id==='score-load'){
       const code=E.normalizeCode($('score-code-input').value);if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)){showMessage('Kontrollera rundkoden.');return}
@@ -186,14 +189,15 @@
     else if(a==='step-prev')stepHole(-1);
     else if(a==='step-next'||a==='next')stepHole(1);
     else if(a==='finish'){if(r&&!r.f&&window.confirm('Avsluta ronden? Registrerade slag sparas och ospelade hål lämnas tomma.')){finishRound(chosen);persist();void sync();open('card')}}
-    else if(a==='reopen'){const others=ongoingCodes().filter(code=>code!==chosen);if(confirmReplacement(others)){for(const code of others)finishRound(code);r.f=false;cache.active[r.c]=chosen;change();open('card')}}
+    else if(a==='reopen'){const others=ongoingCodes(r.c).filter(code=>code!==chosen);if(confirmReplacement(others)){for(const code of others)finishRound(code);r.f=false;cache.active[r.c]=chosen;if(r.c===course)engagedCode=chosen;change();open('card')}}
     else if(a==='fork'){newRound({...r,n:0})}
     else if(a==='copy'){try{await navigator.clipboard.writeText(pretty(chosen));showMessage('Koden kopierad.')}catch{showMessage('Markera och kopiera koden manuellt.')}}
     else if(a==='image')await image();
     else if(a==='retry'){entry().retryAt=0;void sync();showMessage('Försöker synkronisera…')}
   });
-  roundBtn.onclick=()=>{const code=activeCodeForCourse(course);if(code){chosen=code;open('card')}else open('home')};
-  scoreBtn.onclick=()=>{const code=activeCodeForCourse(course);if(code&&currentHole()){chosen=code;openHole(currentHole())}};
+  roundBtn.onclick=()=>{const code=activeCodeForCourse(course);if(code){if(activate(code))open('card')}else open('home')};
+  if(newBtn)newBtn.onclick=()=>open('start');
+  scoreBtn.onclick=()=>{const code=activeCodeForCourse(course);if(code&&code===engagedCode&&currentHole()){chosen=code;openHole(currentHole())}};
   $('score-close').onclick=()=>dialog.close();
   new MutationObserver(updateButton).observe($('map-title'),{childList:true,subtree:true});
   window.addEventListener('online',sync);window.addEventListener('focus',sync);setInterval(sync,30000);
