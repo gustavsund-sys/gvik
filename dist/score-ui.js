@@ -1,0 +1,138 @@
+(function(){
+  'use strict';
+  const E=window.GvikScore, C=E.courses, key='gvik-rounds-v1';
+  const $=id=>document.getElementById(id);
+  const local=new URLSearchParams(location.search).has('test')?sessionStorage:localStorage;
+  let cache={rounds:{},active:{},prefs:{}};
+  try{const parsed=JSON.parse(local.getItem(key));if(parsed?.rounds&&parsed.active&&parsed.prefs)cache=parsed}catch{}
+  const course=typeof courseMeta!=='undefined'?courseMeta.id:'gustavsvik';
+  const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter');
+  for(const [code,e] of Object.entries(cache.rounds))if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)||!E.valid(e?.r))delete cache.rounds[code];
+  let chosen=cache.rounds[cache.active[course]]?cache.active[course]:null, panel='home', hole=1,draft=null,message='',loading=false,storageOK=true,syncing=false;
+  const entry=()=>cache.rounds[chosen], data=()=>entry()?.r;
+  const currentHole=()=>typeof state!=='undefined'&&Number(state.view)||0;
+  const pretty=code=>code.match(/.{1,4}/g).join('-');
+  const date=d=>new Date(d*86400000).toLocaleDateString('sv-SE',{timeZone:'UTC'});
+  const api=()=>import('./firebase-data.js?v=5');
+  function persist(){try{local.setItem(key,JSON.stringify(cache));storageOK=true}catch{storageOK=false}updateButton()}
+  function updateButton(){
+    const r=data(),h=currentHole(),s=r?.s[h-1];
+    scoreBtn.textContent=!r?'Score':h&&s&&s!=='-'?(s==='X'?'X':parseInt(s,36))+' slag · '+E.points(r,h-1)+' p':'Scorekort';
+    scoreBtn.title=r?'Öppna scorekort':'Starta runda eller hämta sparad runda';
+  }
+  function syncLabel(e){return !storageOK?'Lokal lagring kunde inte sparas':e.conflict?'Konflikt med servern – välj en kopia eller hämta om':e.base&&!e.dirty?'Sparad på servern':e.error?'Sparad lokalt – servern kunde inte nås':'Sparad lokalt – väntar på servern'}
+  async function sync(){
+    if(syncing||!navigator.onLine||new URLSearchParams(location.search).has('test'))return;
+    syncing=true;
+    try{
+      for(const [code,e] of Object.entries(cache.rounds)){
+        if(!e.dirty||e.conflict||!E.valid(e.r)||Date.now()<(e.retryAt||0))continue;
+        const copy={...e.r},stamp=e.stamp,base=e.base;
+        try{
+          const n=await (await api()).saveRound(code,copy,base);
+          e.base=n;e.r.n=n;e.error=false;e.retryAt=0;if(e.stamp===stamp)e.dirty=false;
+        }catch(error){
+          if(String(error.message).includes('round-code-collision')||String(error.message).includes('round-conflict'))e.conflict=true;
+          e.error=true;e.retryAt=Date.now()+(error.code==='permission-denied'?120000:30000);
+        }
+        persist();
+      }
+    }finally{syncing=false;const el=$('score-sync');if(el&&entry())el.textContent=syncLabel(entry());}
+  }
+  function change(){const e=entry();e.stamp=(e.stamp||0)+1;e.dirty=true;persist();void sync()}
+  function activate(code){
+    chosen=code;const r=data();cache.active[r.c]=code;persist();
+    if(r.c!==course){const u=new URL(location.href);u.searchParams.set('course',r.c);location.href=u.href;return false}return true;
+  }
+  function navigate(i){
+    const button=document.querySelector('.hole-button[data-view="'+i+'"]');
+    if(button&&!button.disabled)button.click();
+  }
+  function open(p){panel=p;message='';if(!dialog.open)dialog.showModal();render()}
+  function htmButton(action,label,cls=''){return '<button type="button" class="'+cls+'" data-action="'+action+'">'+label+'</button>'}
+  const action=(a,l)=>htmButton(a,l,'score-primary');
+  function render(){
+    const r=data();if(r&&!E.valid(r)){chosen=null;panel='home'}
+    const e=entry();
+    let body='';
+    if(panel==='start'){
+      const prefs=cache.prefs[course]||{g:'m',h:180,t:Object.keys(C[course].m).at(-1)};
+      body='<h2>Starta runda</h2><p>'+C[course].name+' · '+C[course].par.length+' hål</p><form id="score-start"><label>Handicap<input id="score-hcp" inputmode="decimal" required maxlength="6" placeholder="18,4" value="'+E.formatHcp(Number.isInteger(prefs.h)?prefs.h:180)+'"></label><label>Slopetabell<select id="score-gender"><option value="m">Herrar</option><option value="w">Damer</option></select></label><label>Tee<select id="score-tee"></select></label><div class="score-total" id="score-handicap"></div><button class="score-primary" type="submit">Starta runda</button></form>'+htmButton('home','Tillbaka');
+      content.innerHTML=body+'<p class="score-message" role="status"></p>';
+      $('score-gender').value=['m','w'].includes(prefs.g)?prefs.g:'m';
+      function updateTees(preferred){const opts=Object.keys(C[course][$('score-gender').value]).reverse();$('score-tee').replaceChildren(...opts.map(t=>new Option(E.teeLabel(t),t)));if(opts.includes(preferred))$('score-tee').value=preferred;preview()}
+      function preview(){const h=E.parseHcp($('score-hcp').value);if(h===null){$('score-handicap').textContent='Ange ett handicap mellan +4,0 och 54,0';return}const ch=E.playingHcp(course,$('score-gender').value,$('score-tee').value,h);const sum=C[course].index.reduce((a,i)=>a+E.extra(ch,i),0);$('score-handicap').textContent='Spelhandicap för rundan: '+sum+' slag'}
+      $('score-gender').onchange=()=>updateTees($('score-tee').value);$('score-tee').onchange=preview;$('score-hcp').oninput=preview;updateTees(prefs.t);return;
+    }
+    if(panel==='home'){
+      body='<h2>Scorekort</h2><p>'+C[course].name+'</p>'+action('start','Starta ny runda');
+      if(r)body+=htmButton('card','Aktiv runda · '+E.stats(r).played+'/'+C[course].par.length+' hål');
+      body+='<form id="score-load"><label>Hämta med rundkod<input id="score-code-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label><button type="submit" class="score-primary" '+(loading?'disabled':'')+'>'+(loading?'Hämtar…':'Hämta runda')+'</button></form>';
+      const rounds=Object.entries(cache.rounds).filter(([code,x])=>/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)&&E.valid(x.r)).reverse();
+      if(rounds.length)body+='<h3>Mina rundor</h3><div class="score-history">'+rounds.map(([code,x])=>htmButton('open-'+code,C[x.r.c].name+' · '+date(x.r.d)+' · '+E.stats(x.r).score+' p'+(x.r.f?'':' (pågår)'))).join('')+'</div>';
+    }else if(!r){panel='home';return render()}
+    else if(panel==='code'){
+      body='<h2>Din rundkod</h2><p>Spara koden. Den som har den kan öppna och ändra rundan.</p><div class="score-code">'+pretty(chosen)+'</div><p id="score-sync" role="status">'+syncLabel(e)+'</p><p>Koden kan användas på en annan enhet när rundan har synkroniserats.</p>'+htmButton('copy','Kopiera kod')+htmButton('image','Spara kod som bild')+(e.dirty?htmButton('retry','Försök synkronisera igen'):'')+action('resume','Till rundan');
+    }else if(panel==='hole'||panel==='saved'){
+      const c=C[r.c],i=hole-1,ch=E.playingHcp(r.c,r.g,r.t,r.h),x=E.extra(ch,c.index[i]);
+      body='<div class="score-row"><div><h2>Hål '+hole+'</h2><p>Par '+c.par[i]+' · Index '+c.index[i]+' · '+x+' extraslag</p></div><div class="score-number">'+(draft??'–')+'</div></div>';
+      body+='<div class="score-keys">'+Array.from({length:9},(_,j)=>htmButton('num-'+(j+1),j+1,draft===j+1?'selected':'')).join('')+'</div><div class="score-row">'+htmButton('more','10+ slag')+htmButton('pick','Upptagen boll',draft==='X'?'selected':'')+'</div>';
+      if(typeof draft==='number'&&draft>=10)body+='<label>Antal slag<input id="score-many" inputmode="numeric" type="number" min="10" max="32" value="'+draft+'"></label>';
+      body+=htmButton('save','Spara score','score-primary')+htmButton('clear','Rensa score');
+      if(panel==='saved'){body+='<div class="score-result"><strong>'+E.points(r,i)+' poäng</strong><span>Score sparad</span></div>'+action(hole<c.par.length?'next':'card',hole<c.par.length?'Nästa hål':'Visa scorekort')}
+      body+=htmButton('card','Visa scorekort');
+    }else if(panel==='card'){
+      const c=C[r.c],t=E.stats(r),ch=E.playingHcp(r.c,r.g,r.t,r.h);
+      body='<h2>'+c.name+'</h2><p>'+date(r.d)+' · HCP '+E.formatHcp(r.h)+' · '+E.teeLabel(r.t)+' · '+(r.g==='m'?'Herrar':'Damer')+'</p><div class="score-summary"><div><small>Spelade hål</small><strong>'+t.played+'/'+t.holes+'</strong></div><div><small>Slag'+(t.picked?'*':'')+'</small><strong>'+t.strokes+'</strong></div><div><small>Poäng</small><strong>'+t.score+'</strong></div></div>';
+      body+='<table class="score-table"><thead><tr><th>Hål</th><th>Par</th><th>Extra</th><th>Slag</th><th>Poäng</th></tr></thead><tbody>'+c.par.map((p,i)=>'<tr><td>'+htmButton('hole-'+(i+1),i+1)+'</td><td>'+p+'</td><td>'+E.extra(ch,c.index[i])+'</td><td>'+(r.s[i]==='-'?'–':r.s[i]==='X'?'X':parseInt(r.s[i],36))+'</td><td>'+(E.points(r,i)??'–')+'</td></tr>').join('')+'</tbody></table>';
+      if(t.picked)body+='<p>* Summan omfattar hål med registrerat antal slag.</p>';
+      body+='<p id="score-sync" role="status">'+syncLabel(e)+'</p>'+htmButton('code','Visa rundkod')+(e.conflict?htmButton('fork','Spara lokal kopia med ny kod'):'')+(!r.f&&t.played===t.holes?action('finish','Avsluta runda'):r.f?htmButton('reopen','Redigera avslutad runda'):action('resume','Fortsätt rundan'))+htmButton('home','Mina rundor');
+    }
+    content.innerHTML=body+'<p class="score-message" role="status"></p>';
+    content.querySelector('.score-message').textContent=message;
+  }
+  function openHole(i){hole=i;const s=data().s[i-1];draft=s==='-'?null:s==='X'?'X':parseInt(s,36);open('hole')}
+  function selectResume(){const r=data();if(!r)return open('home');if(r.f)return open('card');const i=r.s.indexOf('-')+1;if(!i)return open('card');navigate(i);openHole(i)}
+  function setScore(s){const r=data();r.s=r.s.slice(0,hole-1)+s+r.s.slice(hole);if(s==='-')r.f=false;change()}
+  function showMessage(s){message=s;const el=content.querySelector('.score-message');if(el)el.textContent=s}
+  function newRound(r){let code;do{code=E.randomCode()}while(cache.rounds[code]);cache.rounds[code]={r,base:0,stamp:1,dirty:true};activate(code);void sync();open('code')}
+  async function image(){
+    const r=data(),c=document.createElement('canvas');c.width=1000;c.height=640;const ctx=c.getContext('2d');ctx.fillStyle='#10352b';ctx.fillRect(0,0,1000,640);ctx.fillStyle='#d5ee89';ctx.font='bold 30px system-ui';ctx.fillText('ÖREBRO CITY GOLF & CC',60,85);ctx.fillStyle='#fff';ctx.font='bold 46px system-ui';ctx.fillText(C[r.c].name,60,155);ctx.font='28px system-ui';ctx.fillText('Din rundkod · '+date(r.d),60,225);ctx.font='bold 51px monospace';ctx.fillText(pretty(chosen),60,330,880);ctx.font='28px system-ui';ctx.fillText('HCP '+E.formatHcp(r.h)+' · '+E.teeLabel(r.t)+' · '+E.stats(r).score+' poäng',60,415);ctx.font='24px system-ui';ctx.fillText('Spara koden privat. Den ger tillgång till rundan.',60,500);ctx.fillText(entry().base&&!entry().dirty?'Sparad på servern':'Sparad lokalt – synkning krävs',60,545);ctx.fillText('gustavsund-sys.github.io/gvik/',60,590);const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rundkod-'+chosen+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  content.addEventListener('submit',async ev=>{
+    ev.preventDefault();
+    if(ev.target.id==='score-start'){
+      const h=E.parseHcp($('score-hcp').value),g=$('score-gender').value,t=$('score-tee').value;
+      if(h===null){showMessage('Ange ett giltigt handicap.');return}
+      cache.prefs[course]={h,g,t};newRound({v:1,c:course,g,t,h,d:Math.floor(Date.now()/86400000),s:'-'.repeat(C[course].par.length),f:false,n:0});
+    }else if(ev.target.id==='score-load'){
+      const code=E.normalizeCode($('score-code-input').value);if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)){showMessage('Kontrollera rundkoden.');return}
+      if(cache.rounds[code]&&E.valid(cache.rounds[code].r)){if(activate(code))open('card');return}
+      loading=true;render();try{const r=await(await api()).loadRound(code);if(!E.valid(r))throw Error('not-found');cache.rounds[code]={r,base:r.n,dirty:false,stamp:0};if(activate(code))open('card')}catch{showMessage('Kunde inte hämta rundan. Kontrollera koden och anslutningen.')}finally{loading=false;const b=content.querySelector('#score-load button');if(b){b.disabled=false;b.textContent='Hämta runda'}}
+    }
+  });
+  content.addEventListener('click',async ev=>{
+    const b=ev.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,r=data();
+    if(a==='home'||a==='start'||a==='card'||a==='code')open(a);
+    else if(a.startsWith('open-')){if(activate(a.slice(5)))open('card')}
+    else if(a.startsWith('hole-')){const i=Number(a.slice(5));navigate(i);openHole(i)}
+    else if(a==='resume')selectResume();
+    else if(a.startsWith('num-')){draft=Number(a.slice(4));panel='hole';render()}
+    else if(a==='more'){draft=typeof draft==='number'&&draft>=10?Math.min(32,draft+1):10;panel='hole';render()}
+    else if(a==='pick'){draft='X';panel='hole';render()}
+    else if(a==='save'){if($('score-many'))draft=Number($('score-many').value);if(draft!=='X'&&(!Number.isInteger(draft)||draft<1||draft>32)){showMessage('Välj antal slag.');return}setScore(draft==='X'?'X':draft.toString(36).toUpperCase());panel='saved';render()}
+    else if(a==='clear'){setScore('-');openHole(hole)}
+    else if(a==='next'){navigate(hole+1);openHole(hole+1)}
+    else if(a==='finish'){if(!r.s.includes('-')){r.f=true;change();open('card')}}
+    else if(a==='reopen'){r.f=false;change();open('card')}
+    else if(a==='fork'){newRound({...r,n:0})}
+    else if(a==='copy'){try{await navigator.clipboard.writeText(pretty(chosen));showMessage('Koden kopierad.')}catch{showMessage('Markera och kopiera koden manuellt.')}}
+    else if(a==='image')await image();
+    else if(a==='retry'){entry().retryAt=0;void sync();showMessage('Försöker synkronisera…')}
+  });
+  scoreBtn.onclick=()=>{const r=data();if(r&&currentHole())openHole(currentHole());else open(r?'card':'home')};
+  $('score-close').onclick=()=>dialog.close();
+  new MutationObserver(updateButton).observe($('map-title'),{childList:true,subtree:true});
+  window.addEventListener('online',sync);window.addEventListener('focus',sync);setInterval(sync,30000);
+  updateButton();void sync();
+})();

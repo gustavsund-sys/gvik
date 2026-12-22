@@ -74,3 +74,25 @@ export async function saveCourseConfig(config, baseConfig, baseRevision, courseI
     return { config: result.config, revision };
   });
 }
+
+// A round code is a bearer credential. Hash before using it as a document ID.
+async function roundRef(code) {
+  if (!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)) throw new Error('invalid-code');
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+  return doc(db, 'rounds', Array.from(new Uint8Array(hash), x=>x.toString(16).padStart(2,'0')).join(''));
+}
+export async function loadRound(code) {
+  const snapshot = await getDocFromServer(await roundRef(code));
+  return snapshot.exists() ? snapshot.data() : null;
+}
+export async function saveRound(code, data, base) {
+  const ref = await roundRef(code);
+  return runTransaction(db, async tx => {
+    const snapshot = await tx.get(ref);
+    if (base === 0 && snapshot.exists()) throw new Error('round-code-collision');
+    if (base !== 0 && (!snapshot.exists() || snapshot.data().n !== base)) throw new Error('round-conflict');
+    const next = {...data, n:base+1};
+    tx.set(ref,next);
+    return next.n;
+  });
+}

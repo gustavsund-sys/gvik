@@ -14,6 +14,33 @@ service cloud.firestore {
         && request.resource.data.schemaVersion == 1
         && request.resource.data.updatedBy == request.auth.uid;
     }
+    // The 100-bit random round code is required to derive the document path.
+    // Never allow collection queries or access to the course editor via this path.
+    match /rounds/{id} {
+      function validRound() {
+        let d = request.resource.data;
+        return id.matches('[0-9a-f]{64}')
+          && d.keys().hasAll(['v','c','g','t','h','d','s','f','n'])
+          && d.keys().hasOnly(['v','c','g','t','h','d','s','f','n'])
+          && d.v == 1
+          && d.h is int && d.h >= -40 && d.h <= 540
+          && d.d is int && d.d >= 0 && d.d <= 100000
+          && d.g in ['m','w']
+          && ((d.c == 'gustavsvik' && d.t in ['40','47','54'])
+            || (d.c == 'mosjobanan' && ((d.g == 'm' && d.t in ['49','54','60','65']) || (d.g == 'w' && d.t in ['42','49','54','60'])))
+            || (d.c == 'pay-and-play' && d.t in ['senior','knatte']))
+          && d.s is string && d.s.matches('[1-9A-X-]+')
+          && d.s.size() == (d.c == 'pay-and-play' ? 9 : 18)
+          && d.f is bool && (!d.f || !d.s.matches('.*-.*'))
+          && d.n is int && d.n > 0;
+      }
+      allow get: if id.matches('[0-9a-f]{64}');
+      allow create: if validRound() && request.resource.data.n == 1;
+      allow update: if validRound()
+        && request.resource.data.n == resource.data.n + 1
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['s','f','n']);
+      allow list, delete: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }
