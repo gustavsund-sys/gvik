@@ -7,7 +7,7 @@
 .user-mode.header-collapsed .app-header .brand-copy,.user-mode.header-collapsed .app-header .header-actions{display:none!important}
 .user-mode.header-collapsed #header-menu-toggle{pointer-events:auto;width:48px;height:48px;border:1px solid #ffffff26;background:#102f28f5;border-radius:12px}
 .user-mode.header-collapsed #header-menu-toggle .brand-logo{width:37px;height:37px;object-fit:contain}
-.user-mode.header-collapsed #header-menu-toggle::after{content:"";position:absolute;right:4px;bottom:4px;width:5px;height:5px;border-right:1.5px solid #e1efc9;border-bottom:1.5px solid #e1efc9;transform:rotate(45deg)}
+.user-mode.header-collapsed #header-menu-toggle::after{content:"";position:absolute;right:4px;bottom:5px;width:4px;height:4px;border-right:1px solid #e1efc9;border-bottom:1px solid #e1efc9;opacity:.65;transform:rotate(-45deg)}
 .user-mode.header-collapsed main{height:100%;height:100dvh}
 .user-mode.header-collapsed .hole-menu-toggle{top:76px}
 .user-mode.header-collapsed.hole-menu-open aside{padding-top:76px}
