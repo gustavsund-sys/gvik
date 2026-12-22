@@ -43,23 +43,39 @@
     return ctx.canvas;
   }
   const ramp=(v,lo,hi)=>Math.max(0,Math.min(1,(v-lo)/(hi-lo)));
-  function grade(pixels, mask, tone) {
+  function grade(pixels, mask, tone, labels) {
     for(let i=0;i<pixels.length;i+=4) {
       if(!mask[i+3] || !pixels[i+3]) continue;
       const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
-      // Retain original shadows (dark and cool pixels) and bright sand/gravel.
+      // Blend cool turf shadows continuously, preserving the original canopy detail.
       const light=.25*r+.65*g+.10*b;
       const weight=(mask[i+3]/255)*ramp(light,60,78)*ramp(g-b,-4,3)*
         (1-ramp(light,139,180))*(1-ramp(r-g,9,21));
-      if(weight<=0) continue;
       const t=tone[i]/255;
+      if(light<86) {
+        const mapped=mask===tone;
+        const marked=mapped ? mask[i+1]/255 : labels ? Math.max(labels[i],labels[i+1])/255 : 0;
+        const turf=mapped ? mask[i+3]/255 : mask[i+3]/255*(1-(labels?labels[i+3]/255:0)*(1-marked));
+        const cool=ramp(g-r,0,9)*ramp(g-b,-20,-7);
+        const rough=Math.max(cool,ramp(g-b,-1,7)*(1-ramp(r-g,14,26)));
+        const sun=ramp(light,40,86);
+        const shade=1-sun*sun*(3-2*sun);
+        const amount=turf*shade*(rough+(1-rough)*marked);
+        if(amount>0) {
+          const value=30+.74*light+marked*(3+12*t);
+          pixels[i]+=amount*(value-21+.22*(r-g+12)-r);
+          pixels[i+1]+=amount*(value-g);
+          pixels[i+2]+=amount*(.54*value+12+.22*(b-g-6)-b);
+        }
+      }
+      if(weight<=0) continue;
       const worn=1-ramp(g-r,1,13);
       const detail=(light-83)*(1.04-.67*worn);
       const green=85+49*t+detail;
       const mix=.90*weight;
-      pixels[i]+=mix*(green-29+3*t+(r-g+10)*.24-r);
-      pixels[i+1]+=mix*(green-g);
-      pixels[i+2]+=mix*(green*.55+5+(b-g+10)*.30-b);
+      pixels[i]+=mix*(green-29+3*t+(r-g+10)*.24-pixels[i]);
+      pixels[i+1]+=mix*(green-pixels[i+1]);
+      pixels[i+2]+=mix*(green*.55+5+(b-g+10)*.30-pixels[i+2]);
     }
   }
   async function create(toneURL) {
@@ -80,7 +96,7 @@
       ctx.drawImage(source,0,0);
       const photo=ctx.getImageData(0,0,w,h);
       const labels=detail?.label(coverage,(left+672)*scale,(top+928)*scale,scale,photo.data);
-      grade(photo.data,coverage,colors);
+      grade(photo.data,coverage,colors,labels);
       if(labels) detail.finish(photo.data,labels,scale,(left+672)*scale,(top+928)*scale);
       ctx.putImageData(photo,0,0);
       if(detail && scale===2) {
@@ -319,12 +335,14 @@
           }
         }
         if(coverage[i+2])coverage[i+3]=0;
-        else if(!mosjo && coverage[i+3] && coverage[i+1]<128)
-          coverage[i+3]*=ramp(photo.data[i+1]-photo.data[i+2],0,7);
+        else if(!mosjo && coverage[i+3] && coverage[i+1]<128) {
+          const g=photo.data[i+1],b=photo.data[i+2],r=photo.data[i];
+          coverage[i+3]*=Math.max(ramp(g-b,0,7),ramp(g-r,0,9)*ramp(g-b,-20,-7)*(1-ramp(.25*r+.65*g+.10*b,58,80)));
+        }
       }
       const labels=detail?.label(coverage,x0,y0,scale,photo.data);
       if(mosjo)summerMosjo(photo.data,coverage);
-      else grade(photo.data,coverage,coverage);
+      else grade(photo.data,coverage,coverage,labels);
       if(labels)detail.finish(photo.data,labels,scale,x0,y0);
       ctx.putImageData(photo,0,0);
       if(detail && scale===2)return detail.render(ctx.canvas,photo.data,coverage,labels,x0,y0);

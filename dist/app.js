@@ -180,7 +180,7 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import('./pay-play.js?v=12');
+      await import('./pay-play.js?v=13');
       const turf=markedCourse
         ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
@@ -189,7 +189,7 @@ async function loadOrthophoto(){
       let detail;
       if(m.maximumLevel===4 || cropped) {
         try {
-          const {createDetail}=await import('./pay-play-detail.js?v=8');
+          const {createDetail}=await import('./pay-play-detail.js?v=9');
           const renderer=await createDetail('assets/pay-play-detail.webp?v=1',renderBounds,smoothClosedPolygon,rasterSize,mosjo);
           // Mowing follows the saved course layout, never the player's
           // movable distance-measuring points or selected tee.

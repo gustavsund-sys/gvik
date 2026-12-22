@@ -187,3 +187,23 @@ assert.ok(pale[2]>pale[1] && pale[1]>pale[0]);
 assert.deepEqual(gustavPond([72,103,63]),[72,103,63]);
 assert.deepEqual(gustavPond([180,182,174]),[180,182,174]);
 console.log('Gustavsvik pale water, grass and bright banks passed');
+
+const gradeTurf=vm.runInNewContext(read('pay-play.js')
+  .replace('window.PayPlayTurf={create,createMarked};','return grade;'));
+function turfPixel(rgb,pay,mask,labels){
+  const pixels=new Uint8ClampedArray([...rgb,255]);
+  gradeTurf(pixels,mask,pay?[74,0,0,255]:mask,labels);
+  return [...pixels.slice(0,3)];
+}
+for(const pay of [true,false]){
+  const mask=pay?[255,255,255,255]:[74,255,0,255];
+  const fairway=[255,0,0,255];
+  const dark=turfPixel(shadow,pay,mask,fairway);
+  assert.ok(dark[1]>55 && dark[1]<turfPixel([65,75,67],pay,mask,fairway)[1]-10);
+  assert.ok(dark[1]>dark[2] && dark[1]>dark[0]);
+  assert.ok(turfPixel([28,45,53],pay,mask,fairway)[1]>dark[1]);
+  assert.deepEqual(turfPixel(shadow,pay,[0,0,0,0],fairway),shadow);
+  assert.ok(turfPixel(shadow,pay,[59,0,0,255],null)[1]>50);
+  if(pay)for(const label of [[0,0,0,255],[0,0,255,255]])assert.deepEqual(turfPixel(shadow,pay,mask,label),shadow);
+}
+console.log('Gustavsvik and Pay & Play shadows retain detail and exclude protected surfaces');
