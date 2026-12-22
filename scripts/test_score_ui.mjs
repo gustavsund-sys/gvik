@@ -19,8 +19,11 @@ function make(course="gustavsvik"){
 }
 let t=make();assert.equal(t.classes.has('header-collapsed'),false);t.el('header-menu-toggle').onclick();assert.equal(t.classes.has('header-collapsed'),true);t.el('header-menu-toggle').onclick();assert.equal(t.classes.has('header-collapsed'),false);assert.equal(t.el('round-menu').textContent,'Starta runda');assert.equal(t.el('score-counter').hidden,true);t.el('round-menu').onclick();await t.click('start');t.el('score-hcp').value='18,4';t.el('score-tee').value='54';await t.submit('score-start');
 const saved=()=>JSON.parse(storage.get('gvik-rounds-v1'));
-const code=saved().active.gustavsvik;assert.match(code,/^[0-9A-HJKMNP-TV-Z]{20}$/);
+const code=saved().active.gustavsvik;assert.match(code,/^[0-9A-HJKMNP-TV-Z]{6}$/);
 assert.match(t.el('score-content').html,/Din rundkod/);
+assert.match(t.el('score-content').html,new RegExp('score-code">'+code+'<'));
+assert.match(t.el('score-content').html,/preliminär/);
+assert.doesNotMatch(t.el('score-content').html,/data-action="copy"/);
 assert.equal(t.classes.has('header-collapsed'),true);
 assert.equal(t.el('header-menu-toggle').attrs['aria-expanded'],'false');
 t.el('header-menu-toggle').onclick();
@@ -124,3 +127,34 @@ assert.equal(Object.values(saved().rounds).filter(e=>!e.r.f).length,2);
 assert.equal(other.el('round-menu').textContent,'Scorekort');
 const back=make('pay-and-play');assert.equal(back.el('round-menu').textContent,'Pågående rond');back.el('round-menu').onclick();assert.equal(back.el('round-menu').textContent,'Scorekort');assert.match(back.el('score-content').html,/Pay & Play/);
 console.log('Course-specific ongoing rounds, explicit resume, adjacent start-new, confirmation, and map return passed');
+
+// Existing 20-character codes remain loadable in the cache and through the code input.
+const legacy='0123456789ABCDEFGHJK', legacyCache=saved();
+legacyCache.rounds[legacy]={r:{...legacyCache.rounds[payCode].r,n:1},base:1,dirty:false,stamp:0};
+storage.set('gvik-rounds-v1',JSON.stringify(legacyCache));
+let old=make('pay-and-play');
+old.el('round-menu').onclick();await old.click('home');
+old.el('score-code-input').value='0123-4567-89ab-cdef-ghjk';await old.submit('score-load');
+assert.match(old.el('score-content').html,/Avslutad rond/);
+await old.click('code');assert.match(old.el('score-content').html,/0123-4567-89AB-CDEF-GHJK/);
+assert.match(old.el('score-content').html,/data-action="copy"/);
+// A server collision cannot discard the recorded round when the user requests a new code.
+const collisionCache=saved(), collided=collisionCache.active.mosjobanan;
+collisionCache.rounds[collided].conflict=true;collisionCache.rounds[collided].error=true;
+const recorded=collisionCache.rounds[collided].r.s;
+storage.set('gvik-rounds-v1',JSON.stringify(collisionCache));
+let collision=make('mosjobanan');collision.el('round-menu').onclick();await collision.click('code');
+assert.match(collision.el('score-content').html,/Skapa ny rundkod/);
+assert.doesNotMatch(collision.el('score-content').html,/data-action="copy"/);
+await collision.click('recode');
+const recoded=saved().active.mosjobanan;
+assert.notEqual(recoded,collided);assert.match(recoded,/^[0-9A-HJKMNP-TV-Z]{6}$/);
+assert.equal(saved().rounds[collided],undefined);assert.equal(saved().rounds[recoded].r.s,recorded);
+assert.equal(saved().rounds[recoded].conflict,false);
+// The newly reserved code may be shared once confirmed.
+const synced=saved();Object.assign(synced.rounds[recoded],{base:1,dirty:false});synced.rounds[recoded].r.n=1;
+storage.set('gvik-rounds-v1',JSON.stringify(synced));
+let confirmed=make('mosjobanan');confirmed.el('round-menu').onclick();await confirmed.click('code');
+assert.match(confirmed.el('score-content').html,/data-action="copy"/);
+assert.match(confirmed.el('score-content').html,/data-action="image"/);
+console.log('Legacy code retrieval, collision replacement, and server-confirmed sharing passed');

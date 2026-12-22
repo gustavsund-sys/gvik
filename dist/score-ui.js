@@ -7,7 +7,7 @@
   try{const parsed=JSON.parse(local.getItem(key));if(parsed?.rounds&&parsed.active&&parsed.prefs)cache=parsed}catch{}
   const course=typeof courseMeta!=='undefined'?courseMeta.id:'gustavsvik';
   const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter'),roundBtn=$('round-menu'),newBtn=$('round-new'),scoreActions=$('score-actions'),cardBtn=$('score-card-button');
-  for(const [code,e] of Object.entries(cache.rounds))if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)||!E.valid(e?.r))delete cache.rounds[code];
+  for(const [code,e] of Object.entries(cache.rounds))if(!E.validCode(code)||!E.valid(e?.r))delete cache.rounds[code];
   const ongoingCodes=c=>Object.keys(cache.rounds).filter(code=>{const r=cache.rounds[code].r;return !r.f&&r.c===c});
   function activeCodeForCourse(c){
     const preferred=cache.active[c],r=cache.rounds[preferred]?.r;
@@ -41,9 +41,9 @@
     syncHeaderToggle();
   }
   const currentHole=()=>typeof state!=='undefined'&&Number(state.view)||0;
-  const pretty=code=>code.match(/.{1,4}/g).join('-');
+  const pretty=code=>code.length===6?code:code.match(/.{1,4}/g).join('-');
   const date=d=>new Date(d*86400000).toLocaleDateString('sv-SE',{timeZone:'UTC'});
-  const api=()=>import('./firebase-data.js?v=5');
+  const api=()=>import('./firebase-data.js?v=6');
   function persist(){try{local.setItem(key,JSON.stringify(cache));storageOK=true}catch{storageOK=false}updateButton()}
   function updateButton(){
     const activeCode=activeCodeForCourse(course),r=cache.rounds[activeCode]?.r,h=currentHole(),s=r?.s[h-1];
@@ -75,7 +75,7 @@
     else scoreBtn.textContent=(h?'Hål '+h+' · ':'')+label;
     scoreBtn.title=h?'Registrera eller ändra score för hål '+h:'Registrera score';
   }
-  function syncLabel(e){return !storageOK?'Lokal lagring kunde inte sparas':e.conflict?'Konflikt med servern – välj en kopia eller hämta om':e.base&&!e.dirty?'Sparad på servern':e.error?'Sparad lokalt – servern kunde inte nås':'Sparad lokalt – väntar på servern'}
+  function syncLabel(e){return !storageOK?'Lokal lagring kunde inte sparas':e.conflict&&!e.base?'Rundkoden är redan upptagen – skapa en ny kod':e.conflict?'Konflikt med servern – välj en kopia eller hämta om':e.base&&!e.dirty?'Sparad på servern':e.error?'Sparad lokalt – servern kunde inte nås':'Sparad lokalt – väntar på servern'}
   async function sync(){
     if(syncing||!navigator.onLine||new URLSearchParams(location.search).has('test'))return;
     syncing=true;
@@ -92,7 +92,7 @@
         }
         persist();
       }
-    }finally{syncing=false;const el=$('score-sync');if(el&&entry())el.textContent=syncLabel(entry());}
+    }finally{syncing=false;if(dialog.open&&panel==='code')render();const el=$('score-sync');if(el&&entry())el.textContent=syncLabel(entry());}
   }
   function markDirty(e){e.stamp=(e.stamp||0)+1;e.dirty=true}
   function change(){markDirty(entry());persist();void sync()}
@@ -127,12 +127,15 @@
     if(panel==='home'){
       body='<h2>Scorekort</h2><p>'+C[course].name+'</p>'+action('start','Starta ny runda');
       const active=activeCodeForCourse(course);if(active){const ar=cache.rounds[active].r;body+=htmButton('open-'+active,'Pågående rond · '+E.stats(ar).played+'/'+C[course].par.length+' hål');}
-      body+='<form id="score-load"><label>Hämta med rundkod<input id="score-code-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label><button type="submit" class="score-primary" '+(loading?'disabled':'')+'>'+(loading?'Hämtar…':'Hämta runda')+'</button></form>';
-      const rounds=Object.entries(cache.rounds).filter(([code,x])=>/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)&&E.valid(x.r)).reverse();
+      body+='<form id="score-load"><label>Hämta med rundkod<input id="score-code-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="K7M4X9" required></label><button type="submit" class="score-primary" '+(loading?'disabled':'')+'>'+(loading?'Hämtar…':'Hämta runda')+'</button></form>';
+      const rounds=Object.entries(cache.rounds).filter(([code,x])=>E.validCode(code)&&E.valid(x.r)).reverse();
       if(rounds.length)body+='<h3>Mina rundor</h3><div class="score-history">'+rounds.map(([code,x])=>htmButton('open-'+code,C[x.r.c].name+' · '+date(x.r.d)+' · '+E.stats(x.r).score+' p'+(x.r.f?' (avslutad)':' (pågår)'))).join('')+'</div>';
     }else if(!r){panel='home';return render()}
     else if(panel==='code'){
-      body='<h2>Din rundkod</h2><p>Spara koden. Den som har den kan öppna och ändra rundan.</p><div class="score-code">'+pretty(chosen)+'</div><p id="score-sync" role="status">'+syncLabel(e)+'</p><p>Koden kan användas på en annan enhet när rundan har synkroniserats.</p>'+htmButton('copy','Kopiera kod')+htmButton('image','Spara kod som bild')+(e.dirty?htmButton('retry','Försök synkronisera igen'):'')+action('resume','Till rundan');
+      const confirmed=chosen.length!==6||!!e.base;
+      body='<h2>Din rundkod</h2><p>Spara koden privat. Den som har den kan öppna och ändra rundan.</p><div class="score-code">'+pretty(chosen)+'</div><p id="score-sync" role="status">'+syncLabel(e)+'</p>'+
+        (confirmed?htmButton('copy','Kopiera kod')+htmButton('image','Spara kod som bild'):'<p>Rundkoden är preliminär tills servern har bekräftat den. Du kan fortsätta spela under tiden.</p>')+
+        (e.conflict&&!e.base?htmButton('recode','Skapa ny rundkod'):e.dirty&&!e.conflict?htmButton('retry','Försök synkronisera igen'):'')+action('resume','Till rundan');
     }else if(panel==='hole'||panel==='saved'){
       const c=C[r.c],i=hole-1,ch=E.playingHcp(r.c,r.g,r.t,r.h),x=E.extra(ch,c.index[i]);
       body='<div class="score-hole-heading"><h2>Hål '+hole+'</h2><nav class="score-hole-nav" aria-label="Byt hål"><button type="button" data-action="step-prev" aria-label="Föregående hål" title="Föregående hål" '+(hole===1?'disabled':'')+'>‹</button><button type="button" data-action="step-next" aria-label="Nästa hål" title="Nästa hål" '+(hole===c.par.length?'disabled':'')+'>›</button></nav></div><p class="score-hole-meta">Par '+c.par[i]+' · Index '+c.index[i]+' · '+x+' extraslag</p>';
@@ -146,7 +149,7 @@
       body='<h2>'+c.name+'</h2><p><strong>'+(r.f?'Avslutad rond':'Pågående rond')+'</strong> · '+date(r.d)+' · HCP '+E.formatHcp(r.h)+' · '+E.teeLabel(r.t)+' · '+(r.g==='m'?'Herrar':'Damer')+'</p><div class="score-summary"><div><small>Spelade hål</small><strong>'+t.played+'/'+t.holes+'</strong></div><div><small>Slag'+(t.picked?'*':'')+'</small><strong>'+t.strokes+'</strong></div><div><small>Poäng</small><strong>'+t.score+'</strong></div></div>';
       body+='<table class="score-table"><thead><tr><th>Hål</th><th>Par</th><th>Extra</th><th>Slag</th><th>Poäng</th></tr></thead><tbody>'+c.par.map((p,i)=>'<tr><td>'+htmButton('hole-'+(i+1),i+1)+'</td><td>'+p+'</td><td>'+E.extra(ch,c.index[i])+'</td><td>'+(r.s[i]==='-'?'–':r.s[i]==='X'?'X':parseInt(r.s[i],36))+'</td><td>'+(E.points(r,i)??'–')+'</td></tr>').join('')+'</tbody></table>';
       if(t.picked)body+='<p>* Summan omfattar hål med registrerat antal slag.</p>';
-      body+='<p id="score-sync" role="status">'+syncLabel(e)+'</p>'+htmButton('code','Visa rundkod')+(e.conflict?htmButton('fork','Spara lokal kopia med ny kod'):'')+(r.f?htmButton('reopen','Återuppta avslutad rond'):t.played<t.holes?action('resume','Fortsätt rundan'):'')+htmButton('start','Starta ny runda')+htmButton('home','Mina rundor')+(!r.f?htmButton('finish','Avsluta runda'):'');
+      body+='<p id="score-sync" role="status">'+syncLabel(e)+'</p>'+htmButton('code','Visa rundkod')+(e.conflict?(!e.base?htmButton('recode','Skapa ny rundkod'):htmButton('fork','Spara lokal kopia med ny kod')):'')+(r.f?htmButton('reopen','Återuppta avslutad rond'):t.played<t.holes?action('resume','Fortsätt rundan'):'')+htmButton('start','Starta ny runda')+htmButton('home','Mina rundor')+(!r.f?htmButton('finish','Avsluta runda'):'');
     }
     content.innerHTML=body+'<p class="score-message" role="status"></p>';
     content.querySelector('.score-message').textContent=message;
@@ -165,7 +168,8 @@
   function selectResume(){const r=data();if(!r)return open('home');if(r.f)return open('card');const i=r.s.indexOf('-')+1;if(!i)return open('card');navigate(i);openHole(i)}
   function setScore(s){const r=data();r.s=r.s.slice(0,hole-1)+s+r.s.slice(hole);change()}
   function showMessage(s){message=s;const el=content.querySelector('.score-message');if(el)el.textContent=s}
-  function newRound(r,closeCodes=[]){let code;do{code=E.randomCode()}while(cache.rounds[code]);for(const old of closeCodes)finishRound(old);cache.rounds[code]={r,base:0,stamp:1,dirty:true};activate(code);void sync();open('code')}
+  function unusedCode(){let code;do{code=E.randomCode()}while(cache.rounds[code]);return code}
+  function newRound(r,closeCodes=[]){const code=unusedCode();for(const old of closeCodes)finishRound(old);cache.rounds[code]={r,base:0,stamp:1,dirty:true};activate(code);void sync();open('code')}
   async function image(){
     const r=data(),c=document.createElement('canvas');c.width=1000;c.height=640;const ctx=c.getContext('2d');ctx.fillStyle='#10352b';ctx.fillRect(0,0,1000,640);ctx.fillStyle='#d5ee89';ctx.font='bold 30px system-ui';ctx.fillText('ÖREBRO CITY GOLF & CC',60,85);ctx.fillStyle='#fff';ctx.font='bold 46px system-ui';ctx.fillText(C[r.c].name,60,155);ctx.font='28px system-ui';ctx.fillText('Din rundkod · '+date(r.d),60,225);ctx.font='bold 51px monospace';ctx.fillText(pretty(chosen),60,330,880);ctx.font='28px system-ui';ctx.fillText('HCP '+E.formatHcp(r.h)+' · '+E.teeLabel(r.t)+' · '+E.stats(r).score+' poäng',60,415);ctx.font='24px system-ui';ctx.fillText('Spara koden privat. Den ger tillgång till rundan.',60,500);ctx.fillText(entry().base&&!entry().dirty?'Sparad på servern':'Sparad lokalt – synkning krävs',60,545);ctx.fillText('gustavsund-sys.github.io/gvik/',60,590);const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rundkod-'+chosen+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -177,7 +181,7 @@
       const old=ongoingCodes(course);if(!confirmReplacement(old))return;
       cache.prefs[course]={h,g,t};newRound({v:1,c:course,g,t,h,d:Math.floor(Date.now()/86400000),s:'-'.repeat(C[course].par.length),f:false,n:0},old);
     }else if(ev.target.id==='score-load'){
-      const code=E.normalizeCode($('score-code-input').value);if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)){showMessage('Kontrollera rundkoden.');return}
+      const code=E.normalizeCode($('score-code-input').value);if(!E.validCode(code)){showMessage('Kontrollera rundkoden.');return}
       if(cache.rounds[code]&&E.valid(cache.rounds[code].r)){if(activate(code))open('card');return}
       loading=true;render();try{const r=await(await api()).loadRound(code);if(!E.valid(r))throw Error('not-found');cache.rounds[code]={r,base:r.n,dirty:false,stamp:0};if(activate(code))open('card')}catch{showMessage('Kunde inte hämta rundan. Kontrollera koden och anslutningen.')}finally{loading=false;const b=content.querySelector('#score-load button');if(b){b.disabled=false;b.textContent='Hämta runda'}}
     }
@@ -197,6 +201,9 @@
     else if(a==='step-next'||a==='next')stepHole(1);
     else if(a==='finish'){if(r&&!r.f&&window.confirm('Avsluta ronden? Registrerade slag sparas och ospelade hål lämnas tomma.')){finishRound(chosen);persist();void sync();open('card')}}
     else if(a==='reopen'){const others=ongoingCodes(r.c).filter(code=>code!==chosen);if(confirmReplacement(others)){for(const code of others)finishRound(code);r.f=false;cache.active[r.c]=chosen;if(r.c===course)engagedCode=chosen;change();open('card')}}
+    else if(a==='recode'){
+      const e=entry();if(e?.conflict&&!e.base){const old=chosen,code=unusedCode();cache.rounds[code]={...e,conflict:false,error:false,retryAt:0};delete cache.rounds[old];if(cache.active[r.c]===old)cache.active[r.c]=code;if(engagedCode===old)engagedCode=code;chosen=code;persist();open('code');void sync()}
+    }
     else if(a==='fork'){newRound({...r,n:0})}
     else if(a==='copy'){try{await navigator.clipboard.writeText(pretty(chosen));showMessage('Koden kopierad.')}catch{showMessage('Markera och kopiera koden manuellt.')}}
     else if(a==='image')await image();

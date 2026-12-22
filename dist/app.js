@@ -13,7 +13,7 @@ const isTouchDevice = () => navigator.maxTouchPoints>0||matchMedia('(pointer:coa
 const defaultVisualSettings={brightness:1,contrast:1,saturation:1,gamma:1,atmosphere:.12,fairwayOpacity:.10,bunkerOpacity:.14,waterOpacity:.12};
 const validPoint = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] > 10 && p[0] < 25 && p[1] > 55 && p[1] < 70;
 const state = {courseId:courseMeta.id,view:'overview',playing:false,progress:0,ready:false,mode:null,points:[],routes:{},boundary:[],guides:{},areas:[],axes:{},defaultAxes:{},axisTees:{},par3:{},holeViews:{},startView:null,desktopStartView:null,flagPositions:{},visualSettings:{...defaultVisualSettings},objects3d:[],vegetationSections:[],defaultsRevision:0,axesRevision:0,terrain:false,localTerrain:false,imagery:false};
-const getFirebaseModule = () => import('./firebase-data.js?v=5');
+const getFirebaseModule = () => import('./firebase-data.js?v=6');
 let hasLocalVisualSettings=false;
 
 try {

@@ -29,8 +29,11 @@ assert.deepEqual(E.stats(r),{strokes:5,score:2,played:2,picked:true,holes:18});
 assert.equal(E.valid({...r,f:true}),true);
 assert.deepEqual(E.stats({...r,f:true}),E.stats(r));
 assert.ok(E.valid({...r,s:'-'.repeat(18),f:true}));
-const codes=new Set(Array.from({length:10000},()=>E.randomCode()));assert.equal(codes.size,10000);
-for(const c of codes)assert.match(c,/^[0-9A-HJKMNP-TV-Z]{20}$/);
+const codes=Array.from({length:1000},()=>E.randomCode());
+for(const c of codes){assert.match(c,/^[0-9A-HJKMNP-TV-Z]{6}$/);assert.ok(E.validCode(c))}
+assert.ok(E.validCode('0123456789ABCDEFGHJK'));
+assert.ok(E.validCode(E.normalizeCode('o1-i2-3a')));
+for(const c of ['A1234','A123456','A1234O','abcdefghijklmnopqrst',''])assert.equal(E.validCode(c),false);
 console.log('All 18 tee/rating combinations, every handicap tenth, 9-hole allocation, scoring and codes passed');
 assert.equal(E.playingHcp('gustavsvik','w','40',452),36);
 assert.equal(E.playingHcp('pay-and-play','w','knatte',372),18);

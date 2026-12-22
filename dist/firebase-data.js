@@ -77,7 +77,7 @@ export async function saveCourseConfig(config, baseConfig, baseRevision, courseI
 
 // A round code is a bearer credential. Hash before using it as a document ID.
 async function roundRef(code) {
-  if (!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)) throw new Error('invalid-code');
+  if (!/^(?:[0-9A-HJKMNP-TV-Z]{6}|[0-9A-HJKMNP-TV-Z]{20})$/.test(code)) throw new Error('invalid-code');
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
   return doc(db, 'rounds', Array.from(new Uint8Array(hash), x=>x.toString(16).padStart(2,'0')).join(''));
 }

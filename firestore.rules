@@ -14,7 +14,7 @@ service cloud.firestore {
         && request.resource.data.schemaVersion == 1
         && request.resource.data.updatedBy == request.auth.uid;
     }
-    // The 100-bit random round code is required to derive the document path.
+    // The random round code (30 bits for new codes, 100 bits for legacy codes) derives the document path.
     // Never allow collection queries or access to the course editor via this path.
     match /rounds/{id} {
       function validRound() {
