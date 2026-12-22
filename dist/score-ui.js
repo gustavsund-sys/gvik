@@ -6,7 +6,7 @@
   let cache={rounds:{},active:{},prefs:{}};
   try{const parsed=JSON.parse(local.getItem(key));if(parsed?.rounds&&parsed.active&&parsed.prefs)cache=parsed}catch{}
   const course=typeof courseMeta!=='undefined'?courseMeta.id:'gustavsvik';
-  const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter'),roundBtn=$('round-menu'),newBtn=$('round-new');
+  const dialog=$('score-dialog'), content=$('score-content'), scoreBtn=$('score-counter'),roundBtn=$('round-menu'),newBtn=$('round-new'),scoreActions=$('score-actions'),cardBtn=$('score-card-button');
   for(const [code,e] of Object.entries(cache.rounds))if(!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(code)||!E.valid(e?.r))delete cache.rounds[code];
   const ongoingCodes=c=>Object.keys(cache.rounds).filter(code=>{const r=cache.rounds[code].r;return !r.f&&r.c===c});
   function activeCodeForCourse(c){
@@ -64,8 +64,15 @@
     roundBtn.classList.toggle('round-active',active);
     if(newBtn)newBtn.hidden=!pending;
     document.body.classList.toggle('round-pending',pending);
-    scoreBtn.hidden=!engaged||!h;
-    scoreBtn.textContent=s&&s!=='-'?(s==='X'?'X':parseInt(s,36)+' slag')+' · '+E.points(r,h-1)+' p':'Registrera score';
+    const showHoleScore=engaged&&Number.isInteger(par);
+    scoreBtn.hidden=!showHoleScore;
+    if(scoreActions)scoreActions.hidden=!showHoleScore;
+    if(cardBtn)cardBtn.hidden=!showHoleScore;
+    roundBtn.hidden=!!cardBtn&&!!scoreActions&&showHoleScore;
+    const label=s&&s!=='-'?(s==='X'?'X':parseInt(s,36)+' slag')+' · '+E.points(r,h-1)+' p':'Registrera score';
+    const numberLabel=$('score-counter-hole'),scoreLabel=$('score-counter-label');
+    if(numberLabel&&scoreLabel){numberLabel.textContent=h?'Hål '+h:'';scoreLabel.textContent=label}
+    else scoreBtn.textContent=(h?'Hål '+h+' · ':'')+label;
     scoreBtn.title=h?'Registrera eller ändra score för hål '+h:'Registrera score';
   }
   function syncLabel(e){return !storageOK?'Lokal lagring kunde inte sparas':e.conflict?'Konflikt med servern – välj en kopia eller hämta om':e.base&&!e.dirty?'Sparad på servern':e.error?'Sparad lokalt – servern kunde inte nås':'Sparad lokalt – väntar på servern'}
@@ -197,6 +204,7 @@
   });
   roundBtn.onclick=()=>{const code=activeCodeForCourse(course);if(code){if(activate(code))open('card')}else open('home')};
   if(newBtn)newBtn.onclick=()=>open('start');
+  if(cardBtn)cardBtn.onclick=()=>{const code=activeCodeForCourse(course);if(code&&code===engagedCode){chosen=code;open('card')}};
   scoreBtn.onclick=()=>{const code=activeCodeForCourse(course);if(code&&code===engagedCode&&currentHole()){chosen=code;openHole(currentHole())}};
   $('score-close').onclick=()=>dialog.close();
   new MutationObserver(updateButton).observe($('map-title'),{childList:true,subtree:true});

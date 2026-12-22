@@ -22,7 +22,7 @@
 }
 
 /* Round management stays at the top; hole scoring belongs to the player controls. */
-.builder-mode #round-menu,.builder-mode #round-new,.builder-mode #score-counter,#score-counter[hidden],#round-new[hidden]{display:none!important}
+.builder-mode #round-menu,.builder-mode #round-new,.builder-mode #score-counter,#score-counter[hidden],#round-new[hidden],#round-menu[hidden],#score-actions[hidden],#score-card-button[hidden]{display:none!important}
 #round-menu,#round-new{min-height:44px;padding:8px 12px;font-size:13px;font-weight:700;white-space:nowrap;color:#102b22;background:var(--lime);border-color:transparent;flex:none}
 #round-menu:hover,#round-new:hover{background:#e5f5b5}
 #round-menu.round-active{background:#153b31;color:var(--lime);border-color:#b5d46b70}
@@ -46,11 +46,25 @@
   .user-mode .map-shell:has(.mobile-hole-info:not([hidden])) #status{left:60px;max-width:calc(100% - 72px)}
 }
 
-.user-mode .user-hole-controls #score-counter{font-weight:700;color:#102b22;background:var(--lime);padding:8px 14px;white-space:nowrap;line-height:1.2}
+/* Keep the round actions together, including when view and tee controls are folded. */
+.user-mode .user-hole-controls .score-actions{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:4px;min-width:0;align-items:stretch}
+.user-mode .user-hole-controls #score-counter{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;font-weight:700;color:#102b22;background:var(--lime);padding:4px 9px;white-space:nowrap;line-height:1.1;min-width:0;min-height:44px}
+#score-counter-hole{font-size:10px;font-weight:650;line-height:1}
+#score-counter-label{font-size:12px;line-height:1.2}
 .user-mode .user-hole-controls #score-counter:hover{background:#e5f5b5}
+.user-mode .user-hole-controls #score-card-button{font-weight:700;color:var(--lime);background:#173c31;border:1px solid #b5d46b70;padding:6px 9px;white-space:nowrap;min-width:0;min-height:44px}
+.user-mode .user-hole-controls #score-card-button:hover{background:#23483d}
+.user-mode .user-hole-controls.controls-collapsed:has(#score-actions:not([hidden])){display:flex;align-items:center;gap:6px;width:max-content;height:auto;max-width:calc(100vw - 16px)}
+.user-mode .user-hole-controls.controls-collapsed #score-actions:not([hidden]){display:grid!important;grid-template-columns:auto auto;pointer-events:auto}
+.user-mode .user-hole-controls.controls-collapsed #score-actions button{pointer-events:auto}
+.user-mode .user-hole-controls.controls-collapsed:has(#score-actions:not([hidden])) #player-controls-toggle{flex:0 0 44px}
+
 @media(max-width:900px){
   .user-mode .map-heading-row #round-menu,.user-mode .map-heading-row #round-new{font-size:12px;padding:6px 9px;min-height:44px}
-  .user-mode .user-hole-controls #score-counter{width:100%;min-height:44px;font-size:13px}
+  .user-mode .user-hole-controls .score-actions{width:100%}
+  .user-mode .user-hole-controls .score-actions button{width:100%;font-size:12px}
+  .user-mode .user-hole-controls.controls-collapsed #score-actions:not([hidden]){width:auto}
+  .user-mode .map-heading:has(#round-menu[hidden]){display:none}
 }
 @media(max-width:600px){
   /* The selected course is already named in the dropdown: do not repeat it. */

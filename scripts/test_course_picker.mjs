@@ -23,6 +23,8 @@ assert.match(app,/id="next-hole"[^>]*>[^<]*<\/button><button id="round-menu"/);
 assert.equal((app.match(/id="round-menu"/g)||[]).length,1);
 assert.match(app,/id="round-menu"[^>]*>[^<]*<\/button><button id="round-new"[^>]*hidden>Starta ny rond/);
 assert.match(css,/#round-new\[hidden\]/);
+assert.match(app,/id="score-actions"[^>]*hidden><button id="score-counter"[\s\S]*?<button id="score-card-button"[^>]*>Scorekort<\/button><\/div>/);
+assert.match(css,/\.controls-collapsed #score-actions:not\(\[hidden\]\)\{display:grid!important;grid-template-columns:auto auto;pointer-events:auto\}/);
 assert.match(css,/\.user-mode \.map-heading-row \.hole-step\{display:none!important\}/);
 assert.doesNotMatch(read('tutorial.js'),/Pilarna bredvid hålnumret/);
 assert.match(css,/#previous-hole\[hidden\]\+#map-title\{display:none\}/);
