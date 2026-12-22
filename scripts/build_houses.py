@@ -22,7 +22,91 @@ def start(course, key, title, x, y):
     catalog.append(dict(course=course, id=key, title=title, lon=round(west+x*sx,9), lat=round(lat,9)))
 
 
-def block(x,y,angle,length,width,h,rise,wall,roof,kind='house'):
+def clubhouse(face):
+    # Local +u points SSE, so the balcony on the viewer's right is at -u.
+    # Front ground is about 1.3 m below the model origin, rear about 1 m above.
+    trim, plaster, glass = 'f7f4e9', 'eadfce', '40525a'
+    def panel(a,b,y,low,high,color,shade=1):
+        face(color,shade,(a,y,low),(b,y,low),(b,y,high),(a,y,high))
+
+    def box(a,b,y,t,z,h,color):
+        panel(a,b,y,z,h,color)
+        panel(a,b,t,z,h,color,.8)
+        for u in (a,b):
+            face(color,.71,(u,y,z),(u,t,z),(u,t,h),(u,y,h))
+        for level,tone in [(h,1),(z,.53)]:
+            face(color,tone,(a,y,level),(b,y,level),(b,t,level),(a,t,level))
+
+    def window(u,y,w,z,h,side=-1):
+        a,b = u-w/2,u+w/2
+        panel(a,b,y+side*.035,z,h,trim)
+        panel(a+.11,b-.11,y+side*.07,z+.1,h-.1,glass)
+        panel(a+.12,b-.12,y+side*.09,h-.48,h-.11,'65747b')
+        panel(u-.032,u+.032,y+side*.11,z+.085,h-.085,trim)
+
+    for side in (-1,1):
+        v = side*3.55
+        panel(-12,12,v,-3,2.1,'89868a' if side<0 else 'aaa49a')
+        panel(-12,12,v,2.1,5.55,plaster)
+        panel(-12,12,v+side*.02,5.14,5.55,'c7ae93')
+        for u in (-10.55,-8.05,-5.55,-.25,4.85,7.45,10.45):
+            window(u,v,1.66,3.05,4.42,side)
+        window(-2.95,v,1.85,2.13,4.44,side)
+        end = side*12
+        face(plaster,.81,(end,-3.55,-3),(end,3.55,-3),(end,3.55,5.55),(end,-3.55,5.55))
+        face(plaster,.8,(end,-3.55,5.55),(end,3.55,5.55),(end,0,7.52))
+        box(end-.075,end+.075,-3.68,-3.52,-2.5,5.5,'814d3a')
+        # Baked shading on the two roof slopes and raised ridge.
+        e = side*4.05
+        face('ae6b48',.83 if side<0 else 1,(-12.52,e,5.42),(12.52,e,5.42),(12.52,0,7.64),(-12.52,0,7.64))
+        for i in range(1,12):
+            t = i/12
+            edge = t+.024
+            face('a76544',.83 if side<0 else 1,
+                 (-12.52,t*e,7.665-2.22*t),(12.52,t*e,7.665-2.22*t),
+                 (12.52,edge*e,7.665-2.22*edge),(-12.52,edge*e,7.665-2.22*edge))
+        panel(-12.52,12.52,e,5.28,5.43,'704338')
+        for u in (-12.52,12.52):
+            face('774434',1,(u,e,5.28),(u,e,5.42),(u,0,7.64),(u,0,7.5))
+    box(-12.55,12.55,-.105,.105,7.56,7.71,'bf7952')
+    box(4.4,5.1,-1.7,-1,6.6,7.97,'a86449')
+    box(4.31,5.19,-1.79,-.91,7.97,8.12,'504a46')
+    # Small crest panel, clerestory windows and glazed entrance.
+    panel(1.47,3.07,-3.6,2.92,4.5,'efeee6')
+    face('737b74',1,(1.89,-3.65,4.12),(2.65,-3.65,4.12),(2.58,-3.65,3.57),
+         (2.27,-3.65,3.39),(1.96,-3.65,3.57))
+    for u in (10.46,7.5,4.87,2.23):
+        window(u,-3.55,1.88,.46,1.43)
+    for u in (-2.92,-5.54,-8.08,-10.54):
+        window(u,-3.55,2.02,-1.2,1.48)
+    window(-.25,-3.55,1.14,-1.15,1.3)
+    box(-14.35,-1.92,-6.42,-3.45,1.94,2.17,trim)
+    box(-1.92,8.96,-5.12,-3.47,1.87,2.04,'c6c6bf')
+    panel(-1.92,8.96,-5.14,1.97,2.08,'963f39')
+    for u in (8.81,5.29,1.8):
+        box(u-.08,u+.08,-5.08,-4.92,-2.1,1.91,trim)
+    box(-14.35,-11.99,-3.45,3.55,1.94,2.17,trim)
+    for v in (-3.46,.0,3.46):
+        box(-14.33,-14.13,v-.09,v+.09,-2.25,3.38,trim)
+    for z in (2.26,3.16):
+        box(-14.28,-14.18,-3.56,3.5,z,z+.08,trim)
+    for i in range(5):
+        u = -14.23+3.04*i
+        box(u-.102,u+.102,-6.36,-6.16,-2.25,3.38,trim)
+    for z in (2.26,3.16):
+        box(-14.31,-1.96,-6.33,-6.2,z,z+.08,trim)
+        for u in (-14.23,-2.07):
+            box(u-.052,u+.052,-6.24,-3.56,z,z+.08,trim)
+    for i in range(48):
+        u = -14.23+(i+.5)*12.16/48
+        panel(u-.024,u+.024,-6.26,2.32,3.17,trim)
+    for u in (-14.23,-2.07):
+        for i in range(10):
+            v = -6.18+i*.27
+            face(trim,.87,(u,v,2.32),(u,v+.05,2.32),(u,v+.05,3.17),(u,v,3.17))
+
+
+def local_faces(x,y,angle):
     # Clockwise from east along roof ridge. All dimensions in metres.
     a = math.radians(angle)
     c,s = math.cos(a),math.sin(a)
@@ -33,6 +117,11 @@ def block(x,y,angle,length,width,h,rise,wall,roof,kind='house'):
             vertices.append(((x-origin[0])*dx+u*c-v*s, z, (y-origin[1])*dy+u*s+v*c, *rgb,255))
         for j in range(2,len(pts)):
             indices.extend((i,i+j-1,i+j))
+    return face
+
+
+def block(x,y,angle,length,width,h,rise,wall,roof,kind='house'):
+    face = local_faces(x,y,angle)
     L,W = length/2,width/2
     l,w = L-.25,W-.25
     hip = min(W,L-.05) if kind=='hip' else 0
@@ -109,7 +198,7 @@ start('mosjobanan','mosjo-wing','Längan vid parkeringen',3333,4558)
 block(3333,4558,-33,33,10,3.7,1.4,'756954',slate)
 save()
 start('gustavsvik','gvik-club','Klubbhus',6524,3289)
-block(6524,3289,63,24.5,7.6,4.4,1.5,cream,'564e4b')
+clubhouse(local_faces(*origin,63))
 block(6439,3289,-26,13,10,3.1,2.1,cream,'b96556','hip')
 block(6488,3294,63,24,6.6,2.9,.45,cream,'aa806c')
 save()

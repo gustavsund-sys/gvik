@@ -42,7 +42,7 @@ window.GvikBuildings = {
     for (const site of sites) {
       select.add(new Option(site.title,site.id));
       C.Model.fromGltfAsync({
-        url: 'models/'+site.id+'.glb?v=1', modelMatrix: transform(site),
+        url: 'models/'+site.id+'.glb?v='+(site.id === 'gvik-club' ? 2 : 1), modelMatrix: transform(site),
         upAxis: C.Axis.Y, forwardAxis: C.Axis.X, allowPicking: false,
         distanceDisplayCondition: new C.DistanceDisplayCondition(0,1200)
       }).then(model => {
