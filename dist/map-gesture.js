@@ -1,0 +1,38 @@
+(() => {
+  const map = document.getElementById('map');
+  if (!map) return;
+  let dismissed = false, hint = null;
+  const events = ['pointerdown','touchstart','mousedown','click','wheel','keydown'];
+  function dismiss() {
+    dismissed = true;
+    hint?.remove();
+    hint = null;
+    for (const type of events) map.removeEventListener(type,dismiss,true);
+  }
+  for (const type of events) map.addEventListener(type,dismiss,{capture:true,passive:true});
+  window.GvikMapGesture = {
+    show(touch) {
+      if (dismissed || hint) return;
+      hint = document.createElement('div');
+      hint.className = 'map-gesture';
+      hint.setAttribute('role','note');
+      hint.innerHTML = `
+        <svg viewBox="0 0 94 53" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M24 13H7m5-5-5 5 5 5M70 13h17m-5-5 5 5-5 5" stroke="#d8ed9c" stroke-width="2"/>
+          ${touch ? `
+          <g class="gesture-device" transform="translate(0 0)" stroke="#eff5ed" stroke-width="1.8">
+            <circle cx="45" cy="12" r="10" stroke="#d8ed9c" opacity=".55"/>
+            <path d="M41 25V12a4 4 0 0 1 8 0v12l2-2a3.5 3.5 0 0 1 5 1l2-1a3.5 3.5 0 0 1 5 3v1a3.5 3.5 0 0 1 6 3v7c0 8-5 13-13 13h-4c-6 0-11-3-15-9l-6-8a4 4 0 0 1 6-5l4 4" fill="#1e4a3e"/>
+          </g>` : `
+          <g class="gesture-device" stroke="#eff5ed" stroke-width="1.8">
+            <rect x="34" y="5" width="26" height="42" rx="13" fill="#1e4a3e"/>
+            <path d="M35 21v-3c0-7 5-12 11-12v15Z" fill="#d8ed9c" stroke="none"/>
+            <path d="M47 6v16M35 22h24"/>
+            <path d="M47 10v5" stroke="#123b31" stroke-width="2.6"/>
+          </g>`}
+        </svg>
+        <span>${touch ? 'Dra med fingret' : 'Håll ned vänster musknapp och dra'}</span>`;
+      map.parentElement.append(hint);
+    }
+  };
+})();

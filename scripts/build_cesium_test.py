@@ -22,7 +22,7 @@ html = read('index.html')
 html = replace(html,"!url.searchParams.has('test')&&","")
 html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><link rel="stylesheet" href="panel.css?v=2">')
 html = replace(html,'<title>', '<title>TEST · ')
-for name in ['style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
+for name in ['map-gesture.css','map-gesture.js','style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
     html = replace(html,'="'+name,'="../'+name)
 html = replace(html,'</head>', '<script src="panel.js?v=2" defer></script></head>')
 # Home navigation stays enabled in the lab, but never opens the builder.

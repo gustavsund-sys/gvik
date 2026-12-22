@@ -564,6 +564,6 @@ applyUiMode('user');
 $('start-view-status').textContent=state.startView?'Mobilens startvy är sparad ✓':'Ingen mobilvy sparad';
 $('desktop-start-view-status').textContent=state.desktopStartView?'Datorns startvy är sparad ✓':'Ingen datorvy sparad';
 prepareGpsPermission();
-boot().then(()=>{if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
+boot().then(()=>{if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
 
 $('player-controls-toggle').onclick=()=>{const panel=$('user-hole-controls'),collapsed=panel.classList.toggle('controls-collapsed'),button=$('player-controls-toggle');button.setAttribute('aria-expanded',String(!collapsed));button.setAttribute('aria-label',collapsed?'Visa vy och tee':'Fäll ned vy och tee');button.title=collapsed?'Visa vy och tee':'Fäll ned vy och tee';relocatePlayerTools(document.body.classList.contains('builder-mode'))};
