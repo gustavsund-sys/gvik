@@ -13,6 +13,7 @@
       <div id="lab-memory">JS-minne <b id="lab-heap"></b></div>
       <div id="lab-photo-row">Karta <b id="lab-photo"></b></div>
       <button id="lab-photo-toggle" style="border:1px solid #ffffff50;border-radius:9px;justify-content:center"></button>
+      <button id="lab-region" style="margin-top:5px;border:1px solid #ffffff50;border-radius:9px;justify-content:center"></button>
       <button id="lab-switch"></button>
     </div>`;
   document.body.append(panel);
@@ -27,6 +28,17 @@
   el('photo-toggle').onclick = () => {
     const next = new URL(location.href);
     next.searchParams.set('photo', full ? 'lite' : 'full');
+    if (typeof state !== 'undefined' && Number(state.view)) next.searchParams.set('compareHole',state.view);
+    else next.searchParams.delete('compareHole');
+    location.assign(next.href);
+  };
+  const limited = current.searchParams.get('region')!=='all';
+  el('region').hidden = !supported || full;
+  el('region').textContent = limited ? 'Visa detaljer överallt' : 'Begränsa till banan';
+  if(supported && !full) el('photo').textContent = limited ? 'Halv · banområde' : 'Halv · hela kartan';
+  el('region').onclick = () => {
+    const next = new URL(location.href);
+    next.searchParams.set('region',limited?'all':'course');
     if (typeof state !== 'undefined' && Number(state.view)) next.searchParams.set('compareHole',state.view);
     else next.searchParams.delete('compareHole');
     location.assign(next.href);

@@ -24,10 +24,10 @@ html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><l
 html = replace(html,'<title>', '<title>TEST · ')
 for name in ['map-gesture.css','map-gesture.js','style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
     html = replace(html,'="'+name,'="../'+name)
-html = replace(html,'</head>', '<script src="panel.js?v=3" defer></script></head>')
+html = replace(html,'</head>', '<script src="panel.js?v=4" defer></script></head>')
 # Home navigation stays enabled in the lab, but never opens the builder.
 # Keep both test versions pinned even if production is rolled back.
-html = replace(html,'app.js?v=', 'app.js?v=lite1-')
+html = replace(html,'app.js?v=', 'app.js?v=lite2-')
 versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
 if len(versions)!=2 or versions[0]!=versions[1]:
     raise ValueError('Expected matching Cesium JS and CSS versions')
@@ -73,10 +73,20 @@ app=section(app,'async function flushCloudSave()', 'function persist()', 'functi
 app=replace(app,'  const options={url:`../${courseMeta.imagery}', '''  const lite=['gustavsvik','pay-and-play'].includes(courseMeta.id) && query.get('photo')!=='full' && m.maximumLevel===4;
   const options={url:`../${courseMeta.imagery}''')
 app=replace(app,'maximumLevel:m.maximumLevel,','maximumLevel:lite?3:m.maximumLevel,')
-app=replace(app,"import('../pay-play.js?v=13')","import(lite?'./lite-turf.js?v=1':'../pay-play.js?v=13')")
+app=replace(app,"import('../pay-play.js?v=13')","import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13')")
 app=replace(app,"import('../pay-play-detail.js?v=9')","import(lite?'./lite-detail.js?v=1':'../pay-play-detail.js?v=9')")
 # In the lightweight test, run 2x surface synthesis on level 3.
 turf=replace(read('pay-play.js'),'detail && scale===2','detail && scale===1')
+# Parent tiles used by the region filter need top-down pixels even off the turf.
+turf=replace(turf,'provider.requestImage=(x,y,z,request)=>','provider.requestImage=(x,y,z,request,topDown=false)=>')
+turf=replace(turf,'if(!draw)return original','if(!draw && !topDown)return original')
+turf=replace(turf,'try {return draw(image)}','try {return draw?draw(image):image}')
+region=(Path(__file__).parent/'lab_photo_region.js').read_text()
+app=replace(app,'async function loadOrthophoto(){',region+'\nasync function loadOrthophoto(){')
+app=replace(app,'  const addLayer=provider=>{', '''  const addLayer=(provider,summer=false)=>{
+    if(lite && matchesGrid && m.tileSize===512 && query.get('region')!=='all')
+      limitLabPhotoRegion(provider,courseMeta.id,C,options,summer);''')
+app=replace(app,'return addLayer(provider);','return addLayer(provider,true);')
 write('lite-turf.js',turf)
 detail=read('pay-play-detail.js')
 # Apply rake shading once, at output resolution in original map coordinates.

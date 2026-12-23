@@ -360,16 +360,16 @@
 
   function installTiles(provider,C,template,renderer,sourceGrid) {
     const original=provider.requestImage.bind(provider);
-    provider.requestImage=(x,y,z,request)=>{
+    provider.requestImage=(x,y,z,request,topDown=false)=>{
       const offset=sourceGrid?.tileOffset||[0,0],factor=2**z;
       const draw=renderer(x+offset[0]*factor,y+offset[1]*factor,2**(z+(sourceGrid?.levelOffset||0)-3));
-      if(!draw)return original(x,y,z,request);
+      if(!draw && !topDown)return original(x,y,z,request);
       // Cesium may flip ImageBitmap rows. Request top-down pixels and
       // preserve undefined when Cesium throttles a request.
       const url=template.replace('{z}',z).replace('{x}',x).replace('{y}',y);
       const pending=new C.Resource({url,request}).fetchImage({preferImageBitmap:false});
       return pending?.then(image=>{
-        try {return draw(image)}
+        try {return draw?draw(image):image}
         catch(error) {console.warn('Visar ursprunglig kartbild',error);return image}
       });
     };
