@@ -17,5 +17,14 @@ export function naturalGrass(p,original,mask,labels){
     p[i]+=weight*(shift-1-3*putting);
     p[i+1]+=weight*shift;
     p[i+2]+=weight*(.5*shift+6+2*marked);
+
+    // Follow the feathered fairway mask (74), below tee (123) and green (163).
+    // Blend toward local luminance so mowing stripes retain their contrast.
+    if(marked && mask[i]<100 && !(labels && labels[i+1]>=128)){
+      const fade=ramp(l,65,77);
+      const blend=marked*mask[i+3]/255*fade*fade*(3-2*fade);
+      const light=.25*p[i]+.65*p[i+1]+.10*p[i+2];
+      for(let j=i;j<i+3;j++)p[j]+=blend*(.24*(light-p[j])-4);
+    }
   }
 }

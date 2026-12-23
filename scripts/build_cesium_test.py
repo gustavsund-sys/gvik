@@ -27,7 +27,7 @@ for name in ['map-gesture.css','map-gesture.js','style.css','score.css','tutoria
 html = replace(html,'</head>', '<script src="panel.js?v=5" defer></script></head>')
 # Home navigation stays enabled in the lab, but never opens the builder.
 # Keep both test versions pinned even if production is rolled back.
-html = replace(html,'app.js?v=', 'app.js?v=lite4-')
+html = replace(html,'app.js?v=', 'app.js?v=lite5-')
 versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
 if len(versions)!=2 or versions[0]!=versions[1]:
     raise ValueError('Expected matching Cesium JS and CSS versions')
@@ -88,7 +88,7 @@ app=replace(app,"await import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');"
       let profile=null;
       if(mosjo){
         try{
-          const {naturalGrass}=await import('./mosjo-color.js?v=1');
+          const {naturalGrass}=await import('./mosjo-color.js?v=2');
           profile={enabled:query.get('color')!=='current',grade:naturalGrass};
         }catch(error){console.warn('Visar ordinarie färger',error)}
       }""")

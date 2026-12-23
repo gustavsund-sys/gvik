@@ -22,3 +22,8 @@ assert.equal(label.textContent,'Natur');
 button.onclick();assert.equal(label.textContent,'Ordinarie');assert.equal(new URL(url).searchParams.get('color'),'current');
 button.onclick();assert.equal(label.textContent,'Natur');assert.equal(draws,2);
 console.log('Mosjö profile exclusions and in-place comparison passed');
+const muted=grade(sun,fairway);
+assert.ok(muted[1]<109 && muted[1]-muted[2]<39);
+assert.deepEqual(grade(sun,[123,255,0,255]),[76,109,70,255]);
+assert.deepEqual(grade(sun,[163,255,0,255]),[74,110,70,255]);
+assert.deepEqual(grade(sun,[59,0,0,255]),[82,115,70,255]);
