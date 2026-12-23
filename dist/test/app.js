@@ -139,7 +139,8 @@ let refreshDetail, summerActive=false;
 async function loadOrthophoto(){
   const response=await fetch(`../${courseMeta.imagery}/metadata.json`); if(!response.ok) throw Error('Ortofotots metadata saknas');
   const m=await response.json(), rectangle=C.Rectangle.fromDegrees(...m.bounds);orthophotoBounds=m.bounds;
-  const options={url:`../${courseMeta.imagery}/{z}/{x}/{y}.webp?v=${m.cacheVersion||'native16'}`,rectangle,tilingScheme:new C.GeographicTilingScheme({rectangle,numberOfLevelZeroTilesX:m.levelZeroTilesX,numberOfLevelZeroTilesY:m.levelZeroTilesY}),tileWidth:m.tileSize,tileHeight:m.tileSize,minimumLevel:0,maximumLevel:m.maximumLevel,hasAlphaChannel:true,credit:new C.Credit(`Ortofoto © Lantmäteriet · CC BY 4.0 · ${m.date||'2026'}`,true)};
+  const lite=['gustavsvik','pay-and-play'].includes(courseMeta.id) && query.get('photo')!=='full' && m.maximumLevel===4;
+  const options={url:`../${courseMeta.imagery}/{z}/{x}/{y}.webp?v=${m.cacheVersion||'native16'}`,rectangle,tilingScheme:new C.GeographicTilingScheme({rectangle,numberOfLevelZeroTilesX:m.levelZeroTilesX,numberOfLevelZeroTilesY:m.levelZeroTilesY}),tileWidth:m.tileSize,tileHeight:m.tileSize,minimumLevel:0,maximumLevel:lite?3:m.maximumLevel,hasAlphaChannel:true,credit:new C.Credit(`Ortofoto © Lantmäteriet · CC BY 4.0 · ${m.date||'2026'}`,true)};
   const addLayer=provider=>{
     provider.errorEvent.addEventListener(()=>status('En ortofotoruta kunde inte laddas. Ladda om för att försöka igen.'));
     return viewer.imageryLayers.addImageryProvider(provider);
@@ -165,7 +166,7 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import('../pay-play.js?v=13');
+      await import(lite?'./lite-turf.js?v=1':'../pay-play.js?v=13');
       const turf=markedCourse
         ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)
         : await window.PayPlayTurf.create('../assets/pay-play-tone.webp?v=1');
@@ -174,7 +175,7 @@ async function loadOrthophoto(){
       let detail;
       if(m.maximumLevel===4 || cropped) {
         try {
-          const {createDetail}=await import('../pay-play-detail.js?v=9');
+          const {createDetail}=await import(lite?'./lite-detail.js?v=1':'../pay-play-detail.js?v=9');
           const renderer=await createDetail('../assets/pay-play-detail.webp?v=1',renderBounds,smoothClosedPolygon,rasterSize,mosjo);
           // Mowing follows the saved course layout, never the player's
           // movable distance-measuring points or selected tee.

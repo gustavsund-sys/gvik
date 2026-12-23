@@ -11,11 +11,26 @@
       <div>Cesium <b id="lab-version"></b></div>
       <div>Kartstart <b id="lab-start">…</b></div>
       <div id="lab-memory">JS-minne <b id="lab-heap"></b></div>
+      <div id="lab-photo-row">Karta <b id="lab-photo"></b></div>
+      <button id="lab-photo-toggle" style="border:1px solid #ffffff50;border-radius:9px;justify-content:center"></button>
       <button id="lab-switch"></button>
     </div>`;
   document.body.append(panel);
   const el = key => panel.querySelector('#lab-'+key);
   const baseline = location.pathname.endsWith('/baseline.html');
+  const current = new URL(location.href);
+  const supported = ['gustavsvik','pay-and-play'].includes(current.searchParams.get('course') || (typeof courseMeta==='undefined'?'':courseMeta.id));
+  const full = current.searchParams.get('photo')==='full';
+  el('photo-row').hidden = el('photo-toggle').hidden = !supported;
+  el('photo').textContent = full ? 'Full upplösning' : 'Halv upplösning';
+  el('photo-toggle').textContent = full ? 'Testa halv upplösning' : 'Visa full upplösning';
+  el('photo-toggle').onclick = () => {
+    const next = new URL(location.href);
+    next.searchParams.set('photo', full ? 'lite' : 'full');
+    if (typeof state !== 'undefined' && Number(state.view)) next.searchParams.set('compareHole',state.view);
+    else next.searchParams.delete('compareHole');
+    location.assign(next.href);
+  };
   const actual = window.Cesium?.VERSION;
   el('version').textContent = actual || 'Saknas';
   el('switch').textContent = 'Byt till '+(baseline ? '1.148.1' : '1.133.0');

@@ -24,9 +24,10 @@ html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><l
 html = replace(html,'<title>', '<title>TEST · ')
 for name in ['map-gesture.css','map-gesture.js','style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
     html = replace(html,'="'+name,'="../'+name)
-html = replace(html,'</head>', '<script src="panel.js?v=2" defer></script></head>')
+html = replace(html,'</head>', '<script src="panel.js?v=3" defer></script></head>')
 # Home navigation stays enabled in the lab, but never opens the builder.
 # Keep both test versions pinned even if production is rolled back.
+html = replace(html,'app.js?v=', 'app.js?v=lite1-')
 versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
 if len(versions)!=2 or versions[0]!=versions[1]:
     raise ValueError('Expected matching Cesium JS and CSS versions')
@@ -68,6 +69,20 @@ app=replace(app,'state.ready=true;',"""state.ready=true;
 app=section(app,'function openBuilderLogin()', "$('hole-menu-toggle').onclick=", "function openBuilderLogin(){}\nasync function leaveBuilder(){return true}\n$('settings-toggle').onclick=()=>{const url=new URL('valj-bana.html',location.href);url.search=location.search;for(const key of ['course','builder','compareHole'])url.searchParams.delete(key);location.href=url.href};\n")
 app=section(app,"$('builder-lock-form').onsubmit=", "$('saved-view').onclick=", "$('builder-lock-form').onsubmit=e=>e.preventDefault();\n")
 app=section(app,'async function flushCloudSave()', 'function persist()', 'function scheduleCloudSave(){}\n')
+# Keep the world grid unchanged. Only cap the downloaded photo pyramid.
+app=replace(app,'  const options={url:`../${courseMeta.imagery}', '''  const lite=['gustavsvik','pay-and-play'].includes(courseMeta.id) && query.get('photo')!=='full' && m.maximumLevel===4;
+  const options={url:`../${courseMeta.imagery}''')
+app=replace(app,'maximumLevel:m.maximumLevel,','maximumLevel:lite?3:m.maximumLevel,')
+app=replace(app,"import('../pay-play.js?v=13')","import(lite?'./lite-turf.js?v=1':'../pay-play.js?v=13')")
+app=replace(app,"import('../pay-play-detail.js?v=9')","import(lite?'./lite-detail.js?v=1':'../pay-play-detail.js?v=9')")
+# In the lightweight test, run 2x surface synthesis on level 3.
+turf=replace(read('pay-play.js'),'detail && scale===2','detail && scale===1')
+write('lite-turf.js',turf)
+detail=read('pay-play-detail.js')
+# Apply rake shading once, at output resolution in original map coordinates.
+detail=replace(detail,'const relief=scale===1 ? rake(2*(x0+(i/4)%w+.5),2*(y0+Math.floor(i/stride)+.5),scale) : 0;', 'const relief=0;')
+detail=replace(detail,'rake((tx+.5)/2,(ty+.5)/2,2)','rake(tx+.5,ty+.5,2)')
+write('lite-detail.js',detail)
 write('app.js',app)
 write('object-builder.js',read('object-builder.js').replace("'models/","'../models/").replace("'assets/","'../assets/"))
 write('buildings.js',replace(read('buildings.js'),"'models/","'../models/"))
