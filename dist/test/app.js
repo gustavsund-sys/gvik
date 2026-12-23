@@ -243,9 +243,16 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
+      await import(mosjo?'./mosjo-turf.js?v=1':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
+      let profile=null;
+      if(mosjo){
+        try{
+          const {naturalGrass}=await import('./mosjo-color.js?v=1');
+          profile={enabled:query.get('color')!=='current',grade:naturalGrass};
+        }catch(error){console.warn('Visar ordinarie färger',error)}
+      }
       const turf=markedCourse
-        ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)
+        ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo,profile)
         : await window.PayPlayTurf.create('../assets/pay-play-tone.webp?v=1');
       const surfaces=()=>state.areas.filter(area=>validHole(area.hole));
       turf.update?.(surfaces(),state.boundary);
@@ -267,6 +274,29 @@ async function loadOrthophoto(){
       };
       orthophotoLayer=buildLayer();
       summerActive=true;
+      if(profile){
+        const button=$('lab-color-toggle'),label=$('lab-color');
+        if(button&&label){
+          const update=()=>{
+            label.textContent=profile.enabled?'Natur':'Ordinarie';
+            button.textContent=profile.enabled?'Visa ordinarie färger':'Visa naturfärger';
+          };
+          update();
+          button.disabled=false;
+          button.onclick=()=>{
+            const old=orthophotoLayer;
+            profile.enabled=!profile.enabled;
+            orthophotoLayer=buildLayer();
+            viewer.imageryLayers.remove(old);
+            applyVisualSettings();
+            viewer.scene.requestRender();
+            update();
+            const url=new URL(location.href);
+            url.searchParams.set('color',profile.enabled?'natural':'current');
+            history.replaceState(null,'',url.href);
+          };
+        }
+      }
       const note=document.createElement('p');
       note.textContent='Sommarvy med digitalt förbättrat gräs. Bilden visar inte banans aktuella skick.'+
         (detail?' Klippränder och sand följer markerade ytor. Vid hög zoom visas AI-genererade ytstrukturer.':'');

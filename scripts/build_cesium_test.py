@@ -24,10 +24,10 @@ html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><l
 html = replace(html,'<title>', '<title>TEST · ')
 for name in ['map-gesture.css','map-gesture.js','style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
     html = replace(html,'="'+name,'="../'+name)
-html = replace(html,'</head>', '<script src="panel.js?v=4" defer></script></head>')
+html = replace(html,'</head>', '<script src="panel.js?v=5" defer></script></head>')
 # Home navigation stays enabled in the lab, but never opens the builder.
 # Keep both test versions pinned even if production is rolled back.
-html = replace(html,'app.js?v=', 'app.js?v=lite3-')
+html = replace(html,'app.js?v=', 'app.js?v=lite4-')
 versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
 if len(versions)!=2 or versions[0]!=versions[1]:
     raise ValueError('Expected matching Cesium JS and CSS versions')
@@ -77,6 +77,46 @@ app=replace(app,'payPlayCrop=lite?', "payPlayCrop=lite && query.get('region')!==
 app=replace(app,'if(lite && matchesGrid', "if(lite && query.get('region')!=='all' && matchesGrid")
 for name in ['lite-turf.js','lite-detail.js']:
     write(name,read(name))
+# Keep both grades in the lab. Only Mosjö imports the extra grass pass.
+mosjo=replace(read('pay-play.js'),'function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false)', 'function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false,profile=null)')
+mosjo=replace(mosjo,'      if(mosjo)summerMosjo(photo.data,coverage);', '''      const sourcePhoto=profile?.enabled?photo.data.slice():null;
+      if(mosjo)summerMosjo(photo.data,coverage);''')
+mosjo=replace(mosjo,'      if(labels)detail.finish(photo.data,labels,scale,x0,y0);','''      if(labels)detail.finish(photo.data,labels,scale,x0,y0);
+      if(sourcePhoto)profile.grade(photo.data,sourcePhoto,coverage,labels);''')
+write('mosjo-turf.js',mosjo)
+app=replace(app,"await import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');", """await import(mosjo?'./mosjo-turf.js?v=1':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
+      let profile=null;
+      if(mosjo){
+        try{
+          const {naturalGrass}=await import('./mosjo-color.js?v=1');
+          profile={enabled:query.get('color')!=='current',grade:naturalGrass};
+        }catch(error){console.warn('Visar ordinarie färger',error)}
+      }""")
+app=replace(app,'createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)','createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo,profile)')
+app=replace(app,'      summerActive=true;',"""      summerActive=true;
+      if(profile){
+        const button=$('lab-color-toggle'),label=$('lab-color');
+        if(button&&label){
+          const update=()=>{
+            label.textContent=profile.enabled?'Natur':'Ordinarie';
+            button.textContent=profile.enabled?'Visa ordinarie färger':'Visa naturfärger';
+          };
+          update();
+          button.disabled=false;
+          button.onclick=()=>{
+            const old=orthophotoLayer;
+            profile.enabled=!profile.enabled;
+            orthophotoLayer=buildLayer();
+            viewer.imageryLayers.remove(old);
+            applyVisualSettings();
+            viewer.scene.requestRender();
+            update();
+            const url=new URL(location.href);
+            url.searchParams.set('color',profile.enabled?'natural':'current');
+            history.replaceState(null,'',url.href);
+          };
+        }
+      }""")
 write('app.js',app)
 write('object-builder.js',read('object-builder.js').replace("'models/","'../models/").replace("'assets/","'../assets/"))
 write('buildings.js',replace(read('buildings.js'),"'models/","'../models/"))

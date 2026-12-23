@@ -14,6 +14,8 @@
       <div id="lab-photo-row">Karta <b id="lab-photo"></b></div>
       <button id="lab-photo-toggle" style="border:1px solid #ffffff50;border-radius:9px;justify-content:center"></button>
       <button id="lab-region" style="margin-top:5px;border:1px solid #ffffff50;border-radius:9px;justify-content:center"></button>
+      <div id="lab-color-row" hidden>Gräsfärg <b id="lab-color">Laddar…</b></div>
+      <button id="lab-color-toggle" hidden disabled style="border:1px solid #ffffff50;border-radius:9px;justify-content:center">Jämför färger</button>
       <button id="lab-switch"></button>
     </div>`;
   document.body.append(panel);
@@ -21,6 +23,8 @@
   const baseline = location.pathname.endsWith('/baseline.html');
   const current = new URL(location.href);
   const supported = ['gustavsvik','pay-and-play'].includes(current.searchParams.get('course') || (typeof courseMeta==='undefined'?'':courseMeta.id));
+  const mosjo=(current.searchParams.get('course') || (typeof courseMeta==='undefined'?'':courseMeta.id))==='mosjobanan';
+  el('color-row').hidden=el('color-toggle').hidden=!mosjo;
   const full = current.searchParams.get('photo')==='full';
   el('photo-row').hidden = el('photo-toggle').hidden = !supported;
   el('photo').textContent = full ? 'Full upplösning' : 'Halv upplösning';
