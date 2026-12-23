@@ -64,10 +64,10 @@ function fairwayStructure(p,raw,mask,labels,scale,x0,y0){
       1.12*field((a+b)/8,(b-a)/8,571)+.84*field(x/3,y/3,429)+
       .64*Math.min(1,scale)*field(a/1.5,b/1.5,817)+.18*sample(Math.floor(x),Math.floor(y),119);
     const stripe=(labels[i]-221)*.118*Math.min(1,scale*1.5)*(.82+.22*broad+.18*medium);
-    const light=3.4*grain+5*broad+stripe;
+    const light=4.15*grain+5*broad+stripe;
     const warm=field(x/18,y/18,256)*3;
-    p[i]+=mix*(78+light+warm-p[i]);
-    p[i+1]+=mix*(106+light-p[i+1]);
-    p[i+2]+=mix*(73+.76*light-warm*.5-p[i+2]);
+    p[i]+=mix*(76+light+warm-p[i]);
+    p[i+1]+=mix*(107+light-p[i+1]);
+    p[i+2]+=mix*(60+.76*light-warm*.5-p[i+2]);
   }
 }

@@ -247,7 +247,7 @@ async function loadOrthophoto(){
       let profile=null;
       if(mosjo){
         try{
-          const {naturalGrass}=await import('./mosjo-color.js?v=4');
+          const {naturalGrass}=await import('./mosjo-color.js?v=5');
           profile={enabled:query.get('color')!=='current',texture:query.get('texture')!=='off',grade:naturalGrass};
         }catch(error){console.warn('Visar ordinarie färger',error)}
       }
