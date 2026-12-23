@@ -164,35 +164,45 @@ function applyVisualSettings(){
 }
 
 let refreshDetail, summerActive=false;
-// The shared 16 × 8 grid is numbered west to east, north to south.
-// Keep the original rectangle, so the terrain and all overlays stay aligned.
-function limitPhotoRegion(provider,course,C,options,summer){
-  const [west,east,north,south]=course==='pay-and-play'?[1,6,1,4]:[1,13,1,7];
-  const direct=provider.requestImage.bind(provider);
-  const parents=new Map();
-  function parent(x,y,request){
-    const key=x+','+y;
-    if(parents.has(key))return Promise.resolve(parents.get(key));
-    // Keep requests independently cancellable. Reuse only completed responses.
-    const url=options.url.replace('{z}',2).replace('{x}',x).replace('{y}',y);
-    const pending=summer?direct(x,y,2,request,true):
+// Use the original tile grid, even when the visible rectangle is cropped.
+// Keep the full tile if its 50 m expanded rectangle touches the course.
+function limitPhotoRegion(provider,C,options,m,boundary){
+  if(!boundary || boundary.length<3 || !boundary.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+  const [west,south,east,north]=m.bounds;
+  const dy=50/111000,dx=dy/Math.cos(north*Math.PI/180);
+  const base=options.maximumLevel-2;
+  const direct=provider.requestImage.bind(provider),parents=new Map();
+  function near(x,y,z){
+    const w=(east-west)/(m.levelZeroTilesX*2**z),h=(north-south)/(m.levelZeroTilesY*2**z);
+    const l=west+x*w-dx,r=west+(x+1)*w+dx,b=north-(y+1)*h-dy,t=north-y*h+dy;
+    const cx=(l+r)/2,cy=(b+t)/2;
+    let inside=false;
+    for(let i=0,j=boundary.length-1;i<boundary.length;j=i++){
+      const [u,v]=boundary[j],[a,d]=boundary[i];
+      if((v>cy)!==(d>cy) && cx<u+(cy-v)*(a-u)/(d-v))inside=!inside;
+      if(Math.max(u,a)<l || Math.min(u,a)>r || Math.max(v,d)<b || Math.min(v,d)>t)continue;
+      // Clip the segment to the horizontal extent, then test its latitude range.
+      if(a===u)return true;
+      const start=Math.max(0,((a>u?l:r)-u)/(a-u));
+      const end=Math.min(1,((a>u?r:l)-u)/(a-u));
+      const p=v+start*(d-v),q=v+end*(d-v);
+      if(Math.max(p,q)>=b && Math.min(p,q)<=t)return true;
+    }
+    return inside;
+  }
+  provider.requestImage=(x,y,z,request)=>{
+    if(z<=base || near(x,y,z))return direct(x,y,z,request);
+    const factor=2**(z-base),px=Math.floor(x/factor),py=Math.floor(y/factor);
+    const url=options.url.replace('{z}',base).replace('{x}',px).replace('{y}',py);
+    // Cache completed, top-down images only. Keep Cesium cancellation per request.
+    const pending=parents.has(url)?Promise.resolve(parents.get(url)):
       new C.Resource({url,request}).fetchImage({preferImageBitmap:false});
     return pending?.then(image=>{
       if(!image)return image;
-      parents.set(key,image);
-      if(parents.size>12)parents.delete(parents.keys().next().value);
-      return image;
-    });
-  }
-  provider.requestImage=(x,y,z,request)=>{
-    if(z===2)return parent(x,y,request);
-    if(z!==3 || (x>=west && x<east && y>=north && y<south))return direct(x,y,z,request);
-    const pending=parent(x>>1,y>>1,request);
-    return pending?.then(image=>{
-      if(!image)return image;
+      parents.set(url,image);
       const canvas=document.createElement('canvas');
-      const w=canvas.width=image.width/2,h=canvas.height=image.height/2;
-      canvas.getContext('2d').drawImage(image,(x&1)*w,(y&1)*h,w,h,0,0,w,h);
+      const w=canvas.width=image.width/factor,h=canvas.height=image.height/factor;
+      canvas.getContext('2d').drawImage(image,(x%factor)*w,(y%factor)*h,w,h,0,0,w,h);
       return canvas;
     });
   };
@@ -234,9 +244,9 @@ async function loadOrthophoto(){
     viewer.scene.globe.cartographicLimitRectangle=options.rectangle;
     if(state.view==='overview')reset();
   }
-  const addLayer=(provider,summer=false)=>{
-    if(lite && matchesGrid && m.tileSize===512)
-      limitPhotoRegion(provider,courseMeta.id,C,options,summer);
+  const addLayer=(provider)=>{
+    if(!builderEntry && (lite || cropped) && matchesGrid && m.tileSize===512)
+      limitPhotoRegion(provider,C,options,m,state.boundary);
     provider.errorEvent.addEventListener(()=>status('En ortofotoruta kunde inte laddas. Ladda om för att försöka igen.'));
     return viewer.imageryLayers.addImageryProvider(provider);
   };
@@ -288,7 +298,7 @@ async function loadOrthophoto(){
       const buildLayer=()=>{
         const provider=new C.UrlTemplateImageryProvider(options);
         turf.install(provider,C,options.url,detail,cropped?source:undefined);
-        return addLayer(provider,true);
+        return addLayer(provider);
       };
       orthophotoLayer=buildLayer();
       summerActive=true;

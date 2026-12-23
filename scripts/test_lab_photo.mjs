@@ -25,25 +25,36 @@ assert.equal(read('lite-turf.js').match(/detail && scale===1/g).length,2);
 assert.match(read('lite-detail.js'),/rake\(tx\+\.5,ty\+\.5,2\)/);
 console.log('Photo limits, surface detail hooks and same-hole switching passed');
 const region=app.slice(app.indexOf('function limitPhotoRegion'),app.indexOf('async function loadOrthophoto'));
-for(const course of ['gustavsvik','pay-and-play']){
+for(const z of [2,3]){
  const calls=[];
- const provider={requestImage(x,y,z,req,topDown){
-   if(req==='throttle')return undefined;
-   calls.push([x,y,z]);if(z===2)assert.equal(topDown,true);
-   return Promise.resolve({width:512,height:512,x,y,z});
+ const provider={requestImage:(x,y,z)=>({x,y,z})};
+ const document={createElement(){return {getContext(){return {drawImage:(img,sx,sy)=>{this.sample=[img.url,sx,sy]}}}}}};
+ const C={Resource:class{
+   constructor({url,request}){this.url=url;this.request=request}
+   fetchImage({preferImageBitmap}){assert.equal(preferImageBitmap,false);if(this.request==='throttle')return;
+     calls.push(this.url);return Promise.resolve({width:512,height:512,url:this.url})}
  }};
- const document={createElement(){return {getContext(){return {drawImage:(img,sx,sy)=>{this.sample=[img.x*2+sx/256,img.y*2+sy/256]}}}}}};
- vm.runInNewContext(region+'limitPhotoRegion(provider,course,null,{url:"{z}/{x}/{y}"},true)',{provider,course,document});
- assert.equal(provider.requestImage(0,0,3,'throttle'),undefined);
- for(let y=0;y<8;y++)for(let x=0;x<16;x++){
-   const img=await provider.requestImage(x,y,3);
-   const detail=x>=1&&y>=1&&(course==='gustavsvik'?x<=12&&y<=6:x<=5&&y<=3);
-   if(detail)assert.deepEqual([img.x,img.y,img.z],[x,y,3]);
-   else assert.deepEqual(img.sample,[x,y]);
+ const limit=vm.runInNewContext(region+'limitPhotoRegion',{document});
+ const m={bounds:[0,0,.08,.08],levelZeroTilesX:8/2**z,levelZeroTilesY:8/2**z};
+ const options={maximumLevel:z,url:'{z}/{x}/{y}'};
+ const square=[[.0202,.0202],[.0598,.0202],[.0598,.0598],[.0202,.0598]];
+ limit(provider,C,options,m,square);
+ assert.equal(provider.requestImage(0,0,z,'throttle'),undefined);
+ for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+   const img=await provider.requestImage(x,y,z);
+   if(x>=1&&y>=1&&x<=6&&y<=6)assert.deepEqual(img,{x,y,z});
+   else{
+     assert.equal(img.width,128);
+     assert.deepEqual(img.sample,[(z-2)+'/'+(x>>2)+'/'+(y>>2),x%4*128,y%4*128]);
+   }
  }
- assert.equal(calls.filter(c=>c[2]===3).length,course==='gustavsvik'?72:15);
- assert.equal((await provider.requestImage(0,0,1)).z,1);
- console.log(course,'128 grid cells and throttling passed');
+ assert.equal(calls.length,4);
+ assert.equal(provider.requestImage(0,0,z-2).z,z-2);
+ const narrow={requestImage:(x,y,z)=>({x,y,z})};
+ limit(narrow,C,options,m,[[.001,.032],[.079,.032],[.079,.033],[.001,.033]]);
+ assert.equal(narrow.requestImage(4,4,z).z,z);
+ assert.equal((await narrow.requestImage(0,0,z-1)).width,256);
+ console.log('Boundary, margin, parent cache and throttling passed at level',z);
 }
 const bounds=[15.194,59.2415,15.24,59.2545];
 const points=[[15.199,59.249],[15.208,59.251],[15.201,59.252]];
@@ -73,10 +84,10 @@ for(const source of [production,app]){
    const ctx={builderEntry,query,courseMeta:{id,imagery:'orthophoto'},m:{maximumLevel:mosjo?2:4,tileSize:512,bounds},
      rectangle:{},state:{boundary:points,view:'overview'},viewer:{scene:{globe:{}},imageryLayers:{addImageryProvider:p=>p}},
      C:{Rectangle:{fromDegrees:(...coords)=>coords},GeographicTilingScheme:class{},Credit:class{}},
-     reset(){},payPlayBounds:crop,matchesGrid:true,provider:{errorEvent:{addEventListener(){}}}};
+     cropped:mosjo,reset(){},payPlayBounds:crop,matchesGrid:true,provider:{errorEvent:{addEventListener(){}}}};
    const result=vm.runInNewContext('let filtered=false;function limitPhotoRegion(){filtered=true}'+init+'addLayer(provider);({options,filtered,payPlayCrop})',ctx);
    assert.equal(result.options.maximumLevel,mosjo?2:lite?3:4);
-   assert.equal(result.filtered,limited);
+   assert.equal(result.filtered,limited || (mosjo&&!builderEntry&&!(lab&&q==='region=all')));
    assert.equal(Boolean(result.payPlayCrop),limited&&id==='pay-and-play');
    if(result.payPlayCrop)assert.deepEqual([...result.options.rectangle],[...box]);
    else assert.equal(result.options.rectangle,ctx.rectangle);

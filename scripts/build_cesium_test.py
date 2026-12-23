@@ -74,7 +74,7 @@ app=section(app,'async function flushCloudSave()', 'function persist()', 'functi
 # Production defaults to course loading. Keep the two comparison controls in the lab.
 app=replace(app,"const lite=!builderEntry &&", "const lite=query.get('photo')!=='full' &&")
 app=replace(app,'payPlayCrop=lite?', "payPlayCrop=lite && query.get('region')!=='all'?")
-app=replace(app,'if(lite && matchesGrid', "if(lite && query.get('region')!=='all' && matchesGrid")
+app=replace(app,'if(!builderEntry && (lite || cropped) && matchesGrid', "if(!builderEntry && (lite || cropped) && query.get('region')!=='all' && matchesGrid")
 for name in ['lite-turf.js','lite-detail.js']:
     write(name,read(name))
 # Share the production Mosjö renderer. Only the lab can disable the grade or texture.
