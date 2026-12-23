@@ -17,28 +17,51 @@ service cloud.firestore {
     // The random round code (30 bits for new codes, 100 bits for legacy codes) derives the document path.
     // Never allow collection queries or access to the course editor via this path.
     match /rounds/{id} {
+      function validPlayer(p, c) {
+        return p.h is int && p.h >= -40 && p.h <= 540
+          && p.g in ['m','w']
+          && ((c == 'gustavsvik' && p.t in ['40','47','54'])
+            || (c == 'mosjobanan' && ((p.g == 'm' && p.t in ['49','54','60','65']) || (p.g == 'w' && p.t in ['42','49','54','60'])))
+            || (c == 'pay-and-play' && p.t in ['senior','knatte']))
+          && p.s is string && p.s.matches('[1-9A-X-]+')
+          && p.s.size() == (c == 'pay-and-play' ? 9 : 18);
+      }
+      function validName(name) {
+        return name is string && name.size() > 0 && name.size() <= 24;
+      }
+      function extraPlayer(p, c) {
+        return p is map && p.keys().hasOnly(['name','g','t','h','s'])
+          && validName(p.name) && validPlayer(p,c);
+      }
       function validRound() {
         let d = request.resource.data;
+        let players = d.get('players', []);
         return id.matches('[0-9a-f]{64}')
-          && d.keys().hasAll(['v','c','g','t','h','d','s','f','n'])
-          && d.keys().hasOnly(['v','c','g','t','h','d','s','f','n'])
-          && d.v == 1
-          && d.h is int && d.h >= -40 && d.h <= 540
+          && d.keys().hasOnly(['v','c','g','t','h','d','s','f','n','name','players'])
+          && d.v == 1 && validPlayer(d,d.c)
+          && validName(d.get('name','Spelare 1'))
+          && players is list && players.size() <= 3
+          && (players.size() < 1 || extraPlayer(players[0],d.c))
+          && (players.size() < 2 || extraPlayer(players[1],d.c))
+          && (players.size() < 3 || extraPlayer(players[2],d.c))
           && d.d is int && d.d >= 0 && d.d <= 100000
-          && d.g in ['m','w']
-          && ((d.c == 'gustavsvik' && d.t in ['40','47','54'])
-            || (d.c == 'mosjobanan' && ((d.g == 'm' && d.t in ['49','54','60','65']) || (d.g == 'w' && d.t in ['42','49','54','60'])))
-            || (d.c == 'pay-and-play' && d.t in ['senior','knatte']))
-          && d.s is string && d.s.matches('[1-9A-X-]+')
-          && d.s.size() == (d.c == 'pay-and-play' ? 9 : 18)
-          && d.f is bool
-          && d.n is int && d.n > 0;
+          && d.f is bool && d.n is int && d.n > 0;
+      }
+      function samePlayer(old, next, i) {
+        return old.size() <= i || next[i].diff(old[i]).affectedKeys().hasOnly(['s']);
+      }
+      function keepPlayers() {
+        let old = resource.data.get('players', []);
+        let next = request.resource.data.get('players', []);
+        return next.size() >= old.size() && samePlayer(old,next,0)
+          && samePlayer(old,next,1) && samePlayer(old,next,2);
       }
       allow get: if id.matches('[0-9a-f]{64}');
       allow create: if validRound() && request.resource.data.n == 1;
       allow update: if validRound()
         && request.resource.data.n == resource.data.n + 1
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['s','f','n']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['s','f','n','players'])
+        && keepPlayers();
       allow list, delete: if false;
     }
     match /{document=**} {

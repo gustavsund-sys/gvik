@@ -118,8 +118,10 @@ write('tutorial.js',replace(read('tutorial.js'),'localStorage.', 'store.'))
 score=read('score-ui.js')
 score=section(score,'  const local=', '  let cache=', '  const local=store;\n')
 score=section(score,'  const api=', '  function persist()', '')
-score=section(score,'  function syncLabel(', '  function markDirty(', """  function syncLabel(){return storageOK?'Testrond · Sparad i den här webbläsaren':'Lokal lagring kunde inte sparas'}
+score=section(score,'  const refreshButton=', '  function markDirty(', """  function syncLabel(){return storageOK?'Testrond · Sparad i den här webbläsaren':'Lokal lagring kunde inte sparas'}
+  const refreshButton=()=>'';
   function sync(){}
+  function refreshRound(){}
 """)
 score=section(score,"      body+='<form id=\"score-load", '      const rounds=',"      body+='<p>Testrundor sparas bara i den här webbläsaren.</p>';\n")
 score=section(score,"    }else if(ev.target.id==='score-load')","  });\n  content.addEventListener('click'",'    }\n')

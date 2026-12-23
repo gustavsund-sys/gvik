@@ -110,3 +110,28 @@
 .score-history{display:grid;gap:5px;max-height:240px;overflow:auto}
 #score-content .score-message:empty{display:none}
 @media(max-width:600px){#score-dialog{padding:15px;max-height:calc(100dvh - 18px);width:calc(100vw - 18px)}}
+#score-content{grid-template-columns:minmax(0,1fr)}
+#score-content fieldset{margin:0;min-width:0;padding:6px 12px 12px;border:1px solid #ffffff30;border-radius:14px;background:#0e2923}
+#score-content legend{font-size:13px;font-weight:700;color:#d5ee89;padding:0 6px}
+#score-content .player-details{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1.15fr);gap:6px}
+#score-content label,#score-content input,#score-content select{min-width:0}
+#score-content .player-details :is(input,select){padding:6px 3px}
+#score-content .remove-player{flex:0 0 auto;width:auto;align-self:end;margin-bottom:8px;font-size:13px}
+#score-content form small,.round-status{font-size:12px;line-height:1.45;color:#bdd2c8}
+.score-players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#score-content .score-players button{padding:7px 10px;text-align:left;min-width:0}
+.score-players b,.score-players small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.score-players small{font-size:12px;font-weight:500;opacity:.86}
+#score-content .score-players [aria-pressed=true]{border-color:#d5ee89;background:#304e32;color:#e3f7ad;box-shadow:inset 3px 0 #d5ee89}
+#score-content .refresh-round{width:auto;padding:6px 10px;font-size:13px;color:#dcf4ac}
+#score-content button,#score-content p{overflow-wrap:anywhere}
+@media(max-width:375px){
+ #score-content .player-details{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #score-content .player-details label:last-child{grid-column:span 2}
+ #score-dialog .score-hole-heading:has(.refresh-round) h2{font-size:18px;white-space:normal}
+}
+@media(max-height:760px){
+ #score-content:has(.score-players) .score-keys button{min-height:44px;padding:5px}
+ #score-content:has(.score-players){gap:6px}
+}
+.player-status{font-size:13px;font-weight:600;color:#d5ee89;overflow-wrap:anywhere}

@@ -23,6 +23,12 @@
   function extra(ch,index){return ch>=0?Math.floor(ch/18)+(index<=ch%18?1:0):-(Math.floor(-ch/18)+(index>18-(-ch%18)?1:0))}
   function points(r,i){const s=r.s.charAt(i);if(s==='-'||!s)return null;if(s==='X')return 0;const c=courses[r.c],n=playingHcp(r.c,r.g,r.t,r.h);return Math.max(0,2+c.par[i]+extra(n,c.index[i])-parseInt(s,36))}
   function stats(r){const c=courses[r.c];let strokes=0,score=0,played=0,picked=false;for(let i=0;i<c.par.length;i++){const p=points(r,i);if(p===null)continue;played++;score+=p;if(r.s[i]==='X')picked=true;else strokes+=parseInt(r.s[i],36)}return{strokes,score,played,picked,holes:c.par.length}}
-  function valid(r){return !!r&&r.v===1&&Object.hasOwn(courses,r.c)&&['m','w'].includes(r.g)&&Object.hasOwn(courses[r.c][r.g],r.t)&&Number.isInteger(r.h)&&r.h>=-40&&r.h<=540&&Number.isInteger(r.d)&&r.d>=0&&typeof r.s==='string'&&r.s.length===courses[r.c].par.length&&/^[1-9A-X-]*$/.test(r.s)&&typeof r.f==='boolean'&&Number.isInteger(r.n)&&r.n>=0}
+  function validBase(r){return !!r&&r.v===1&&Object.hasOwn(courses,r.c)&&['m','w'].includes(r.g)&&Object.hasOwn(courses[r.c][r.g],r.t)&&Number.isInteger(r.h)&&r.h>=-40&&r.h<=540&&Number.isInteger(r.d)&&r.d>=0&&typeof r.s==='string'&&r.s.length===courses[r.c].par.length&&/^[1-9A-X-]*$/.test(r.s)&&typeof r.f==='boolean'&&Number.isInteger(r.n)&&r.n>=0}
+  function valid(r){
+    const nameOk=n=>typeof n==='string'&&n.trim().length>0&&n.length<=24;
+    if(!validBase(r)||typeof r.t!=='string'||(r.name!==undefined&&!nameOk(r.name)))return false;
+    return r.players===undefined || (Array.isArray(r.players)&&r.players.length<=3&&r.players.every(p=>
+      p&&nameOk(p.name)&&typeof p.t==='string'&&validBase({...r,g:p.g,h:p.h,t:p.t,s:p.s})));
+  }
   root.GvikScore={courses,alphabet,teeLabel,normalizeCode,validCode,randomCode,parseHcp,formatHcp,playingHcp,extra,points,stats,valid};
 })(globalThis);
