@@ -109,6 +109,16 @@ function syncPublishedVegetation(snapshot,{backup=false}={}){
   const revision=Number(snapshot.revision)||0;
   if(revision<publishedVegetationRevision)return false;
   publishedVegetationRevision=revision;
+  // A published camera takes priority over an older browser snapshot.
+  // Leave the active camera alone while the player is moving around.
+  let cameraChanged=false;
+  for(const [key,id,label] of [['desktopStartView','desktop-start-view-status','Datorns'],['startView','start-view-status','Mobilens']]){
+    const view=snapshot.config[key];
+    if(!view||![view.lon,view.lat,view.height,view.heading,view.pitch].every(Number.isFinite))continue;
+    if(JSON.stringify(state[key])!==JSON.stringify(view)){state[key]={...view};cameraChanged=true}
+    $(id).textContent=label+' startvy är sparad ✓';
+  }
+  if(cameraChanged)writeLocalSnapshot();
   const keys=['buildings','objects3d','vegetationSections'].filter(key=>Array.isArray(snapshot.config[key])&&JSON.stringify(state[key])!==JSON.stringify(snapshot.config[key]));
   if(!keys.length)return false;
   if(backup){try{const key=courseStorageKey+'-vegetation-before-sync';if(!store.getItem(key))store.setItem(key,JSON.stringify({buildings:state.buildings,objects3d:state.objects3d,vegetationSections:state.vegetationSections}))}catch{}}
@@ -455,7 +465,9 @@ function stop(){ state.playing=false; $('play').textContent=state.view==='overvi
 function updateFlight(){ $('play').disabled=!state.ready||(state.view!=='overview'&&!state.routes[state.view]); $('progress').disabled=$('play').disabled; }
 function reset(top=false){
   stop(); state.progress=0; $('progress').value=0; const pts=state.routes[state.view]; let target=center,range=1400;
-  const startView=!isTouchDevice()&&state.desktopStartView?state.desktopStartView:state.startView;if(state.view==='overview'&&payPlayCrop){framePayPlay(top?null:startView);$('time').textContent='0:00 / 0:24';return}
+  const desktop=matchMedia('(pointer:fine)').matches||!isTouchDevice();
+  const startView=desktop&&state.desktopStartView?state.desktopStartView:state.startView;
+  if(state.view==='overview'&&payPlayCrop&&(top||!startView)){framePayPlay(null);$('time').textContent='0:00 / 0:24';return}
   if(state.view==='overview'&&!top&&startView){viewer.camera.setView({destination:C.Cartesian3.fromDegrees(startView.lon,startView.lat,startView.height),orientation:{heading:startView.heading,pitch:startView.pitch,roll:startView.roll||0}});viewer.scene.requestRender();$('time').textContent='0:00 / 0:24';return}
   if(pts){target=pts[1];range=650} viewer.camera.lookAt(C.Cartesian3.fromDegrees(...target,localTerrain?.sample(...target)??50),new C.HeadingPitchRange(C.Math.toRadians(10),C.Math.toRadians(top?-90:-48),range));
   viewer.camera.lookAtTransform(C.Matrix4.IDENTITY); viewer.scene.requestRender(); $('time').textContent='0:00 / 0:24';
@@ -620,8 +632,24 @@ $('axis-kind').onchange=e=>{const hole=state.view;if(hole==='overview')return;st
 $('axis-tee').onchange=e=>{state.axisTees[state.view]=e.target.value;lockAxisToSelectedTee(state.view);persist();drawAreasAndAxis();updateGuideUi();status(`Längdaxeln är nu kopplad till ${e.target.selectedOptions[0].text}.`);};
 $('save-axis').onclick=()=>{const axis=state.axes[state.view];if(!axis)return;const snapshot=axis.map(p=>[Number(p[0]),Number(p[1])]);state.axes[state.view]=snapshot.map(p=>p.slice());state.defaultAxes[state.view]=snapshot.map(p=>p.slice());persist();drawAreasAndAxis();updateGuideUi();status(`Standardaxeln för hål ${state.view} sparades vid tee ${snapshot[0][0].toFixed(6)}, ${snapshot[0][1].toFixed(6)}.`);};
 $('save-view').onclick=()=>{if(state.view==='overview')return;const p=viewer.camera.positionCartographic;state.holeViews[state.view]={lon:C.Math.toDegrees(p.longitude),lat:C.Math.toDegrees(p.latitude),height:p.height,heading:viewer.camera.heading,pitch:viewer.camera.pitch,roll:viewer.camera.roll};persist();status(`Aktuell kartvy sparades som standard för hål ${state.view}.`);};
-$('save-start-view').onclick=()=>{const p=viewer.camera.positionCartographic;state.startView={lon:C.Math.toDegrees(p.longitude),lat:C.Math.toDegrees(p.latitude),height:p.height,heading:viewer.camera.heading,pitch:viewer.camera.pitch,roll:viewer.camera.roll};persist();$('start-view-status').textContent='Mobilens startvy är sparad ✓';status('Aktuell kameravinkel används nu som mobilens startvy.')};
-$('save-desktop-start-view').onclick=()=>{const p=viewer.camera.positionCartographic;state.desktopStartView={lon:C.Math.toDegrees(p.longitude),lat:C.Math.toDegrees(p.latitude),height:p.height,heading:viewer.camera.heading,pitch:viewer.camera.pitch,roll:viewer.camera.roll};persist();$('desktop-start-view-status').textContent='Datorns startvy är sparad ✓';status('Aktuell kameravinkel används nu som startvy på dator.')};
+async function saveStartCamera(desktop){
+  if(!cloudBuilderActive||!document.body.classList.contains('builder-mode'))return;
+  const key=desktop?'desktopStartView':'startView',label=desktop?'Datorns':'Mobilens';
+  const output=$(desktop?'desktop-start-view-status':'start-view-status');
+  const button=$(desktop?'save-desktop-start-view':'save-start-view');
+  const camera=viewer.camera,p=camera.positionCartographic;
+  const view={lon:C.Math.toDegrees(p.longitude),lat:C.Math.toDegrees(p.latitude),height:p.height,heading:camera.heading,pitch:camera.pitch,roll:camera.roll};
+  state[key]=view;
+  button.disabled=true;
+  output.textContent='Sparar i Firebase…';
+  try{
+    persist();
+    const saved=await flushCloudSave();
+    output.textContent=saved?label+' startvy är sparad ✓':'Inte sparad i Firebase. Försök igen.';
+  }finally{button.disabled=false}
+}
+$('save-start-view').onclick=()=>saveStartCamera(false);
+$('save-desktop-start-view').onclick=()=>saveStartCamera(true);
 $('draw-boundary').onclick=()=>{if(state.mode==='boundary'){state.mode=null;updateBoundaryUi();drawCourseMask();status(state.boundary.length>=3?'Gränsen är sparad. Du kan fortsätta senare.':'Gränsen behöver minst tre punkter.');}else startMode('boundary','Dra befintliga gula punkter eller klicka på kartan för att lägga till fler.');};
 $('undo-boundary').onclick=()=>{state.boundary.pop();persist();boundaryDraw();drawCourseMask();status('Senaste gränspunkten togs bort.');};
 $('clear-boundary').onclick=()=>{state.boundary=[];state.mode=null;persist();boundaryDraw();drawCourseMask();status('Banans yttergräns är rensad.');};
@@ -643,8 +671,8 @@ window.addEventListener('resize',()=>{if(!viewer)return;viewer.resize();requestA
 if(navigator.modelContext?.registerTool) navigator.modelContext.registerTool({name:'select_gustavsvik_view',description:`Välj översikten eller ett av hål 1 till ${holeCount} i kartverkstaden.`,inputSchema:{type:'object',properties:{view:{type:'string',enum:['overview',...Array.from({length:holeCount},(_,i)=>String(i+1))]}},required:['view'],additionalProperties:false},execute:({view})=>({content:[{type:'text',text:JSON.stringify(selectView(view))}]} )});
 
 applyUiMode('user');
-$('start-view-status').textContent=state.startView?'Mobilens startvy är sparad ✓':'Ingen mobilvy sparad';
-$('desktop-start-view-status').textContent=state.desktopStartView?'Datorns startvy är sparad ✓':'Ingen datorvy sparad';
+$('start-view-status').textContent=state.startView?'Mobilvy finns lokalt':'Ingen mobilvy sparad';
+$('desktop-start-view-status').textContent=state.desktopStartView?'Datorvy finns lokalt':'Ingen datorvy sparad';
 prepareGpsPermission();
 boot().then(()=>{if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
 

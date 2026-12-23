@@ -68,6 +68,8 @@ app=replace(app,'state.ready=true;',"""state.ready=true;
   window.dispatchEvent(new Event('lab-ready'));""")
 app=section(app,'function openBuilderLogin()', "$('hole-menu-toggle').onclick=", "function openBuilderLogin(){}\nasync function leaveBuilder(){return true}\n$('settings-toggle').onclick=()=>{const url=new URL('valj-bana.html',location.href);url.search=location.search;for(const key of ['course','builder','compareHole'])url.searchParams.delete(key);location.href=url.href};\n")
 app=section(app,"$('builder-lock-form').onsubmit=", "$('saved-view').onclick=", "$('builder-lock-form').onsubmit=e=>e.preventDefault();\n")
+app=section(app,'async function saveStartCamera(', "$('save-desktop-start-view').onclick=()=>saveStartCamera(true);", '')
+app=replace(app,"$('save-desktop-start-view').onclick=()=>saveStartCamera(true);",'')
 app=section(app,'async function flushCloudSave()', 'function persist()', 'function scheduleCloudSave(){}\n')
 # Production defaults to course loading. Keep the two comparison controls in the lab.
 app=replace(app,"const lite=!builderEntry &&", "const lite=query.get('photo')!=='full' &&")
