@@ -27,7 +27,7 @@ for name in ['map-gesture.css','map-gesture.js','style.css','score.css','tutoria
 html = replace(html,'</head>', '<script src="panel.js?v=4" defer></script></head>')
 # Home navigation stays enabled in the lab, but never opens the builder.
 # Keep both test versions pinned even if production is rolled back.
-html = replace(html,'app.js?v=', 'app.js?v=lite2-')
+html = replace(html,'app.js?v=', 'app.js?v=lite3-')
 versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
 if len(versions)!=2 or versions[0]!=versions[1]:
     raise ValueError('Expected matching Cesium JS and CSS versions')
@@ -87,6 +87,17 @@ app=replace(app,'  const addLayer=provider=>{', '''  const addLayer=(provider,su
     if(lite && matchesGrid && m.tileSize===512 && query.get('region')!=='all')
       limitLabPhotoRegion(provider,courseMeta.id,C,options,summer);''')
 app=replace(app,'return addLayer(provider);','return addLayer(provider,true);')
+app=replace(app,'  const addLayer=(provider,summer=false)=>{','''  labPayCrop=labPayBounds(courseMeta.id,query,state.boundary.length>=3?state.boundary:state.areas.flatMap(a=>a.points||[]),m.bounds);
+  if(labPayCrop){
+    orthophotoBounds=labPayCrop;
+    options.rectangle=C.Rectangle.fromDegrees(...labPayCrop);
+    viewer.scene.globe.cartographicLimitRectangle=options.rectangle;
+    if(state.view==='overview')reset();
+  }
+  const addLayer=(provider,summer=false)=>{''')
+app=replace(app,'cartographicLimitRectangle=rectangle;', 'cartographicLimitRectangle=options.rectangle;')
+app=replace(app,"if(state.view==='overview'&&!top&&startView)", """if(state.view==='overview'&&labPayCrop){frameLabPay(top?null:startView);$('time').textContent='0:00 / 0:24';return}
+  if(state.view==='overview'&&!top&&startView)""")
 write('lite-turf.js',turf)
 detail=read('pay-play-detail.js')
 # Apply rake shading once, at output resolution in original map coordinates.

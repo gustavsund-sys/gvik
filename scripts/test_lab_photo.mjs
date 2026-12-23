@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=name=>readFileSync(new URL('../dist/test/'+name,import.meta.url),'utf8');
 const app=read('app.js');
-const options=app.slice(app.indexOf('  const lite='),app.indexOf('  const addLayer='));
+const options=app.slice(app.indexOf('  const lite='),app.indexOf('  labPayCrop=labPayBounds'));
 for(const id of ['gustavsvik','pay-and-play','mosjobanan'])for(const full of [false,true]){
  const mosjo=id==='mosjobanan',expected=mosjo?2:full?4:3;
  const url=new URL('https://example.org/gvik/test/?course='+id+(full?'&photo=full':''));
@@ -45,3 +45,20 @@ for(const course of ['gustavsvik','pay-and-play']){
  assert.equal((await provider.requestImage(0,0,1)).z,1);
  console.log(course,'128 grid cells and throttling passed');
 }
+const bounds=[15.194,59.2415,15.24,59.2545];
+const points=[[15.199,59.249],[15.208,59.251],[15.201,59.252]];
+const crop=vm.runInNewContext(region+'labPayBounds');
+const params=new URLSearchParams('photo=lite&region=course');
+const box=crop('pay-and-play',params,points,bounds);
+for(const id of ['gustavsvik','mosjobanan'])assert.equal(crop(id,params,points,bounds),null);
+for(const q of ['photo=full','region=all'])assert.equal(crop('pay-and-play',new URLSearchParams(q),points,bounds),null);
+assert.ok(Math.abs((points[0][0]-box[0])*111320*Math.cos(59.2505*Math.PI/180)-175)<.01);
+assert.ok(Math.abs((box[3]-points[2][1])*111320-175)<.01);
+for(const aspectRatio of [.45,1.8]){
+ const camera={frustum:{aspectRatio,fovy:1},lookAt(target,view){this.target=target;this.view=view},lookAtTransform(){}};
+ const C={Cartesian3:{fromDegrees:(...args)=>args},HeadingPitchRange:class{constructor(h,p,r){this.range=r}},Matrix4:{}};
+ vm.runInNewContext(region+'labPayCrop=box;frameLabPay({heading:1.2})',{box,C,viewer:{camera,scene:{requestRender(){}}},localTerrain:null});
+ assert.ok(camera.view.range>0&&Number.isFinite(camera.view.range));
+ assert.ok(Math.abs(camera.target[0]-15.2035)<1e-8);
+}
+console.log('Pay & Play 175 m crop, framing and comparison modes passed');

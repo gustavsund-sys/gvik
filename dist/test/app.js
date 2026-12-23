@@ -170,11 +170,42 @@ function limitLabPhotoRegion(provider,course,C,options,summer){
   };
 }
 
+// Clip the visible surface without moving the shared orthophoto tile grid.
+function labPayBounds(course,query,points,source){
+  if(course!=='pay-and-play'||query.get('photo')==='full'||query.get('region')==='all')return null;
+  const valid=points.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=source[0]&&p[0]<=source[2]&&p[1]>=source[1]&&p[1]<=source[3]);
+  if(valid.length<3)return null;
+  const x=valid.map(p=>p[0]),y=valid.map(p=>p[1]);
+  const dy=175/111320,dx=dy/Math.cos((Math.min(...y)+Math.max(...y))*Math.PI/360);
+  return [Math.max(source[0],Math.min(...x)-dx),Math.max(source[1],Math.min(...y)-dy),
+    Math.min(source[2],Math.max(...x)+dx),Math.min(source[3],Math.max(...y)+dy)];
+}
+let labPayCrop=null;
+function frameLabPay(start){
+  const [w,s,e,n]=labPayCrop,lon=(w+e)/2,lat=(s+n)/2;
+  const heading=Number.isFinite(start?.heading)?start.heading:0;
+  const cos=Math.abs(Math.cos(heading)),sin=Math.abs(Math.sin(heading));
+  const width=(e-w)*111320*Math.cos(lat*Math.PI/180),height=(n-s)*111320;
+  const f=viewer.camera.frustum;
+  const range=1.09*Math.max((width*cos+height*sin)/f.aspectRatio,height*cos+width*sin)/(2*Math.tan(f.fovy/2));
+  viewer.camera.lookAt(C.Cartesian3.fromDegrees(lon,lat,localTerrain?.sample(lon,lat)??50),
+    new C.HeadingPitchRange(heading,-Math.PI/2,range));
+  viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
+  viewer.scene.requestRender();
+}
+
 async function loadOrthophoto(){
   const response=await fetch(`../${courseMeta.imagery}/metadata.json`); if(!response.ok) throw Error('Ortofotots metadata saknas');
   const m=await response.json(), rectangle=C.Rectangle.fromDegrees(...m.bounds);orthophotoBounds=m.bounds;
   const lite=['gustavsvik','pay-and-play'].includes(courseMeta.id) && query.get('photo')!=='full' && m.maximumLevel===4;
   const options={url:`../${courseMeta.imagery}/{z}/{x}/{y}.webp?v=${m.cacheVersion||'native16'}`,rectangle,tilingScheme:new C.GeographicTilingScheme({rectangle,numberOfLevelZeroTilesX:m.levelZeroTilesX,numberOfLevelZeroTilesY:m.levelZeroTilesY}),tileWidth:m.tileSize,tileHeight:m.tileSize,minimumLevel:0,maximumLevel:lite?3:m.maximumLevel,hasAlphaChannel:true,credit:new C.Credit(`Ortofoto © Lantmäteriet · CC BY 4.0 · ${m.date||'2026'}`,true)};
+  labPayCrop=labPayBounds(courseMeta.id,query,state.boundary.length>=3?state.boundary:state.areas.flatMap(a=>a.points||[]),m.bounds);
+  if(labPayCrop){
+    orthophotoBounds=labPayCrop;
+    options.rectangle=C.Rectangle.fromDegrees(...labPayCrop);
+    viewer.scene.globe.cartographicLimitRectangle=options.rectangle;
+    if(state.view==='overview')reset();
+  }
   const addLayer=(provider,summer=false)=>{
     if(lite && matchesGrid && m.tileSize===512 && query.get('region')!=='all')
       limitLabPhotoRegion(provider,courseMeta.id,C,options,summer);
@@ -252,7 +283,7 @@ async function loadOrthophoto(){
   }
   if(!orthophotoLayer)orthophotoLayer=addLayer(new C.UrlTemplateImageryProvider(options));
   state.imagery=true;applyVisualSettings();
-  viewer.scene.globe.cartographicLimitRectangle=rectangle; viewer.scene.backgroundColor=C.Color.fromCssColorString('#0b211d');
+  viewer.scene.globe.cartographicLimitRectangle=options.rectangle; viewer.scene.backgroundColor=C.Color.fromCssColorString('#0b211d');
   if(viewer.scene.skyBox)viewer.scene.skyBox.show=false; viewer.scene.sun.show=false; viewer.scene.moon.show=false;
 }
 
@@ -406,7 +437,8 @@ function stop(){ state.playing=false; $('play').textContent=state.view==='overvi
 function updateFlight(){ $('play').disabled=!state.ready||(state.view!=='overview'&&!state.routes[state.view]); $('progress').disabled=$('play').disabled; }
 function reset(top=false){
   stop(); state.progress=0; $('progress').value=0; const pts=state.routes[state.view]; let target=center,range=1400;
-  const startView=!isTouchDevice()&&state.desktopStartView?state.desktopStartView:state.startView;if(state.view==='overview'&&!top&&startView){viewer.camera.setView({destination:C.Cartesian3.fromDegrees(startView.lon,startView.lat,startView.height),orientation:{heading:startView.heading,pitch:startView.pitch,roll:startView.roll||0}});viewer.scene.requestRender();$('time').textContent='0:00 / 0:24';return}
+  const startView=!isTouchDevice()&&state.desktopStartView?state.desktopStartView:state.startView;if(state.view==='overview'&&labPayCrop){frameLabPay(top?null:startView);$('time').textContent='0:00 / 0:24';return}
+  if(state.view==='overview'&&!top&&startView){viewer.camera.setView({destination:C.Cartesian3.fromDegrees(startView.lon,startView.lat,startView.height),orientation:{heading:startView.heading,pitch:startView.pitch,roll:startView.roll||0}});viewer.scene.requestRender();$('time').textContent='0:00 / 0:24';return}
   if(pts){target=pts[1];range=650} viewer.camera.lookAt(C.Cartesian3.fromDegrees(...target,localTerrain?.sample(...target)??50),new C.HeadingPitchRange(C.Math.toRadians(10),C.Math.toRadians(top?-90:-48),range));
   viewer.camera.lookAtTransform(C.Matrix4.IDENTITY); viewer.scene.requestRender(); $('time').textContent='0:00 / 0:24';
 }
