@@ -41,3 +41,17 @@ naturalGrass(before,raw,mask,labels,2,false);naturalGrass(p,raw,mask,labels,2,tr
 assert.notDeepEqual(p,before);
 assert.deepEqual(p.slice(j,j+4),before.slice(j,j+4));
 console.log('Fairway-only texture and in-place toggle passed');
+function strip(rgb,x0){
+ const repeat=value=>Uint8ClampedArray.from(Array(512).fill(value).flat());
+ const out=repeat(original);
+ naturalGrass(out,repeat(rgb),repeat(fairway),repeat([221,0,0,255]),2,true,x0,1024);
+ return out;
+}
+const grass=strip(sun,512);
+assert.deepEqual(grass,strip([135,122,93,255],512));
+assert.deepEqual(grass,strip(sun,512));
+assert.deepEqual(grass.slice(4),strip(sun,513).slice(0,-4));
+assert.notDeepEqual(grass,strip(sun,1024));
+assert.ok(new Set(grass.filter((_,i)=>i%4===1)).size>10);
+assert.deepEqual(grade([40,53,35,255],fairway,[221,0,0,255]),original);
+console.log('Stable global texture, winter suppression and shadow protection passed');

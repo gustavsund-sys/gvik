@@ -345,7 +345,7 @@
       if(mosjo)summerMosjo(photo.data,coverage);
       else grade(photo.data,coverage,coverage,labels);
       if(labels)detail.finish(photo.data,labels,scale,x0,y0);
-      if(sourcePhoto)profile.grade(photo.data,sourcePhoto,coverage,labels,scale,profile.texture);
+      if(sourcePhoto)profile.grade(photo.data,sourcePhoto,coverage,labels,scale,profile.texture,x0,y0);
       ctx.putImageData(photo,0,0);
       if(detail && scale===2)return detail.render(ctx.canvas,photo.data,coverage,labels,x0,y0);
       return ctx.canvas;

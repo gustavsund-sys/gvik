@@ -243,11 +243,11 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import(mosjo?'./mosjo-turf.js?v=2':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
+      await import(mosjo?'./mosjo-turf.js?v=3':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
       let profile=null;
       if(mosjo){
         try{
-          const {naturalGrass}=await import('./mosjo-color.js?v=3');
+          const {naturalGrass}=await import('./mosjo-color.js?v=4');
           profile={enabled:query.get('color')!=='current',texture:query.get('texture')!=='off',grade:naturalGrass};
         }catch(error){console.warn('Visar ordinarie färger',error)}
       }
@@ -279,7 +279,7 @@ async function loadOrthophoto(){
         if(button&&label){
           const update=()=>{
             texture.hidden=!profile.enabled;
-            texture.textContent=profile.texture?'Visa tidigare fairway':'Visa mer grässtruktur';
+            texture.textContent=profile.texture?'Visa utan genererat gräs':'Visa genererat gräs';
             label.textContent=profile.enabled?'Natur':'Ordinarie';
             button.textContent=profile.enabled?'Visa ordinarie färger':'Visa naturfärger';
           };
