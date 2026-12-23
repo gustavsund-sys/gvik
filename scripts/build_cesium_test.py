@@ -77,22 +77,11 @@ app=replace(app,'payPlayCrop=lite?', "payPlayCrop=lite && query.get('region')!==
 app=replace(app,'if(lite && matchesGrid', "if(lite && query.get('region')!=='all' && matchesGrid")
 for name in ['lite-turf.js','lite-detail.js']:
     write(name,read(name))
-# Keep both grades in the lab. Only Mosjö imports the extra grass pass.
-mosjo=replace(read('pay-play.js'),'function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false)', 'function createMarked(bounds,smoothGreen,[width,height]=[16384,8192],mosjo=false,profile=null)')
-mosjo=replace(mosjo,'      if(mosjo)summerMosjo(photo.data,coverage);', '''      const sourcePhoto=profile?.enabled?photo.data.slice():null;
-      if(mosjo)summerMosjo(photo.data,coverage);''')
-mosjo=replace(mosjo,'      if(labels)detail.finish(photo.data,labels,scale,x0,y0);','''      if(labels)detail.finish(photo.data,labels,scale,x0,y0);
-      if(sourcePhoto)profile.grade(photo.data,sourcePhoto,coverage,labels,scale,profile.texture,x0,y0);''')
-write('mosjo-turf.js',mosjo)
-app=replace(app,"await import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');", """await import(mosjo?'./mosjo-turf.js?v=3':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
-      let profile=null;
-      if(mosjo){
-        try{
-          const {naturalGrass}=await import('./mosjo-color.js?v=5');
-          profile={enabled:query.get('color')!=='current',texture:query.get('texture')!=='off',grade:naturalGrass};
-        }catch(error){console.warn('Visar ordinarie färger',error)}
-      }""")
-app=replace(app,'createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)','createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo,profile)')
+# Share the production Mosjö renderer. Only the lab can disable the grade or texture.
+for name in ['mosjo-turf.js','mosjo-color.js']:
+    write(name,read(name))
+app=replace(app,'enabled:true,texture:true,grade:naturalGrass',
+    "enabled:query.get('color')!=='current',texture:query.get('texture')!=='off',grade:naturalGrass")
 app=replace(app,'      summerActive=true;',"""      summerActive=true;
       if(profile){
         const button=$('lab-color-toggle'),label=$('lab-color'),texture=$('lab-texture');

@@ -261,9 +261,16 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import(lite?'./lite-turf.js?v=2':'./pay-play.js?v=13');
+      await import(mosjo?'./mosjo-turf.js?v=3':lite?'./lite-turf.js?v=2':'./pay-play.js?v=13');
+      let profile=null;
+      if(mosjo){
+        try{
+          const {naturalGrass}=await import('./mosjo-color.js?v=5');
+          profile={enabled:true,texture:true,grade:naturalGrass};
+        }catch(error){console.warn('Visar ordinarie färger',error)}
+      }
       const turf=markedCourse
-        ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)
+        ? window.PayPlayTurf.createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo,profile)
         : await window.PayPlayTurf.create('assets/pay-play-tone.webp?v=1');
       const surfaces=()=>state.areas.filter(area=>validHole(area.hole));
       turf.update?.(surfaces(),state.boundary);
