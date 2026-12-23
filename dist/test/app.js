@@ -138,7 +138,7 @@ function applyVisualSettings(){
 let refreshDetail, summerActive=false;
 // The shared 16 × 8 grid is numbered west to east, north to south.
 // Keep the original rectangle, so the terrain and all overlays stay aligned.
-function limitLabPhotoRegion(provider,course,C,options,summer){
+function limitPhotoRegion(provider,course,C,options,summer){
   const [west,east,north,south]=course==='pay-and-play'?[1,6,1,4]:[1,13,1,7];
   const direct=provider.requestImage.bind(provider);
   const parents=new Map();
@@ -171,8 +171,8 @@ function limitLabPhotoRegion(provider,course,C,options,summer){
 }
 
 // Clip the visible surface without moving the shared orthophoto tile grid.
-function labPayBounds(course,query,points,source){
-  if(course!=='pay-and-play'||query.get('photo')==='full'||query.get('region')==='all')return null;
+function payPlayBounds(course,points,source){
+  if(course!=='pay-and-play')return null;
   const valid=points.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=source[0]&&p[0]<=source[2]&&p[1]>=source[1]&&p[1]<=source[3]);
   if(valid.length<3)return null;
   const x=valid.map(p=>p[0]),y=valid.map(p=>p[1]);
@@ -180,9 +180,9 @@ function labPayBounds(course,query,points,source){
   return [Math.max(source[0],Math.min(...x)-dx),Math.max(source[1],Math.min(...y)-dy),
     Math.min(source[2],Math.max(...x)+dx),Math.min(source[3],Math.max(...y)+dy)];
 }
-let labPayCrop=null;
-function frameLabPay(start){
-  const [w,s,e,n]=labPayCrop,lon=(w+e)/2,lat=(s+n)/2;
+let payPlayCrop=null;
+function framePayPlay(start){
+  const [w,s,e,n]=payPlayCrop,lon=(w+e)/2,lat=(s+n)/2;
   const heading=Number.isFinite(start?.heading)?start.heading:0;
   const cos=Math.abs(Math.cos(heading)),sin=Math.abs(Math.sin(heading));
   const width=(e-w)*111320*Math.cos(lat*Math.PI/180),height=(n-s)*111320;
@@ -197,18 +197,18 @@ function frameLabPay(start){
 async function loadOrthophoto(){
   const response=await fetch(`../${courseMeta.imagery}/metadata.json`); if(!response.ok) throw Error('Ortofotots metadata saknas');
   const m=await response.json(), rectangle=C.Rectangle.fromDegrees(...m.bounds);orthophotoBounds=m.bounds;
-  const lite=['gustavsvik','pay-and-play'].includes(courseMeta.id) && query.get('photo')!=='full' && m.maximumLevel===4;
+  const lite=query.get('photo')!=='full' && ['gustavsvik','pay-and-play'].includes(courseMeta.id) && m.maximumLevel===4;
   const options={url:`../${courseMeta.imagery}/{z}/{x}/{y}.webp?v=${m.cacheVersion||'native16'}`,rectangle,tilingScheme:new C.GeographicTilingScheme({rectangle,numberOfLevelZeroTilesX:m.levelZeroTilesX,numberOfLevelZeroTilesY:m.levelZeroTilesY}),tileWidth:m.tileSize,tileHeight:m.tileSize,minimumLevel:0,maximumLevel:lite?3:m.maximumLevel,hasAlphaChannel:true,credit:new C.Credit(`Ortofoto © Lantmäteriet · CC BY 4.0 · ${m.date||'2026'}`,true)};
-  labPayCrop=labPayBounds(courseMeta.id,query,state.boundary.length>=3?state.boundary:state.areas.flatMap(a=>a.points||[]),m.bounds);
-  if(labPayCrop){
-    orthophotoBounds=labPayCrop;
-    options.rectangle=C.Rectangle.fromDegrees(...labPayCrop);
+  payPlayCrop=lite && query.get('region')!=='all'?payPlayBounds(courseMeta.id,state.boundary.length>=3?state.boundary:state.areas.flatMap(a=>a.points||[]),m.bounds):null;
+  if(payPlayCrop){
+    orthophotoBounds=payPlayCrop;
+    options.rectangle=C.Rectangle.fromDegrees(...payPlayCrop);
     viewer.scene.globe.cartographicLimitRectangle=options.rectangle;
     if(state.view==='overview')reset();
   }
   const addLayer=(provider,summer=false)=>{
-    if(lite && matchesGrid && m.tileSize===512 && query.get('region')!=='all')
-      limitLabPhotoRegion(provider,courseMeta.id,C,options,summer);
+    if(lite && query.get('region')!=='all' && matchesGrid && m.tileSize===512)
+      limitPhotoRegion(provider,courseMeta.id,C,options,summer);
     provider.errorEvent.addEventListener(()=>status('En ortofotoruta kunde inte laddas. Ladda om för att försöka igen.'));
     return viewer.imageryLayers.addImageryProvider(provider);
   };
@@ -437,7 +437,7 @@ function stop(){ state.playing=false; $('play').textContent=state.view==='overvi
 function updateFlight(){ $('play').disabled=!state.ready||(state.view!=='overview'&&!state.routes[state.view]); $('progress').disabled=$('play').disabled; }
 function reset(top=false){
   stop(); state.progress=0; $('progress').value=0; const pts=state.routes[state.view]; let target=center,range=1400;
-  const startView=!isTouchDevice()&&state.desktopStartView?state.desktopStartView:state.startView;if(state.view==='overview'&&labPayCrop){frameLabPay(top?null:startView);$('time').textContent='0:00 / 0:24';return}
+  const startView=!isTouchDevice()&&state.desktopStartView?state.desktopStartView:state.startView;if(state.view==='overview'&&payPlayCrop){framePayPlay(top?null:startView);$('time').textContent='0:00 / 0:24';return}
   if(state.view==='overview'&&!top&&startView){viewer.camera.setView({destination:C.Cartesian3.fromDegrees(startView.lon,startView.lat,startView.height),orientation:{heading:startView.heading,pitch:startView.pitch,roll:startView.roll||0}});viewer.scene.requestRender();$('time').textContent='0:00 / 0:24';return}
   if(pts){target=pts[1];range=650} viewer.camera.lookAt(C.Cartesian3.fromDegrees(...target,localTerrain?.sample(...target)??50),new C.HeadingPitchRange(C.Math.toRadians(10),C.Math.toRadians(top?-90:-48),range));
   viewer.camera.lookAtTransform(C.Matrix4.IDENTITY); viewer.scene.requestRender(); $('time').textContent='0:00 / 0:24';

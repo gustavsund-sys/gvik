@@ -69,41 +69,12 @@ app=replace(app,'state.ready=true;',"""state.ready=true;
 app=section(app,'function openBuilderLogin()', "$('hole-menu-toggle').onclick=", "function openBuilderLogin(){}\nasync function leaveBuilder(){return true}\n$('settings-toggle').onclick=()=>{const url=new URL('valj-bana.html',location.href);url.search=location.search;for(const key of ['course','builder','compareHole'])url.searchParams.delete(key);location.href=url.href};\n")
 app=section(app,"$('builder-lock-form').onsubmit=", "$('saved-view').onclick=", "$('builder-lock-form').onsubmit=e=>e.preventDefault();\n")
 app=section(app,'async function flushCloudSave()', 'function persist()', 'function scheduleCloudSave(){}\n')
-# Keep the world grid unchanged. Only cap the downloaded photo pyramid.
-app=replace(app,'  const options={url:`../${courseMeta.imagery}', '''  const lite=['gustavsvik','pay-and-play'].includes(courseMeta.id) && query.get('photo')!=='full' && m.maximumLevel===4;
-  const options={url:`../${courseMeta.imagery}''')
-app=replace(app,'maximumLevel:m.maximumLevel,','maximumLevel:lite?3:m.maximumLevel,')
-app=replace(app,"import('../pay-play.js?v=13')","import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13')")
-app=replace(app,"import('../pay-play-detail.js?v=9')","import(lite?'./lite-detail.js?v=1':'../pay-play-detail.js?v=9')")
-# In the lightweight test, run 2x surface synthesis on level 3.
-turf=replace(read('pay-play.js'),'detail && scale===2','detail && scale===1')
-# Parent tiles used by the region filter need top-down pixels even off the turf.
-turf=replace(turf,'provider.requestImage=(x,y,z,request)=>','provider.requestImage=(x,y,z,request,topDown=false)=>')
-turf=replace(turf,'if(!draw)return original','if(!draw && !topDown)return original')
-turf=replace(turf,'try {return draw(image)}','try {return draw?draw(image):image}')
-region=(Path(__file__).parent/'lab_photo_region.js').read_text()
-app=replace(app,'async function loadOrthophoto(){',region+'\nasync function loadOrthophoto(){')
-app=replace(app,'  const addLayer=provider=>{', '''  const addLayer=(provider,summer=false)=>{
-    if(lite && matchesGrid && m.tileSize===512 && query.get('region')!=='all')
-      limitLabPhotoRegion(provider,courseMeta.id,C,options,summer);''')
-app=replace(app,'return addLayer(provider);','return addLayer(provider,true);')
-app=replace(app,'  const addLayer=(provider,summer=false)=>{','''  labPayCrop=labPayBounds(courseMeta.id,query,state.boundary.length>=3?state.boundary:state.areas.flatMap(a=>a.points||[]),m.bounds);
-  if(labPayCrop){
-    orthophotoBounds=labPayCrop;
-    options.rectangle=C.Rectangle.fromDegrees(...labPayCrop);
-    viewer.scene.globe.cartographicLimitRectangle=options.rectangle;
-    if(state.view==='overview')reset();
-  }
-  const addLayer=(provider,summer=false)=>{''')
-app=replace(app,'cartographicLimitRectangle=rectangle;', 'cartographicLimitRectangle=options.rectangle;')
-app=replace(app,"if(state.view==='overview'&&!top&&startView)", """if(state.view==='overview'&&labPayCrop){frameLabPay(top?null:startView);$('time').textContent='0:00 / 0:24';return}
-  if(state.view==='overview'&&!top&&startView)""")
-write('lite-turf.js',turf)
-detail=read('pay-play-detail.js')
-# Apply rake shading once, at output resolution in original map coordinates.
-detail=replace(detail,'const relief=scale===1 ? rake(2*(x0+(i/4)%w+.5),2*(y0+Math.floor(i/stride)+.5),scale) : 0;', 'const relief=0;')
-detail=replace(detail,'rake((tx+.5)/2,(ty+.5)/2,2)','rake(tx+.5,ty+.5,2)')
-write('lite-detail.js',detail)
+# Production defaults to course loading. Keep the two comparison controls in the lab.
+app=replace(app,"const lite=!builderEntry &&", "const lite=query.get('photo')!=='full' &&")
+app=replace(app,'payPlayCrop=lite?', "payPlayCrop=lite && query.get('region')!=='all'?")
+app=replace(app,'if(lite && matchesGrid', "if(lite && query.get('region')!=='all' && matchesGrid")
+for name in ['lite-turf.js','lite-detail.js']:
+    write(name,read(name))
 write('app.js',app)
 write('object-builder.js',read('object-builder.js').replace("'models/","'../models/").replace("'assets/","'../assets/"))
 write('buildings.js',replace(read('buildings.js'),"'models/","'../models/"))
