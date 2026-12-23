@@ -4,7 +4,7 @@
   const steps = [
     ['Välkommen till Gustavsviksbanan', 'Utforska banan och planera ditt nästa slag. Här får du en snabb genomgång av kartans viktigaste verktyg.', '◎'],
     ['Välj ett hål', `Tryck på Hål och välj mellan hål 1–${lastHole}. I hela banans överblick visar Visa hål banans sträckning.`, `1–${lastHole}`],
-    ['Välj vy och tee', 'Överblick visar hålets sparade kartvy. Greenvy tar dig närmare greenen. Välj Tee 54, 47 eller 40 med knapparna längst ner. Tryck på pilen längst ned för att fälla ut menyn med vy och tee.', '54 · 47 · 40'],
+    ['Greenvy och tee', 'Tryck på greenikonen med flaggan bredvid GPS för att visa greenen. Tryck på tillbakaikonen för att visa hålets överblick igen. Pilen längst ned öppnar menyn där du väljer tee.', '54 · 47 · 40'],
     ['Utforska avstånden', 'Dra i längdaxelns runda punkter för att planera ditt slag. Siffrorna visar fågelvägsavstånd från vald teeposition till respektive punkt.', '↔'],
     ['Avstånd från din position', 'Välj ett hål och tryck på GPS-symbolen längst ned för att visa avståndet från din position till green. Tillåt platsåtkomst om webbläsaren frågar. Tryck igen för att ta bort GPS-linjen. Noggrannheten beror på telefonens positionsmätning.', '⌖'],
     ['Flytta runt och utforska', 'På mobilen drar du med fingret för att flytta kartan och nyper med två fingrar för att zooma. På datorn flyttar du med vänsterdrag, roterar med högerdrag och zoomar med scroll. Tryck på klubbloggan för att visa eller dölja banval och inställningar. Frågetecknet i den övre listen öppnar guiden igen.', '↗']

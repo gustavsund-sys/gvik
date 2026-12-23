@@ -58,7 +58,7 @@ let gpsAxis=null,gpsRequestPending=false,gpsStatusTimer=null,preparedGpsPosition
 
 function status(message){ $('status').textContent=message; }
 function setHoleMenu(open){document.body.classList.toggle('hole-menu-open',open);$('hole-menu-toggle').setAttribute('aria-expanded',String(open));$('hole-menu-toggle').setAttribute('aria-label',open?'Stäng hålväljaren':'Öppna hålväljaren');requestAnimationFrame(()=>{if(viewer){viewer.resize();viewer.scene.requestRender();layoutMapLabels()}})}
-function relocatePlayerTools(builder){const gps=$('gps-axis-toggle'),panel=$('user-hole-controls'),viewRow=document.querySelector('.view-buttons'),tools=document.querySelector('.map-tools');if(!gps||!panel||!viewRow||!tools)return;if(builder)tools.append(gps);else if(panel.classList.contains('controls-collapsed'))panel.append(gps);else viewRow.append(gps)}
+function relocatePlayerTools(builder){const gps=$('gps-axis-toggle'),panel=$('user-hole-controls'),green=$('green-view'),tools=document.querySelector('.map-tools');if(!gps||!panel||!green||!tools)return;if(builder)tools.append(gps);else panel.insertBefore(gps,green)}
 function relocateHeaderActions(){const actions=document.querySelector('.header-actions'),info=$('map-info-toggle'),settings=$('settings-toggle');if(!actions||!info||!settings)return;actions.append(info,settings)}
 function applyUiMode(mode){const builder=mode==='builder';document.body.classList.toggle('builder-mode',builder);document.body.classList.toggle('user-mode',!builder);$('mode-title').textContent=builder?'Märk upp banan.':'Utforska banan.';$('mode-intro').textContent=builder?'Välj ett hål och justera banans områden, axlar, kameravyer och 3D-objekt.':'Välj ett hål, utforska längderna och växla mellan överblick och greenvy.';$('settings-toggle').innerHTML=builder?'×':'<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg>';$('settings-toggle').title=builder?'Stäng kartbyggaren':'Till startsidan';$('settings-toggle').setAttribute('aria-label',builder?'Stäng kartbyggaren':'Till startsidan');objectBuilder?.setBuilderMode(builder);relocatePlayerTools(builder);relocateHeaderActions();updateGuideUi()}
 function courseConfig(){return{boundary:state.boundary,guides:state.guides,routes:state.routes,areas:state.areas,axes:state.axes,defaultAxes:state.defaultAxes,axisTees:state.axisTees,par3:state.par3,holeViews:state.holeViews,startView:state.startView,desktopStartView:state.desktopStartView,flagPositions:state.flagPositions,visualSettings:state.visualSettings,buildings:state.buildings,objects3d:state.objects3d,vegetationSections:state.vegetationSections,axesRevision:state.axesRevision}}
@@ -280,7 +280,7 @@ function redrawGuides(){
 function updateGuideUi(){
   const id=state.view, isHole=id!=='overview';
   $('guide-editor').hidden=true; $('route-panel').hidden=true;$('markup-panel').hidden=!isHole;$('axis-panel').hidden=!isHole;
-  $('user-hole-controls').hidden=!isHole;if(isHole)$('user-hole-title').textContent=`Hål ${id}`;
+  $('user-hole-controls').hidden=!isHole;
   if(!isHole)return;
   const hasAxis=!!state.axes[id],axisSaved=hasAxis&&JSON.stringify(state.axes[id])===JSON.stringify(state.defaultAxes[id]);
   const hasGreen=!!greenForHole(id),hasCustomFlag=validPoint(state.flagPositions[id]),hasFlagAxis=Array.isArray(state.axes[id])&&state.axes[id].length>1;$('place-flag').disabled=!hasGreen;$('reset-flag').disabled=!hasCustomFlag;$('flag-status').textContent=hasFlagAxis?'Följer längdaxelns greenpunkt ✓':hasCustomFlag?'Egen hålposition sparad ✓':hasGreen?'Greenens mitt används':'Markera först ett greenområde';
@@ -411,12 +411,25 @@ function frameTee54AtBottom(id,attempt=0){
 }
 function applyHoleView(id){const view=state.holeViews[id];if(!view||!Number.isFinite(view.lon)||!Number.isFinite(view.lat)||!Number.isFinite(view.height))return false;viewer.camera.setView({destination:C.Cartesian3.fromDegrees(view.lon,view.lat,view.height),orientation:{heading:view.heading,pitch:view.pitch,roll:view.roll||0}});viewer.scene.requestRender();requestAnimationFrame(()=>requestAnimationFrame(()=>frameTee54AtBottom(id)));return true}
 function applyGreenView(id){const green=state.areas.find(area=>String(area.hole)===String(id)&&area.type==='green');if(!green){status(`Greenområde saknas för hål ${id}.`);return false}const target=areaCenter(green.points),saved=state.holeViews[id],heading=Number.isFinite(saved?.heading)?saved.heading:viewer.camera.heading,height=localTerrain?.sample(...target)??0;viewer.camera.lookAt(C.Cartesian3.fromDegrees(target[0],target[1],height),new C.HeadingPitchRange(heading,C.Math.toRadians(-78),98));viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);viewer.scene.requestRender();requestAnimationFrame(layoutMapLabels);return true}
-function markPlayerView(green){for(const [id,active] of [['saved-view',!green],['green-view',green]]){const button=$(id);button.classList.toggle('primary',active);button.setAttribute('aria-pressed',String(active))}}
+function markPlayerView(green){const button=$('green-view');button.classList.toggle('primary',green);button.setAttribute('aria-pressed',String(green));const label=green?'Tillbaka till hålets överblick':'Visa greenvy';button.setAttribute('aria-label',label);button.title=label}
+let roundMapTee=null;
+function applyRoundMapTee(hole){
+  if(!roundMapTee||!validHole(hole)||document.body.classList.contains('builder-mode'))return false;
+  const normalize=name=>String(name||'').toLowerCase().replace(/\([^)]*\)/g,'').replace(/[^a-z0-9]/g,'');
+  const matches=name=>{const n=normalize(name);if(roundMapTee==='knatte')return /knatte|junior/.test(n);if(roundMapTee==='senior')return n.includes('senior');return n==='tee'+roundMapTee||n===roundMapTee};
+  const tee=state.areas.find(a=>a.type==='tee'&&String(a.hole)===String(hole)&&matches(a.name));
+  if(!tee||state.axisTees[hole]===tee.id)return false;
+  state.axisTees[hole]=tee.id;lockAxisToSelectedTee(hole);return true;
+}
+function setRoundMapTee(tee){
+  roundMapTee=tee||null;
+  if(viewer&&state.ready&&applyRoundMapTee(state.view)){drawAreasAndAxis();updateGuideUi()}
+}
 function selectView(id){
   if(id!=='overview' && !validHole(id)) throw Error('Ogiltig vy');
   if(id!=='overview'&&document.body.classList.contains('user-mode'))setHoleMenu(false);
   if(gpsAxis&&gpsAxis.hole!==String(id))clearGpsAxis();
-  markPlayerView(false); stop(); state.view=String(id); state.mode=null; state.points=[]; selectedAreaId=null; clearEntities(draftEntities);
+  markPlayerView(false); stop(); state.view=String(id); applyRoundMapTee(state.view); state.mode=null; state.points=[]; selectedAreaId=null; clearEntities(draftEntities);
   $('course-logo').hidden=state.view!=='overview';
   document.querySelectorAll('.hole-button').forEach(b=>{const on=b.dataset.view===state.view;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
   $('map-title').textContent=state.view==='overview'?'Hela banan':`Hål ${state.view}`;const holeNumber=Number(state.view),showHoleSteps=Number.isInteger(holeNumber);$('previous-hole').hidden=!showHoleSteps;$('next-hole').hidden=!showHoleSteps;if(showHoleSteps){$('previous-hole').disabled=holeNumber===1;$('next-hole').disabled=holeNumber===holeCount}$('course-routing-toggle').hidden=state.view!=='overview';clearEntities(routeEntities);clearEntities(distanceEntities);redrawGuides();updateBoundaryUi();updateFlight();if(state.view==='overview'||!applyHoleView(state.view))reset();drawAreasAndAxis();updateGuideUi();requestAnimationFrame(()=>{drawAreasAndAxis();viewer.scene.requestRender()});
@@ -518,7 +531,7 @@ $('map-info-toggle').onclick=()=>{const panel=$('map-info-panel'),open=panel.hid
 $('builder-lock-cancel').onclick=()=>{$('builder-lock').hidden=true};
 $('builder-lock-form').onsubmit=async e=>{e.preventDefault();if(!builderEntry)return;const submit=e.submitter||e.currentTarget.querySelector('[type=submit]');submit.disabled=true;$('builder-lock-error').hidden=true;try{const module=await getFirebaseModule();await module.signInBuilder($('builder-email').value.trim(),$('builder-password').value);const snapshot=await module.loadCourseConfigSnapshot(state.courseId);if(snapshot){syncPublishedVegetation(snapshot,{backup:true});cloudBaseConfig=JSON.parse(JSON.stringify(snapshot.config));cloudRevision=snapshot.revision}cloudBuilderActive=true;$('builder-lock').hidden=true;applyUiMode('builder');status('Kartbyggaren är inloggad. Ändringar slås ihop säkert med Firebase.')}catch{$('builder-lock-error').hidden=false;$('builder-password').select()}finally{submit.disabled=false}};
 $('saved-view').onclick=()=>{markPlayerView(false);if(!applyHoleView(state.view))reset();drawAreasAndAxis();layoutMapLabels();status(`Överblick visas för hål ${state.view}.`);};
-$('green-view').onclick=()=>{if(applyGreenView(state.view)){markPlayerView(true);drawAreasAndAxis();layoutMapLabels();status(`Greenvy visas för hål ${state.view}.`)}};
+$('green-view').onclick=()=>{if($('green-view').getAttribute('aria-pressed')==='true'){ $('saved-view').onclick();return}if(applyGreenView(state.view)){markPlayerView(true);drawAreasAndAxis();layoutMapLabels();status(`Greenvy visas för hål ${state.view}.`)}};
 $('gps-axis-toggle').onclick=toggleGpsAxis;
 $('course-routing-toggle').onclick=()=>{overviewRoutingVisible=!overviewRoutingVisible;$('course-routing-toggle').setAttribute('aria-pressed',String(overviewRoutingVisible));$('course-routing-toggle').textContent=overviewRoutingVisible?'Dölj hål':'Visa hål';drawAreasAndAxis();status(overviewRoutingVisible?'Förenklad bandragning visas.':'Bandragningen är dold.')};
 const visualBindings={brightness:'brightness',contrast:'contrast',saturation:'saturation',gamma:'gamma',atmosphere:'atmosphere',fairway:'fairwayOpacity',bunker:'bunkerOpacity',water:'waterOpacity'};for(const [control,key] of Object.entries(visualBindings)){const input=$(`visual-${control}`);input.oninput=()=>{state.visualSettings[key]=+input.value/100;previewDefaults=false;$('preview-original').classList.remove('active');$('preview-original').textContent='Jämför med grundvy';updateVisualOutputs();applyVisualSettings()};input.onchange=()=>persist()}
@@ -566,4 +579,4 @@ $('desktop-start-view-status').textContent=state.desktopStartView?'Datorns start
 prepareGpsPermission();
 boot().then(()=>{if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
 
-$('player-controls-toggle').onclick=()=>{const panel=$('user-hole-controls'),collapsed=panel.classList.toggle('controls-collapsed'),button=$('player-controls-toggle');button.setAttribute('aria-expanded',String(!collapsed));button.setAttribute('aria-label',collapsed?'Visa vy och tee':'Fäll ned vy och tee');button.title=collapsed?'Visa vy och tee':'Fäll ned vy och tee';relocatePlayerTools(document.body.classList.contains('builder-mode'))};
+$('player-controls-toggle').onclick=()=>{const panel=$('user-hole-controls'),collapsed=panel.classList.toggle('controls-collapsed'),button=$('player-controls-toggle');button.setAttribute('aria-expanded',String(!collapsed));button.setAttribute('aria-label',collapsed?'Visa tee-val':'Dölj tee-val');button.title=collapsed?'Visa tee-val':'Dölj tee-val'};

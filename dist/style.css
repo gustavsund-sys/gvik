@@ -84,16 +84,21 @@ button:focus-visible{outline:2px solid #e1f5aa;outline-offset:3px}
  .user-mode #status{font-size:12px;line-height:1.5;border-radius:10px}
 }
 @media(max-width:370px){.user-mode .user-hole-controls{padding-right:7px}.user-mode .user-hole-controls button{font-size:11px}.user-mode .settings-toggle{right:12px}.user-mode .map-info-toggle{right:59px}}
-/* Collapsible player panel; toggle remains reachable when folded. */
-.user-mode .user-hole-controls #player-controls-toggle{position:absolute;right:8px;top:-43px;width:44px;height:40px;min-height:40px;padding:8px;background:#102f28f7;border:1px solid #ffffff26;border-radius:12px;box-shadow:0 3px 12px #00140f24}
-.user-mode .user-hole-controls.controls-collapsed{display:flex;align-items:center;gap:6px;background:transparent;border-color:transparent;box-shadow:none;padding:0;height:auto;min-height:0;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
-.user-mode .user-hole-controls.controls-collapsed>:not(#player-controls-toggle):not(#gps-axis-toggle):not(#score-actions){display:none!important}
-.user-mode .user-hole-controls.controls-collapsed #player-controls-toggle{position:static;flex:0 0 44px;pointer-events:auto;transform:none}
+/* Fixed quick-action row with an independent tee-only popup. */
+.user-mode .user-hole-controls,.user-mode .user-hole-controls.controls-collapsed{position:fixed;left:8px;right:auto;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;padding:0;margin:0;width:max-content;max-width:calc(100vw - 16px);min-height:0;height:auto;border:0;background:transparent;box-shadow:none;backdrop-filter:none;overflow:visible;pointer-events:none}
+.user-mode .user-hole-controls[hidden],.user-mode .user-hole-controls>[hidden]{display:none!important}
+.user-mode .user-hole-controls>button{display:flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:7px;border:1px solid #ffffff26;background:#102f28f7;border-radius:12px;pointer-events:auto}
+.user-mode .user-hole-controls>#gps-axis-toggle.active{border-color:#5ee7ff;background:#164957;color:#5ee7ff}
+.user-mode .user-hole-controls>#green-view.primary{background:var(--lime);color:#102b22;border-color:transparent}
+#green-view .ui-icon{width:24px;height:24px}
+#green-view .green-back-icon,#green-view[aria-pressed="true"] .green-icon{display:none}
+#green-view[aria-pressed="true"] .green-back-icon{display:block}
 .controls-collapsed #player-controls-toggle svg{transform:rotate(180deg)}
-@media(max-width:900px){.user-mode .user-hole-controls #player-controls-toggle{right:8px}.user-mode .user-hole-controls.controls-collapsed{right:auto;bottom:calc(18px + env(safe-area-inset-bottom))}}
-
-/* Keep GPS accessible both in the expanded view row and beside the collapsed quick actions. */
-.user-mode .view-buttons #gps-axis-toggle,.user-mode .user-hole-controls.controls-collapsed>#gps-axis-toggle{display:flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:7px;pointer-events:auto;font-size:18px}
+.user-mode .user-hole-controls>#player-tee-buttons{box-sizing:border-box;position:absolute;bottom:calc(100% + 6px);left:0;display:flex;flex-wrap:wrap;gap:5px;width:max-content;max-width:calc(100vw - 16px);padding:7px;border:1px solid #ffffff26;background:#102f28f7;border-radius:13px;box-shadow:0 3px 12px #00140f24;pointer-events:auto}
+.user-mode .user-hole-controls.controls-collapsed>#player-tee-buttons,.user-mode .user-hole-controls>#player-tee-buttons:empty{display:none}
+.user-mode .user-hole-controls>#player-tee-buttons button{flex:0 0 auto;min-height:44px;padding:6px 12px}
+@media(min-width:901px){.user-mode .user-hole-controls,.user-mode .user-hole-controls.controls-collapsed{left:16px;bottom:38px}}
+@media(max-width:370px){.user-mode .user-hole-controls,.user-mode .user-hole-controls.controls-collapsed{gap:4px}}
 
 /* Keep app controls in the upper map bar and give the hole rail its full width. */
 .user-mode .map-info-toggle,.user-mode .settings-toggle{top:10px;bottom:auto;z-index:1001}

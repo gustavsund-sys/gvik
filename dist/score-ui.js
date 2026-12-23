@@ -58,6 +58,7 @@
     const active=!!activeCode,engaged=active&&engagedCode===activeCode,pending=active&&!engaged;
     if(!active)engagedCode=null;
     if(engaged&&engagedCode!==previousActiveCode)setHeaderCollapsed(true);
+    if(typeof setRoundMapTee==='function'&&(engaged?engagedCode:null)!==previousActiveCode)setRoundMapTee(engaged?r.t:null);
     previousActiveCode=engaged?engagedCode:null;
     roundBtn.textContent=engaged?'Scorekort':pending?'Pågående rond':'Starta runda';
     roundBtn.title=engaged?'Öppna scorekort':pending?'Öppna pågående rond':'Starta runda eller hämta sparad runda';
