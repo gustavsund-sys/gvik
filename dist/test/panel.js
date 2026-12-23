@@ -16,6 +16,7 @@
       <button id="lab-region" style="margin-top:5px;border:1px solid #ffffff50;border-radius:9px;justify-content:center"></button>
       <div id="lab-color-row" hidden>Gräsfärg <b id="lab-color">Laddar…</b></div>
       <button id="lab-color-toggle" hidden disabled style="border:1px solid #ffffff50;border-radius:9px;justify-content:center">Jämför färger</button>
+      <button id="lab-texture" hidden style="margin-top:5px;border:1px solid #ffffff50;border-radius:9px;justify-content:center"></button>
       <button id="lab-switch"></button>
     </div>`;
   document.body.append(panel);

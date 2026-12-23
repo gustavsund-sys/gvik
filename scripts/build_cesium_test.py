@@ -24,10 +24,10 @@ html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><l
 html = replace(html,'<title>', '<title>TEST · ')
 for name in ['map-gesture.css','map-gesture.js','style.css','score.css','tutorial.css','local-terrain.js','courses.js','building-sites.js','score-engine.js','assets/']:
     html = replace(html,'="'+name,'="../'+name)
-html = replace(html,'</head>', '<script src="panel.js?v=5" defer></script></head>')
+html = replace(html,'</head>', '<script src="panel.js?v=6" defer></script></head>')
 # Home navigation stays enabled in the lab, but never opens the builder.
 # Keep both test versions pinned even if production is rolled back.
-html = replace(html,'app.js?v=', 'app.js?v=lite5-')
+html = replace(html,'app.js?v=', 'app.js?v=lite6-')
 versions = re.findall(r'cesium@(\d+\.\d+\.\d+)/',html)
 if len(versions)!=2 or versions[0]!=versions[1]:
     raise ValueError('Expected matching Cesium JS and CSS versions')
@@ -82,30 +82,33 @@ mosjo=replace(read('pay-play.js'),'function createMarked(bounds,smoothGreen,[wid
 mosjo=replace(mosjo,'      if(mosjo)summerMosjo(photo.data,coverage);', '''      const sourcePhoto=profile?.enabled?photo.data.slice():null;
       if(mosjo)summerMosjo(photo.data,coverage);''')
 mosjo=replace(mosjo,'      if(labels)detail.finish(photo.data,labels,scale,x0,y0);','''      if(labels)detail.finish(photo.data,labels,scale,x0,y0);
-      if(sourcePhoto)profile.grade(photo.data,sourcePhoto,coverage,labels);''')
+      if(sourcePhoto)profile.grade(photo.data,sourcePhoto,coverage,labels,scale,profile.texture);''')
 write('mosjo-turf.js',mosjo)
-app=replace(app,"await import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');", """await import(mosjo?'./mosjo-turf.js?v=1':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
+app=replace(app,"await import(lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');", """await import(mosjo?'./mosjo-turf.js?v=2':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
       let profile=null;
       if(mosjo){
         try{
-          const {naturalGrass}=await import('./mosjo-color.js?v=2');
-          profile={enabled:query.get('color')!=='current',grade:naturalGrass};
+          const {naturalGrass}=await import('./mosjo-color.js?v=3');
+          profile={enabled:query.get('color')!=='current',texture:query.get('texture')!=='off',grade:naturalGrass};
         }catch(error){console.warn('Visar ordinarie färger',error)}
       }""")
 app=replace(app,'createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo)','createMarked(renderBounds,smoothClosedPolygon,rasterSize,mosjo,profile)')
 app=replace(app,'      summerActive=true;',"""      summerActive=true;
       if(profile){
-        const button=$('lab-color-toggle'),label=$('lab-color');
+        const button=$('lab-color-toggle'),label=$('lab-color'),texture=$('lab-texture');
         if(button&&label){
           const update=()=>{
+            texture.hidden=!profile.enabled;
+            texture.textContent=profile.texture?'Visa tidigare fairway':'Visa mer grässtruktur';
             label.textContent=profile.enabled?'Natur':'Ordinarie';
             button.textContent=profile.enabled?'Visa ordinarie färger':'Visa naturfärger';
           };
           update();
           button.disabled=false;
-          button.onclick=()=>{
+          button.onclick=()=>{profile.enabled=!profile.enabled;redraw()};
+          texture.onclick=()=>{profile.texture=!profile.texture;redraw()};
+          const redraw=()=>{
             const old=orthophotoLayer;
-            profile.enabled=!profile.enabled;
             orthophotoLayer=buildLayer();
             viewer.imageryLayers.remove(old);
             applyVisualSettings();
@@ -113,6 +116,7 @@ app=replace(app,'      summerActive=true;',"""      summerActive=true;
             update();
             const url=new URL(location.href);
             url.searchParams.set('color',profile.enabled?'natural':'current');
+            url.searchParams.set('texture',profile.texture?'on':'off');
             history.replaceState(null,'',url.href);
           };
         }

@@ -243,12 +243,12 @@ async function loadOrthophoto(){
     const rasterSize=cropped?source.rasterSize:[m.levelZeroTilesX*span,m.levelZeroTilesY*span];
     const renderBounds=cropped?source.bounds:m.bounds;
     try {
-      await import(mosjo?'./mosjo-turf.js?v=1':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
+      await import(mosjo?'./mosjo-turf.js?v=2':lite?'./lite-turf.js?v=2':'../pay-play.js?v=13');
       let profile=null;
       if(mosjo){
         try{
-          const {naturalGrass}=await import('./mosjo-color.js?v=2');
-          profile={enabled:query.get('color')!=='current',grade:naturalGrass};
+          const {naturalGrass}=await import('./mosjo-color.js?v=3');
+          profile={enabled:query.get('color')!=='current',texture:query.get('texture')!=='off',grade:naturalGrass};
         }catch(error){console.warn('Visar ordinarie färger',error)}
       }
       const turf=markedCourse
@@ -275,17 +275,20 @@ async function loadOrthophoto(){
       orthophotoLayer=buildLayer();
       summerActive=true;
       if(profile){
-        const button=$('lab-color-toggle'),label=$('lab-color');
+        const button=$('lab-color-toggle'),label=$('lab-color'),texture=$('lab-texture');
         if(button&&label){
           const update=()=>{
+            texture.hidden=!profile.enabled;
+            texture.textContent=profile.texture?'Visa tidigare fairway':'Visa mer grässtruktur';
             label.textContent=profile.enabled?'Natur':'Ordinarie';
             button.textContent=profile.enabled?'Visa ordinarie färger':'Visa naturfärger';
           };
           update();
           button.disabled=false;
-          button.onclick=()=>{
+          button.onclick=()=>{profile.enabled=!profile.enabled;redraw()};
+          texture.onclick=()=>{profile.texture=!profile.texture;redraw()};
+          const redraw=()=>{
             const old=orthophotoLayer;
-            profile.enabled=!profile.enabled;
             orthophotoLayer=buildLayer();
             viewer.imageryLayers.remove(old);
             applyVisualSettings();
@@ -293,6 +296,7 @@ async function loadOrthophoto(){
             update();
             const url=new URL(location.href);
             url.searchParams.set('color',profile.enabled?'natural':'current');
+            url.searchParams.set('texture',profile.texture?'on':'off');
             history.replaceState(null,'',url.href);
           };
         }
