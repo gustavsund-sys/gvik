@@ -1,8 +1,9 @@
+import {DRAFT_HOLES} from './zone-draft.js';
 // Server-only rules. No client-supplied scores or timestamps are trusted.
 export class ZoneError extends Error {constructor(code,message){super(message);this.code=code}}
 export function requireThat(condition,message,code='failed-precondition'){if(!condition)throw new ZoneError(code,message)}
 export const COURSE='pay-and-play', ADMIN='hJkbDc8jPkRD8xPmwQgzEJSlBwa2';
-export const DEFAULT_CONFIG={enabled:false,version:0,multipliers:[0,100,75,50,30,20,10],maxAccuracy:25,maxAge:20000,maxShot:350,minInterval:1800,classes:['Öppen'],courses:{[COURSE]:{name:'Pay & Play',holes:Array.from({length:9},(_,i)=>({number:i+1,tee:null,zones:[]}))}},competitions:[]};
+export const DEFAULT_CONFIG={enabled:false,version:0,multipliers:[0,100,75,50,30,20,10],maxAccuracy:25,maxAge:20000,maxShot:350,minInterval:1800,classes:['Öppen'],courses:{[COURSE]:{name:'Pay & Play',holes:DRAFT_HOLES}},competitions:[]};
 export const clone=x=>JSON.parse(JSON.stringify(x));
 export function distance(a,b){const r=Math.PI/180,df=(b.lat-a.lat)*r,dl=(b.lon-a.lon)*r;const h=Math.sin(df/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dl/2)**2;return 6371008.8*2*Math.asin(Math.sqrt(Math.min(1,h)))}
 const finite=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;

@@ -43,3 +43,9 @@ Topplistan använder ett sammansatt index med förberäknade period-, klass-, t�
 ## Test
 
 `cd functions && npm test` testar 36 spelarhål och 324 spelåtgärder, skippad incheckning, oberoende rollprojektion, GPS-validering och spårbara korrigeringar. Enhetsproven använder syntetiska koordinater och ingen produktionsdatabas. En faktisk mobiltestrunda med fyra verifierade testkonton behövs före publik öppning. Mobil GPS kan manipuleras och markörer kan samarbeta; varken GPS eller serverlogik är ett absolut bevis för bollposition.
+
+## Första zonförslaget från banans markeringar
+
+Den publika bankonfigurationen för Pay & Play (revision 1798018645745) innehåller 18 teeområden, åtta markerade fairways, nio greener, bunkrar samt alla nio längdaxlar. `scripts/build_zone_draft.py` genererar 45 cirklar och nio senior-tee-positioner, beräknade i en lokal meterprojektion. Förzonerna placeras i fairway med avstånd längs längdaxeln, radien begränsas av polygonens kant och markerade hinder. Greenens 500-poängszon använder en stor cirkel inuti den markerade greenpolygonen. Hål 5 saknar markerad fairway och de fyra förzonerna där följer längdaxeln; de är uttryckligen preliminära och behöver kontrolleras. Små radier och långa avstånd till första zonen behöver särskild kontroll på banan. Senior-tee är vald för den första versionen, inte Junior-tee. Ingen ny konfiguration aktiveras automatiskt.
+
+`dist/zone-preview.html` visar alla nio hål med cirklar på den befintliga Cesium-kartan, poäng, avstånd och granskningsnoteringar. `zone-admin.html` kan läsa in förslaget i ett osparat utkast; befintlig sparad konfiguration skrivs inte över. Den nya serverns avstängda standardkonfiguration innehåller zonförslaget om inget sparat dokument finns. Administratören måste granska och spara innan spelet öppnas.

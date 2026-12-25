@@ -42,3 +42,12 @@ test('stroke correction is traceable, denied after lock, other player cannot see
 test('GPS accuracy, stale location, and tee boundaries',()=>{
  const {g,step}=fixture();assert.throws(()=>step('a','tee',100));assert.throws(()=>apply(g,'a','tee',{position:{lat:0,lon:0,accuracy:100,capturedAt:4000}},4000,'x'));assert.throws(()=>apply(g,'a','tee',{position:pos(0,0)},50000,'x'));step('a','tee',0);assert.throws(()=>step('b','stroke'));assert.throws(()=>projection(g,'stranger'));
 });
+test('published course draft contains nine tees and all 45 targets, remains disabled',()=>{
+ const c=cleanConfig(clone(DEFAULT_CONFIG),0);
+ assert.equal(c.enabled,false);
+ const holes=c.courses[COURSE].holes;
+ assert.equal(holes.length,9);
+ assert.equal(holes.reduce((n,h)=>n+h.zones.length,0),45);
+ assert.equal(new Set(holes.flatMap(h=>h.zones.map(z=>z.id))).size,45);
+ for(const h of holes){assert.ok(h.tee);assert.deepEqual(h.zones.map(z=>z.points),[100,200,300,400,500]);assert.equal(h.zones.filter(z=>z.terminal).length,1);assert.equal(h.zones.at(-1).terminal,true)}
+});
