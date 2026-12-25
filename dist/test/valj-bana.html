@@ -89,6 +89,28 @@
       .upcoming{gap:10px}.feature{display:block;padding:18px;border-radius:16px}.feature svg{width:32px;height:32px;margin-bottom:8px}.feature h3{font-size:24px}
     }
     @media(max-width:360px){.brand{font-size:22px}#rounds{padding:8px}.feature{padding:12px}.feature h3{font-size:21px}}
+    .showcase{position:relative;touch-action:pan-y pinch-zoom;background:#103d31}
+    .showcase .slide[hidden]{display:none}
+    .showcase .slide{height:clamp(300px,30vw,388px);padding:24px 5% 48px;display:grid;align-content:center;color:#fffdf1}
+    .demo{position:relative;background:radial-gradient(ellipse at 77% 55%,#285d46,transparent 58%),#0b3329}
+    .demo h2{font:normal clamp(38px,4.7vw,62px)/1 var(--serif);letter-spacing:-.04em;margin:14px 0}
+    .hint{font-size:clamp(14px,1.35vw,17px)}
+    .hole-art{position:absolute;width:55%;height:100%;right:0;top:0;stroke:none}
+    .pager{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;border-radius:28px;background:#082a21cf;padding:0 6px}
+    .pager button{width:37px;height:40px;display:grid;place-items:center}
+    .pager button:before{content:'';height:8px;width:8px;border-radius:8px;background:#ffffff8c}
+    .pager [aria-pressed=true]:before{width:26px;background:#e2f5a3}
+    .pager .play:before{border:solid white;border-width:0 3px;width:4px;height:12px;background:none;border-radius:0;box-sizing:content-box}
+    .pager .paused:before{width:0;height:0;border:7px solid transparent;border-left:11px solid white;margin-left:9px}
+    @media(max-width:780px){
+      .showcase .slide{height:318px;align-content:end;padding:14px 6% 65px}
+      .showcase .demo{padding:0 8px 60px;text-align:center;background:radial-gradient(ellipse at 50% 30%,#285d46,transparent 65%)}
+      .hole-art{width:100%;height:164px;top:0}
+      .demo .place{display:none}
+      .demo h2{font-size:30px;margin:0 0 7px}
+      .hint{font-size:13px}
+    }
+    @media(prefers-reduced-motion:no-preference){.slide,.caption{animation:appear .38s ease-out}@keyframes appear{from{opacity:.3}to{opacity:1}}}
   </style>
 </head>
 <body>
@@ -113,12 +135,53 @@
   <main>
     <section class="clubs" aria-label="Golfklubbar">
       <article class="club">
-        <div class="landscape">
+        <section class="showcase" aria-label="Klubb och banguide" aria-roledescription="bildspel">
+          <div class="landscape slide">
           <img src="../assets/tee-club.webp" alt="" width="1800" height="600" fetchpriority="high">
           <p class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>Örebro</p>
           <h2>Örebro City Golf &amp; <br>Country Club</h2>
           <p class="facts"><span><svg aria-hidden="true"><use href="#flag"/></svg>3 banor</span><span>45 hål</span></p>
-        </div>
+
+          </div>
+          <div class="demo slide" hidden>
+            <svg class="hole-art" viewBox="-300 -160 600 320" aria-hidden="true">
+              <defs>
+                <pattern id="stripes" width="46" height="46" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="46" height="46" fill="#9cbd56"/><rect width="23" height="46" fill="#acc862"/></pattern>
+                <linearGradient id="turf" x2="1" y2="1"><stop stop-color="#759c4b"/><stop offset="1" stop-color="#305f38"/></linearGradient>
+                <path id="rough" d="M-250 46 Q-257 -5 -168 -24 C-98 -39 -57 -104 46 -88 S191 -156 242 -87 Q289 4 136 43 C46 64 10 126 -73 102 S-242 148 -250 46Z"/>
+                <g id="fir" stroke="none"><path fill="#213f2c" d="M-2 0v-17h4V0z"/><path fill="#164733" d="M0 -46L-10 -25H-6L-14 -14H-9L-17 -5H17L9 -14H14L6 -25H10Z"/><path fill="#44804b" d="M0 -46L-10 -25H-6L-14 -14H-9L-17 -5H0Z"/></g>
+              </defs>
+              <g id="ground" stroke="none">
+                <use href="#rough" y="12" fill="#284c35"/>
+                <use href="#rough" fill="url(#turf)" stroke="#a9c076" stroke-width="2"/>
+                <path fill="#80a849" d="M-216 42C-129 43 -114 -89 32 -60S145 -127 216 -81S171 5 106 -6C25 -17 50 51 -43 60S-120 44 -197 75Z"/>
+                <path fill="url(#stripes)" d="M-148 32C-113 -10 -78 -64 20 -47S105 -84 163 -69L166 -36C64 -39 56 24 -13 40S-163 59 -148 32"/>
+                <ellipse cx="176" cy="-55" rx="43" ry="29" fill="#d0df7c"/>
+                <path fill="#efdbab" d="M121 -68C110 -91 167 -104 149 -87S128 -58 121 -68M169 -15C192 -16 229 -48 215 -21S143 -8 169 -15M-90 60C-57 52 -21 71 -52 76S-118 68 -90 60"/>
+                <path fill="#397f82" stroke="#abd3a4" stroke-width="4" d="M-171 1C-130 -10 -99 -72 -54 -62S-94 -24 -111 -2S-204 24 -171 1Z"/>
+                <path stroke="#bce2cc" stroke-width="2" d="M-112 -20h18m-38 15h13m24 -36h22"/>
+                <rect x="-217" y="38" width="44" height="26" rx="6" fill="#bfd765"/>
+                <polyline id="route" stroke="#fff" stroke-dasharray="7 6" stroke-width="3"/>
+              </g>
+              <g id="woods"></g>
+              <g id="pin"><path d="M0 0v-47" stroke="white" stroke-width="3"/><path d="M0 -48l32 10L0 -27Z" fill="#ff643c" stroke="none"/></g>
+              <g id="measure" stroke="white" stroke-width="3">
+                <circle id="origin" r="7" fill="#f3cb51"/>
+                <g id="drag-point"><circle r="21" fill="#ffffff38" stroke-opacity=".6"/><circle r="10" fill="#163b2d"/>
+                  <rect x="-42" y="-62" width="84" height="34" rx="10" fill="#092d23" stroke="none"/>
+                  <text y="-39" text-anchor="middle" fill="white" stroke="none" style="font:600 19px system-ui"></text>
+                </g>
+              </g>
+            </svg>
+            <div class="caption"><p class="place">THE TEE CLUB</p><h2></h2><p class="hint"></p></div>
+          </div>
+          <div class="pager">
+            <button aria-label="Visa klubben" aria-pressed="true"></button>
+            <button aria-label="Visa olika vinklar" aria-pressed="false"></button>
+            <button aria-label="Visa ankarpunkter" aria-pressed="false"></button>
+            <button class="play" aria-label="Pausa bildspel"></button>
+          </div>
+        </section>
         <div class="courses">
           <h1>Välj bana</h1>
     <p style="text-align:center;color:#285642">TEST · Cesium 1.148.1</p>
@@ -172,6 +235,71 @@
       updateLinks();
     };
     updateLinks();
+  </script>
+  <script>
+  (()=>{
+    const root=document.querySelector('.showcase'),get=s=>root.querySelector(s);
+    const dots=[...root.querySelectorAll('[aria-pressed]')],play=get('.play');
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    const trees=[[-213,18],[-194,9],[-165,86],[-146,81],[-110,85],[-40,-73],[0,-72],[25,-68],[36,68],[62,55],[82,44],[115,24],[139,24],[226,-65],[232,-45]];
+    const woods=get('#woods');
+    for(const _ of trees){
+      const tree=document.createElementNS(woods.namespaceURI,'use');
+      tree.setAttribute('href','#fir');woods.append(tree);
+    }
+    function draw(t){
+      const measuring=index===2,angle=measuring?-.09:-.11+.54*Math.cos(t);
+      const c=Math.cos(angle),s=Math.sin(angle),k=measuring ? .88 : .7+.23*Math.cos(t);
+      const project=(x,y)=>[x*c-y*s,(x*s+y*c)*k+14];
+      const move=(el,xy,size=1)=>el.setAttribute('transform','translate('+xy+') scale('+size+')');
+      get('#ground').setAttribute('transform','matrix('+[c,k*s,-s,k*c,0,14]+')');
+      trees.forEach(([x,y],i)=>move(woods.children[i],project(x,y),.6+i%4*.11));
+      move(get('#pin'),project(176,-55));
+      if(!measuring)return;
+      const x=-35-56*Math.cos(t),y=-6+14*Math.cos(t);
+      get('#route').setAttribute('points','-195,51 '+x+','+y+' 176,-55');
+      move(get('#origin'),project(-195,51));
+      move(get('#drag-point'),project(x,y));
+      get('#measure text').textContent=Math.round(Math.hypot(x+195,y-51)*.91)+' m';
+    }
+    let index=0,playing=!reduced.matches,visible=true,startX,elapsed=0,last=0,frame;
+    function tick(now){
+      elapsed+=last?now-last:0;last=now;
+      if(elapsed>=6500)return show((index+1)%3);
+      if(index&&now-(tick.drawn||0)>32){draw(elapsed*Math.PI/3250);tick.drawn=now}
+      frame=requestAnimationFrame(tick);
+    }
+    function run(){
+      cancelAnimationFrame(frame);last=0;
+      play.classList.toggle('paused',!playing);
+      play.setAttribute('aria-label',playing?'Pausa bildspel':'Spela bildspel');
+      if(playing&&visible&&!document.hidden)frame=requestAnimationFrame(tick);
+    }
+    function show(i){
+      index=i;elapsed=0;
+      get('.landscape').hidden=i!==0;get('.demo').hidden=i===0;
+      dots.forEach((d,j)=>d.setAttribute('aria-pressed',j===i));
+      if(i){
+        get('.demo h2').innerHTML=i===1?'Se din bana<br>från en ny vinkel':'Planera ditt<br>nästa slag';
+        get('.hint').textContent=i===1?'Vrid och luta kartan i 3D.':'Dra i en ankarpunkt för att se avståndet.';
+        get('#measure').style.display=get('#route').style.display=i===2?'':'none';
+        draw(0);
+      }
+      run();
+    }
+    function select(i){show(i)}
+    dots.forEach((d,i)=>d.onclick=()=>select(i));
+    play.onclick=()=>{playing=!playing;run()};
+    root.addEventListener('pointerdown',e=>{startX=e.isPrimary&&!e.target.closest('button')?e.clientX:null});
+    root.addEventListener('pointerup',e=>{
+      if(startX!=null&&Math.abs(e.clientX-startX)>42)select((index+(e.clientX<startX?1:2))%3);
+      startX=null;
+    });
+    root.addEventListener('pointercancel',()=>startX=null);
+    document.addEventListener('visibilitychange',run);
+    new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;run()}).observe(root);
+    show(0);
+  })();
   </script>
   <script src="../score-engine.js?v=4"></script>
   <script>
