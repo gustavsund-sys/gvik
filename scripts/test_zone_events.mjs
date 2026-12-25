@@ -10,14 +10,14 @@ class Node{
  scrollIntoView(){this.scrolled=true}
  focus(){this.focused=true}
 }
-const ids={};for(const id of ['mode','event','create','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias'])ids[id]=new Node(['mode','event'].includes(id)?'select':'div');
+const ids={};for(const id of ['mode','event','create','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias','join','availability'])ids[id]=new Node(['mode','event'].includes(id)?'select':'div');
 const $=id=>ids[id];
 const options=(sel,values)=>sel.replaceChildren(...values.map(([value,text])=>({value,text})));
 const h=(tag,text,cls)=>Object.assign(new Node(tag,text),{className:cls});
 const info={enabled:true,competitions:[{id:'one',name:'Årsbästa',mode:'competition',className:'Öppen',allowPair:false},{id:'two',name:'Klubbmästerskap',mode:'championship',className:'Öppen',allowPair:false}]};
 const api={user:()=>({emailVerified:true})};
 const document={querySelectorAll:()=>[...ids['competition-events'].children,...ids['championship-events'].children].filter(x=>x.dataset?.eventChoice)};
-const ctx=vm.createContext({$,options,h,info,api,document,group:null,location:{}});
+const ctx=vm.createContext({$,options,h,info,api,document,group:null,location:{},profileName:'Gustav'});
 vm.runInContext(source.slice(source.indexOf('function syncEventSelection()'),source.indexOf('const storedPending')),ctx);
 ids.mode.value='competition';
 vm.runInContext('switchMode();renderEvents()',ctx);
@@ -27,6 +27,7 @@ assert.equal(ids['competition-events'].children[0].children[0].children[0].textC
 assert.equal(ids['championship-count'].textContent,'1 pågående');
 ids['championship-events'].children[0].onclick();
 assert.equal(ids.mode.value,'championship');assert.equal(ids.event.value,'two');assert.equal(ids.create.disabled,false);
-assert.equal(ids['championship-events'].children[0]['aria-pressed'],'true');assert.equal(ids.alias.focused,true);
+assert.equal(ids['championship-events'].children[0]['aria-pressed'],'true');assert.equal(ids.create.focused,true);
+ctx.profileName=null;vm.runInContext('renderEvents()',ctx);assert.equal(ids.create.disabled,true);assert.equal(ids.join.disabled,true);ids['competition-events'].children[0].onclick();assert.equal(ids.availability.scrolled,true);
 ctx.group={code:'ABCDEF'};vm.runInContext('renderEvents()',ctx);assert.equal(ids['active-events'].hidden,true);
 console.log('Active event categories, direct selection and group visibility verified');

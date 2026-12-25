@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
 
@@ -70,7 +70,6 @@ async function operation(req){
   const c=await config();requireThat(c.enabled,'ZoneGolf är ännu inte öppet.');
   const joinCode=String(d.code||'').trim().toUpperCase();
   if(op==='join')requireThat(validCode(joinCode),'Kontrollera gruppkoden.','invalid-argument');
-  const alias=String(d.alias||'').trim();requireThat(alias.length>0&&alias.length<=24,'Ange ett smeknamn.');
   if(op==='join')await chargeJoin(uid,now);
   // Retry with fresh random candidates on collision; never overwrite a group.
   for(let candidate=0;candidate<5;candidate++){
@@ -83,6 +82,9 @@ async function operation(req){
     throw new ZoneError('failed-precondition','Du är redan i en aktiv spelgrupp.');
    }
    const ref=groups.doc(code),snap=await tx.get(ref);
+   // Ignore any legacy client-supplied alias. The profile is authoritative.
+   const profile=(await tx.get(db.collection('members').doc(uid))).data();
+   const alias=profilePlayerName(profile);
    let g;
    if(op==='create'){
     if(snap.exists)throw new ZoneError('already-exists','Gruppkoden används redan.');

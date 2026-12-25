@@ -68,3 +68,9 @@ test('polygon scoring covers label points, foregreen hole excludes green, edge c
   assert.equal(foregreen.terminal,false);
  }
 });
+
+test('ZoneGolf uses the saved golf profile name only',async()=>{
+ const {profilePlayerName}=await import('./zone-core.js');
+ assert.equal(profilePlayerName({name:' Gustav ',displayName:'Annat'}),'Gustav');
+ for(const profile of [null,{}, {name:'  '},{name:123},{name:'x'.repeat(25)},{displayName:'Inte en golfprofil'}])assert.throws(()=>profilePlayerName(profile),/golfprofilen/);
+});

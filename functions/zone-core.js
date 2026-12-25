@@ -91,6 +91,12 @@ export function position(raw,config,now){
  requireThat(int(raw.capturedAt,now-config.maxAge,now+3000),'GPS-positionen är för gammal. Hämta en ny.','invalid-argument');
  return {lat:raw.lat,lon:raw.lon,accuracy:raw.accuracy,capturedAt:raw.capturedAt,at:now};
 }
+// A ZoneGolf name is captured from the verified member's saved golf profile.
+export function profilePlayerName(profile){
+ const name=typeof profile?.name==='string'?profile.name.trim():'';
+ requireThat(str(name,24),'Spara ditt spelnamn i golfprofilen under Mitt konto innan du spelar ZoneGolf.');
+ return name;
+}
 export function newGroup(code,uid,alias,mode,eventId,now){
  requireThat(['training','competition','championship'].includes(mode),'Ogiltigt spelläge.','invalid-argument');
  requireThat(str(alias,24),'Ange ett visningsnamn.','invalid-argument');
