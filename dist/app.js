@@ -56,7 +56,7 @@ let mapLabelLayout=[];
 let last=0;
 let cloudBuilderActive=false,cloudSaveTimer=null,cloudSavePending=false,cloudSaveInFlight=null;
 let cloudBaseConfig=null,cloudRevision=0;
-let gpsAxis=null,gpsRequestPending=false,gpsStatusTimer=null,preparedGpsPosition=null,gpsPreparePromise=null;
+let gpsAxis=null,gpsRequestPending=false,gpsStatusTimer=null;
 
 function status(message){ $('status').textContent=message; }
 function setHoleMenu(open){document.body.classList.toggle('hole-menu-open',open);$('hole-menu-toggle').setAttribute('aria-expanded',String(open));$('hole-menu-toggle').setAttribute('aria-label',open?'Stäng hålväljaren':'Öppna hålväljaren');requestAnimationFrame(()=>{if(viewer){viewer.resize();viewer.scene.requestRender();layoutMapLabels()}})}
@@ -445,11 +445,23 @@ function drawGpsAxis(){
 }
 function gpsStatus(message){status(message);document.body.classList.add('gps-status');clearTimeout(gpsStatusTimer);gpsStatusTimer=setTimeout(()=>document.body.classList.remove('gps-status'),5000)}
 function clearGpsAxis(message){gpsAxis=null;clearEntities(gpsAxisEntities);$('gps-axis-toggle').setAttribute('aria-pressed','false');$('gps-axis-toggle').setAttribute('aria-label','Visa GPS-avstånd till green');$('gps-axis-toggle').classList.remove('active');viewer?.scene.requestRender();if(message)gpsStatus(message)}
-const gpsOptions={enableHighAccuracy:true,timeout:15000,maximumAge:10000};
-function requestGpsPosition(){return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,gpsOptions))}
-function prepareGpsPermission(){if(!navigator.geolocation)return;gpsPreparePromise=requestGpsPosition().then(result=>(preparedGpsPosition={result,receivedAt:Date.now()},result)).catch(()=>null)}
 async function toggleGpsAxis(){
-  if(gpsAxis){clearGpsAxis('GPS-axeln togs bort.');return}if(gpsRequestPending)return;if(state.view==='overview'){gpsStatus('Välj ett hål innan du använder GPS-avstånd.');return}const requestedHole=state.view,greenArea=state.areas.find(area=>String(area.hole)===requestedHole&&area.type==='green');if(!greenArea){gpsStatus(`Greenområde saknas för hål ${requestedHole}.`);return}if(!navigator.geolocation){gpsStatus('GPS-position stöds inte av den här webbläsaren.');return}gpsRequestPending=true;$('gps-axis-toggle').classList.add('loading');gpsStatus('Hämtar din GPS-position…');try{let result=preparedGpsPosition&&Date.now()-preparedGpsPosition.receivedAt<15000?preparedGpsPosition.result:null;if(!result&&gpsPreparePromise&&!preparedGpsPosition)result=await gpsPreparePromise;if(!result)result=await requestGpsPosition();preparedGpsPosition={result,receivedAt:Date.now()};if(state.view!==requestedHole){gpsStatus('Hålet ändrades innan GPS-positionen hann hämtas. Tryck på GPS-knappen igen.');return}const point=[result.coords.longitude,result.coords.latitude];gpsAxis={hole:requestedHole,points:[point,areaCenter(greenArea.points)],accuracy:result.coords.accuracy};$('gps-axis-toggle').setAttribute('aria-pressed','true');$('gps-axis-toggle').setAttribute('aria-label','Ta bort GPS-avstånd till green');$('gps-axis-toggle').classList.add('active');drawGpsAxis();const distance=new C.EllipsoidGeodesic(C.Cartographic.fromDegrees(...gpsAxis.points[0]),C.Cartographic.fromDegrees(...gpsAxis.points[1])).surfaceDistance;gpsStatus(`GPS-avstånd till green: ${Math.round(distance)} m${Number.isFinite(result.coords.accuracy)?` · noggrannhet ±${Math.round(result.coords.accuracy)} m`:''}.`)}catch(error){gpsStatus(error.code===1?'Tillåt platsåtkomst för att visa GPS-avståndet.':error.code===3?'GPS-positionen tog för lång tid att hämta. Försök igen.':'GPS-positionen kunde inte hämtas.')}finally{gpsRequestPending=false;$('gps-axis-toggle').classList.remove('loading')}
+ if(gpsAxis){clearGpsAxis('GPS-axeln togs bort.');return}
+ if(gpsRequestPending)return;
+ if(state.view==='overview'){gpsStatus('Välj ett hål innan du använder GPS-avstånd.');return}
+ const requestedHole=state.view,greenArea=state.areas.find(area=>String(area.hole)===requestedHole&&area.type==='green');
+ if(!greenArea){gpsStatus(`Greenområde saknas för hål ${requestedHole}.`);return}
+ if(!navigator.geolocation){gpsStatus('GPS-position stöds inte av den här webbläsaren.');return}
+ gpsRequestPending=true;$('gps-axis-toggle').classList.add('loading');gpsStatus('Hämtar GPS-signal… Stå stilla.');
+ try{
+  const {measureGps,renderGpsProgress}=await import('./gps-measure.js?v=1');
+  const result=await measureGps({maxAccuracy:10,onProgress:p=>{gpsStatus('');renderGpsProgress($('status'),p)}});
+  if(state.view!==requestedHole){gpsStatus('Hålet ändrades under GPS-mätningen. Tryck på GPS-knappen igen.');return}
+  const point=[result.lon,result.lat];gpsAxis={hole:requestedHole,points:[point,areaCenter(greenArea.points)],accuracy:result.accuracy};
+  $('gps-axis-toggle').setAttribute('aria-pressed','true');$('gps-axis-toggle').setAttribute('aria-label','Ta bort GPS-avstånd till green');$('gps-axis-toggle').classList.add('active');drawGpsAxis();
+  const distance=new C.EllipsoidGeodesic(C.Cartographic.fromDegrees(...gpsAxis.points[0]),C.Cartographic.fromDegrees(...gpsAxis.points[1])).surfaceDistance;
+  gpsStatus(`GPS-avstånd till green: ${Math.round(distance)} m · uppskattad noggrannhet ±${Math.ceil(result.accuracy)} m · ${result.usedCount} mätningar.`);
+ }catch(error){gpsStatus(error.message||'GPS-positionen kunde inte hämtas.')}finally{gpsRequestPending=false;$('gps-axis-toggle').classList.remove('loading')}
 }
 function updateAxisWhileDragging(){
   const axis=state.axes[state.view];if(!axis)return;
@@ -768,7 +780,6 @@ if(navigator.modelContext?.registerTool) navigator.modelContext.registerTool({na
 applyUiMode('user');
 $('start-view-status').textContent=state.startView?'Mobilvy finns lokalt':'Ingen mobilvy sparad';
 $('desktop-start-view-status').textContent=state.desktopStartView?'Datorvy finns lokalt':'Ingen datorvy sparad';
-prepareGpsPermission();
 boot().then(()=>{if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
 
 $('player-controls-toggle').onclick=()=>{const panel=$('user-hole-controls'),collapsed=panel.classList.toggle('controls-collapsed'),button=$('player-controls-toggle');button.setAttribute('aria-expanded',String(!collapsed));button.setAttribute('aria-label',collapsed?'Visa tee-val':'Dölj tee-val');button.title=collapsed?'Visa tee-val':'Dölj tee-val'};

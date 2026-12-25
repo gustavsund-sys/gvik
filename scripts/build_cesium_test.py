@@ -56,6 +56,7 @@ firebase = replace(firebase,'\n});',"\n}, 'cesium-test');")
 write('courses-readonly.js',firebase)
 
 app=read('app.js')
+app=replace(app,'./gps-measure.js?v=1','../gps-measure.js?v=1')
 app=replace(app,"const builderEntry = query.get('builder')==='1'&&!query.has('test');", 'const builderEntry = false;')
 app=replace(app,"query.has('test') ? sessionStorage : localStorage", """{
   getItem: key => localStorage.getItem('gvik-lab:'+key),

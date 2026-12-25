@@ -55,17 +55,22 @@ let courseCache=null;
 function useGroup(g){if(!g){courseCache=null;return null}if(g.courseConfig)courseCache={code:g.code,version:g.configVersion,data:g.courseConfig};if(courseCache?.code===g.code&&courseCache.version===g.configVersion)g.course=courseCache.data.holes[g.hole-1];delete g.courseConfig;return g}
 function cachedVersion(){return courseCache?.code===group?.code?courseCache?.version:null}
 function persistPending(p){pending=p;try{if(p)sessionStorage.setItem('zonegolf-pending',JSON.stringify(p));else sessionStorage.removeItem('zonegolf-pending')}catch{}}
+async function measureRoundGps(){
+ notice('Hämtar GPS-signal… Stå stilla.');
+ const result=await api.gps({maxAccuracy:Math.min(10,group?.maxAccuracy??10),onProgress:p=>api.renderGpsProgress($('notice'),p)});
+ notice('GPS klar · uppskattad noggrannhet ±'+Math.ceil(result.accuracy)+' m. Registrerar…');return result;
+}
 async function action(op,data={},needsGps=false){
  return run(async()=>{
-  const uid=api.user()?.uid;
+  const uid=api.user()?.uid,code=group?.code,hole=group?.hole;
   if(pending&&(pending.uid!==uid||pending.code!==group.code||pending.hole!==group.hole))persistPending(null);
   if(pending&&pending.op!==op)throw Error('Ett anrop väntar på bekräftelse. Försök igen med samma knapp först.');
   if(!pending){
-   if(needsGps){notice('Hämtar GPS-position…');data.position=await api.gps()}
+   if(needsGps){data.position=await measureRoundGps();if(api.user()?.uid!==uid||group?.code!==code||group?.hole!==hole)throw Error('Rundan ändrades under GPS-mätningen. Försök igen.');}
    // Do not store coordinates in browser storage. Only an opaque receipt ID.
    persistPending({op,uid,code:group.code,hole:group.hole,requestId:api.reqid()});
-  }else if(needsGps){notice('Kontrollerar tidigare anrop och ny GPS-position…');data.position=await api.gps()}
-  try{const response=await api.call(op,{...data,code:group.code,hole:group.hole,requestId:pending.requestId,configVersion:cachedVersion()});persistPending(null);group=useGroup(response);render()}
+  }else if(needsGps){data.position=await measureRoundGps();if(api.user()?.uid!==uid||group?.code!==code||group?.hole!==hole)throw Error('Rundan ändrades under GPS-mätningen. Försök igen.');}
+  try{const response=await api.call(op,{...data,code:group.code,hole:group.hole,requestId:pending.requestId,configVersion:cachedVersion()});persistPending(null);group=useGroup(response);render();notice(needsGps?'GPS registrerad · uppskattad noggrannhet ±'+Math.ceil(data.position.accuracy)+' m.':'')}
   catch(e){if(!['functions/unavailable','functions/deadline-exceeded','functions/internal','functions/unknown'].includes(e.code))persistPending(null);throw e}
  });
 }
@@ -156,7 +161,7 @@ $('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{al
 $('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{alias:$('alias').value.trim(),code:$('join-code').value}));render()});
 $('join-code').value=new URL(location.href).searchParams.get('join')||'';
 try{
- api=await import('./zone-api.js?v=1');await api.ready();info=await api.call('public');
+ api=await import('./zone-api.js?v=2');await api.ready();info=await api.call('public');
  options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);options($('board-event'),[['','Alla tävlingar'],...info.competitions.map(x=>[x.id,x.name])]);if(info.competitions.some(e=>e.mode==='competition'))$('mode').value='competition';else if(info.competitions.some(e=>e.mode==='championship'))$('mode').value='championship';switchMode();renderEvents();
  api.watch(async u=>{generation++;group=null;renderKey='';if(!u?.emailVerified){$('availability').hidden=false;$('availability').replaceChildren(h('h2',info.enabled?'Logga in för att spela':'Kommer snart'),h('p',info.enabled?'Verifiera ditt konto innan du spelar ZoneGolf.':'Målzonerna behöver konfigureras och godkännas innan spelet öppnar.'));const a=h('a','Mitt konto');a.href='konto.html';$('availability').append(a);$('lobby').hidden=true;$('group').hidden=true}else{ $('alias').value='Golfare-'+u.uid.slice(-4);$('availability').textContent=info.enabled?'Välj spelläge':'Kommer snart – målzonerna är ännu inte publicerade.';await refresh();render()}renderEvents();$('admin-link').hidden=u?.uid!=='hJkbDc8jPkRD8xPmwQgzEJSlBwa2'});
 }catch(e){$('availability').textContent='Kommer snart – servern eller målzonerna är ännu inte tillgängliga.'}
