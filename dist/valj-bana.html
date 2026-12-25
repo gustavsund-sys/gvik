@@ -119,6 +119,26 @@
       .hint{font-size:13px}
     }
     @media(prefers-reduced-motion:no-preference){.slide,.caption{animation:appear .38s ease-out}@keyframes appear{from{opacity:.3}to{opacity:1}}}
+    .shortcuts,#find{display:flex;align-items:center;gap:10px}
+    #find{background:#103d31;color:white;font-size:14px;font-weight:650;min-height:46px;padding:0 18px;border-radius:32px}
+    #find:hover{background:#215843}
+    #find svg{color:#e2f5a3;width:20px}
+    #finder{padding:20px;top:9dvh;margin:0 auto;max-height:82dvh}
+    #query{display:block;width:100%;margin:16px 0;padding:13px;border:1px solid #b7c5b7;border-radius:12px;font:inherit;color:inherit}
+    #results a{display:flex;align-items:center;padding:13px 0;gap:10px;border-top:1px solid var(--border);font-weight:650;letter-spacing:-.4px}
+    #results a:hover{background:#e5eedc}
+    #results .course-mark{width:36px;height:36px}
+    #results small{display:block;color:#567065;font-weight:450}
+    #results .arrow{margin-left:auto;width:18px}
+    #results a[hidden]{display:none}
+    #club-label{font-size:14px;font-weight:600;margin:0 0 12px}
+    @media(max-width:520px){
+      header>div{height:auto;flex-direction:column;padding:12px 0;gap:10px}
+      .shortcuts{width:100%;gap:8px}
+      #find,#rounds{flex:1;justify-content:center;font-size:13px;gap:6px;min-height:44px;padding:0 6px}
+      #finder{padding:14px}
+      #results a{font-size:15px}
+    }
   </style>
 </head>
 <body>
@@ -138,7 +158,10 @@
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#103d31" stroke="none"/><path d="M21 33V9l15 5-15 6" stroke="#e2f5a3" fill="#e2f5a3"/><path stroke="#e2f5a3" d="M15 27c-13 5-4 12 11 10 16-2 17-11 0-11M9 35q4 6 18 5"/></svg>
       The Tee Club
     </div>
+    <div class="shortcuts">
+    <button id="find" type="button" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6" stroke-linecap="round"/></svg>Hitta bana</button>
     <button id="rounds" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h3m4 0h1m-8 4h3m4 0h1"/></svg>Mina ronder</button>
+    </div>
   </div></header>
   <main>
     <section class="clubs" aria-label="Golfklubbar">
@@ -224,6 +247,13 @@
       </div>
     </section>
   </main>
+  <dialog id="finder" aria-labelledby="finder-title">
+    <div class="dialog-head"><h2 id="finder-title">Hitta bana</h2><form method="dialog"><button aria-label="Stäng">×</button></form></div>
+    <input id="query" type="search" placeholder="Sök på bana, klubb eller ort" aria-label="Sök på bana, klubb eller ort" autocomplete="off" enterkeyhint="go" autofocus>
+    <p id="club-label"></p>
+    <nav id="results" aria-labelledby="club-label"></nav>
+    <p id="no-match" role="status" hidden>Ingen bana hittades. Prova ett annat sökord.</p>
+  </dialog>
   <dialog id="history" aria-labelledby="round-title">
     <div class="dialog-head"><h2 id="round-title">Mina ronder</h2><form method="dialog"><button aria-label="Stäng">×</button></form></div>
     <div class="history"></div>
@@ -322,6 +352,41 @@
     document.addEventListener('visibilitychange',run);
     new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;run()}).observe(root);
     show(0);
+  })();
+  </script>
+  <script>
+  (()=>{
+    const finder=document.getElementById('finder'),query=document.getElementById('query');
+    const results=document.getElementById('results'),label=document.getElementById('club-label');
+    const norm=value=>value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+    function filter(){
+      const words=query.value.trim().split(/\s+/).map(norm);
+      for(const row of results.children){
+        const haystack=norm(label.textContent+' '+row.textContent+' '+new URL(row.href).searchParams.get('course'));
+        row.hidden=!words.every(word=>haystack.includes(word));
+      }
+      label.hidden=!results.querySelector('a:not([hidden])');
+      document.getElementById('no-match').hidden=!label.hidden;
+    }
+    document.getElementById('find').onclick=()=>{
+      const nav=document.querySelector('.courses nav');
+      label.textContent=nav.getAttribute('aria-label');
+      results.replaceChildren(...Array.from(nav.querySelectorAll('a'),source=>{
+        const link=source.cloneNode(true);
+        link.removeAttribute('data-course');
+        return link;
+      }));
+      query.value='';filter();finder.showModal();
+    };
+    query.oninput=filter;
+    query.onkeydown=e=>{
+      if(e.key==='Escape'){e.preventDefault();finder.close();return}
+      if(e.key==='Enter'&&!e.isComposing){
+        e.preventDefault();
+        const matches=results.querySelectorAll('a:not([hidden])');
+        if(matches.length===1)matches[0].click();
+      }
+    };
   })();
   </script>
   <script src="score-engine.js?v=4"></script>
