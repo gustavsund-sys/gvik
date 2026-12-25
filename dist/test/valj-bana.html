@@ -3,39 +3,140 @@
 <head><meta name="robots" content="noindex">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0c2c24">
-  <title>Välj bana · Örebro City Golf</title>
+  <meta name="theme-color" content="#f7f7ef">
+  <title>The Tee Club · Golfklubbar, tävlingar och event</title>
+  <meta name="description" content="Välj bana, utforska banguiden och för score för hela bollen med The Tee Club.">
   <style>
-    :root{color-scheme:dark;font:16px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0c2c24;color:#f5f7f2}
+    :root{font:16px/1.45 system-ui,-apple-system,sans-serif;color:#103d31;background:#f7f7ef;--border:#daddcf;--serif:Georgia,'Times New Roman',serif}
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
-    main{width:min(100%,420px)}
-    .logo{display:block;width:94px;height:94px;object-fit:contain;margin:0 auto 24px}
-    h1{font-size:28px;line-height:1.15;letter-spacing:-.4px;margin:0 0 24px;text-align:center}
-    nav{display:grid;gap:10px}
-    a{display:flex;align-items:center;justify-content:space-between;gap:16px;text-decoration:none;color:#f5f7f2;background:#143b31;border:1px solid #ffffff30;border-radius:14px;min-height:74px;padding:14px 18px;font-size:17px;font-weight:650}
-    a:hover,a:active{border-color:#d8ed9c;background:#23483d}
-    a:focus-visible{outline:2px solid #d8ed9c;outline-offset:3px}
-    a small{display:block;font-weight:400;font-size:13px;color:#b6cbbf;margin-top:3px}
-    a .arrow{color:#d8ed9c;font-size:25px;line-height:1}
-    .builder-entry{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;color:#8aa99c;background:transparent;opacity:.38;cursor:pointer}
-    .builder-entry:hover,.builder-entry:focus-visible,.builder-entry[aria-pressed=true]{opacity:1;background:#143b31}
-    .builder-entry svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round}
-    @media(max-width:767px),(pointer:coarse){.builder-entry{display:none}}
+    body,h1,h2,h3,p{margin:0}
+    body{padding-bottom:max(48px,env(safe-area-inset-bottom))}
+    button,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+    button{border:0;background:none;padding:0}
+    :focus-visible{outline:3px solid #d87b30;outline-offset:3px}
+    svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+    header{border-bottom:1px solid var(--border);padding-top:env(safe-area-inset-top)}
+    header>div,main{width:min(1110px,91%);margin:auto}
+    header>div,.brand,#rounds,.place,.clubs nav a,.feature,.dialog-head,.history a{display:flex;align-items:center}
+    header>div,.dialog-head,.history a{justify-content:space-between}
+    header>div{height:84px}
+    .brand{gap:11px;font:bold 32px var(--serif);letter-spacing:-1.6px}
+    .brand svg{width:46px;height:46px}
+    #rounds{border:1px solid #b7c5b7;padding:11px 18px;border-radius:32px;gap:9px;font-size:14px;font-weight:650}
+    #rounds:hover,.history a:hover{background:#e5eedc}
+    main{margin-top:34px}
+    .club{border-radius:24px;overflow:hidden;background:#fff;border:1px solid var(--border);box-shadow:0 6px 16px #28403107}
+    .landscape{isolation:isolate;position:relative;background:#103d31;color:#fffdf1;display:grid;align-content:center;min-height:clamp(280px,29vw,372px);padding:36px 5%}
+    .landscape>img,.landscape::after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+    .landscape::after{content:'';background:linear-gradient(90deg,#06291dee,#06291db0 30%,transparent 68%);z-index:-1}
+    .place{font-size:12px;letter-spacing:2px;text-transform:uppercase;gap:7px;font-weight:700;color:#e3f2bf}
+    .place svg{width:17px}
+    .landscape h2{font:normal clamp(48px,5.6vw,78px)/.98 var(--serif);letter-spacing:-.045em;margin:19px 0 23px}
+    .facts{display:flex;align-items:center;gap:14px;font-size:15px;font-weight:500}
+    .facts span{display:inline-flex;align-items:center;gap:9px}
+    .facts span+span{border-left:1px solid #ffffff54;padding-left:14px}
+    .facts svg{width:19px}
+    .courses{padding:21px 3% 26px}
+    h1,.section-title{font-size:12px;text-transform:uppercase;letter-spacing:1.8px;font-weight:750;color:#506a60}
+    .clubs nav,.upcoming{display:grid;gap:14px}
+    .clubs nav{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:13px}
+    .clubs nav a{padding:16px;gap:14px;border:1px solid #dce3da;border-radius:16px;font-weight:650;font-size:17px;letter-spacing:-.45px}
+    .clubs nav a:hover{border-color:#467050;background:#f5f9ee}
+    .clubs nav small,.history small{display:block;color:#567065;letter-spacing:0;font-size:13px;font-weight:450;margin-top:3px}
+    .clubs nav .arrow{margin-left:auto;width:20px}
+    .course-mark{width:50px;height:50px;stroke:none}
+    .section-title{margin:32px 0 14px}
+    .upcoming{grid-template-columns:1fr 1fr}
+    .feature{position:relative;overflow:hidden;padding:28px 6%;border-radius:20px;background:#e2ead7;isolation:isolate;gap:20px}
+    .feature+article{background:#f1e8d5;color:#574327}
+    .feature h3,.dialog-head h2{font:normal 32px/1.1 var(--serif);letter-spacing:-1px}
+    .feature small{font-weight:550;font-size:13px;opacity:.8}
+    .feature svg{width:48px;height:48px;stroke-width:1.5}
+    .feature .lines{position:absolute;width:55%;height:180%;right:-10%;bottom:-40%;opacity:.18;z-index:-1;stroke-width:.7}
+    dialog{border:0;border-radius:22px;padding:24px;width:min(440px,93vw);max-height:85dvh;color:inherit;background:#f7f7ef}
+    dialog::backdrop{background:#021e19a8}
+    dialog p{margin:18px 0 0}
+    .dialog-head button{width:44px;height:44px;font-size:26px}
+    .history a{padding:14px 6px;border-bottom:1px solid var(--border);gap:10px;font-weight:650}
+    .history a span:last-child{font-size:13px}
+    .builder-entry{position:fixed;right:12px;bottom:12px;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#f7f7ef;color:#547065;opacity:.75}
+    .builder-entry:hover,.builder-entry[aria-pressed=true]{background:#103d31;color:white;opacity:1}
+    @media(max-width:950px) and (hover:none) and (pointer:coarse){.builder-entry{display:none}}
+    @media(max-width:940px){.course-mark{width:38px;height:38px}.clubs nav a{padding:12px;gap:8px;font-size:15px}.clubs nav{gap:8px}}
+    @media(max-width:780px){
+      header>div{height:68px}.brand{font-size:25px;gap:7px;letter-spacing:-1.2px}.brand svg{width:35px;height:35px}
+      #rounds{padding:9px 12px;font-size:13px;gap:6px;min-height:44px}#rounds svg{width:18px}
+      main{margin-top:18px}.club{border-radius:19px}.clubs nav{grid-template-columns:1fr}
+      .landscape{min-height:250px;padding:25px 22px;align-content:end}.landscape>img{object-position:68% 50%}
+      .landscape::after{background:linear-gradient(30deg,#04291dfa,transparent 83%),linear-gradient(90deg,#06291d70,transparent 90%)}
+      .landscape h2{font-size:clamp(38px,11vw,55px);margin:10px 0 16px}.place{font-size:10px}.facts{font-size:13px}
+      .courses{padding:16px}.clubs nav a{padding:9px 12px;font-size:16px;gap:12px;border-radius:12px}.clubs nav small{margin-top:0}
+      .clubs nav{margin-top:10px}.section-title{margin:22px 0 12px}
+      .upcoming{gap:10px}.feature{display:block;padding:18px;border-radius:16px}.feature svg{width:32px;height:32px;margin-bottom:8px}.feature h3{font-size:24px}
+    }
+    @media(max-width:360px){.brand{font-size:22px}#rounds{padding:8px}.feature{padding:12px}.feature h3{font-size:21px}}
   </style>
 </head>
 <body>
+  <svg style="position:absolute;width:0;height:0" aria-hidden="true">
+    <defs>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+      <symbol id="flag" viewBox="0 0 24 24"><path d="M7 20V3l13 4-13 5M4 17q-7 5 6 5t2-6"/></symbol>
+      <symbol id="contour" viewBox="0 0 220 160">
+        <path id="curve" d="M0 180Q30 100 74 105C170 115 63 23 212 -8"/>
+        <g id="band"><use href="#curve"/><use href="#curve" x="9"/><use href="#curve" x="18"/><use href="#curve" x="27"/><use href="#curve" x="36"/></g>
+        <use href="#band" x="45"/><use href="#band" x="90"/>
+      </symbol>
+    </defs>
+  </svg>
+  <header><div>
+    <div class="brand">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#103d31" stroke="none"/><path d="M21 33V9l15 5-15 6" stroke="#e2f5a3" fill="#e2f5a3"/><path stroke="#e2f5a3" d="M15 27c-13 5-4 12 11 10 16-2 17-11 0-11M9 35q4 6 18 5"/></svg>
+      The Tee Club
+    </div>
+    <button id="rounds" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h3m4 0h1m-8 4h3m4 0h1"/></svg>Mina ronder</button>
+  </div></header>
   <main>
-    <img class="logo" src="../assets/orebro-city-golf-logo.png" alt="Örebro City Golf & Country Club">
-    <h1>Välj bana</h1>
-    <p style="text-align:center;color:#dbef99">TEST · Cesium 1.148.1</p>
+    <section class="clubs" aria-label="Golfklubbar">
+      <article class="club">
+        <div class="landscape">
+          <img src="../assets/tee-club.webp" alt="" width="1800" height="600" fetchpriority="high">
+          <p class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>Örebro</p>
+          <h2>Gustavsviks<br>golfklubb</h2>
+          <p class="facts"><span><svg aria-hidden="true"><use href="#flag"/></svg>3 banor</span><span>45 hål</span></p>
+        </div>
+        <div class="courses">
+          <h1>Välj bana</h1>
+    <p style="text-align:center;color:#285642">TEST · Cesium 1.148.1</p>
     <p style="text-align:center">Testrundor sparas bara i den här webbläsaren. Du kan byta motor direkt på kartan.</p>
-    <nav aria-label="Välj bana">
-      <a data-course="gustavsvik" href="./?course=gustavsvik"><span>Gustavsviksbanan<small>18 hål</small></span><span class="arrow" aria-hidden="true">›</span></a>
-      <a data-course="mosjobanan" href="./?course=mosjobanan"><span>Mosjöbanan<small>18 hål</small></span><span class="arrow" aria-hidden="true">›</span></a>
-      <a data-course="pay-and-play" href="./?course=pay-and-play"><span>Pay &amp; Play<small>9 hål</small></span><span class="arrow" aria-hidden="true">›</span></a>
-    </nav>
+          <nav aria-label="Gustavsviks golfklubb">
+            <a data-course="gustavsvik" href="./?course=gustavsvik"><svg class="course-mark" viewBox="0 0 48 48" aria-hidden="true" style="border-radius:50%;background:#dce8c8"><path fill="#377352" d="M9 39Q-2 24 19 16T40 8L36 24Q22 26 19 43Z"/><ellipse cx="30" cy="11" rx="9" ry="6" fill="#90bd6c"/><ellipse cx="9" cy="15" rx="6" ry="3" fill="#fff5cf"/></svg><span>Gustavsviksbanan<small>18 hål</small></span><svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a data-course="mosjobanan" href="./?course=mosjobanan"><svg class="course-mark" viewBox="0 0 48 48" aria-hidden="true" style="border-radius:50%;background:#c7e2dd"><path fill="#4a9076" d="M0 12Q18 19 12 33T28 50H0Z"/><path fill="#447d59" d="M24 50Q10 32 28 24T30 0H50V50Z"/><ellipse cx="31" cy="15" rx="11" ry="7" fill="#a5ce80"/><path fill="#ffecc6" d="M38 27q-7 5-3 8t7-7Z"/></svg><span>Mosjöbanan<small>18 hål</small></span><svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a data-course="pay-and-play" href="./?course=pay-and-play"><svg class="course-mark" viewBox="0 0 48 48" aria-hidden="true" style="border-radius:50%;background:#f1e4bc"><path fill="#729457" d="M0 30Q15 16 38 22T50 48H0Z"/><ellipse cx="26" cy="28" rx="16" ry="8" fill="#b5cf7a"/><path stroke="#174432" stroke-width="1.7" d="M25 29V8"/><path fill="#bf502a" d="M26 8v9l13-5Z"/></svg><span>Pay &amp; Play<small>9 hål</small></span><svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
+          </nav>
+        </div>
+      </article>
+    </section>
+    <section aria-labelledby="upcoming">
+      <h2 class="section-title" id="upcoming">På gång i The Tee Club</h2>
+      <div class="upcoming">
+        <article class="feature">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 5h24c0 14-4 24-12 24S12 19 12 5ZM12 10H5q0 12 12 13m19-13h7q0 12-12 13M21 29l-1 8m7-8 1 8m-12 0h16l2 6H14Z"/><path fill="currentColor" d="m24 10 1.8 4 4.2.6-3 3 .7 4.2-3.7-2-3.7 2 .7-4.2-3-3 4.2-.6Z" stroke="none"/></svg>
+          <div><h3>Tävlingar</h3><small>Kommer snart</small></div>
+          <svg class="lines" aria-hidden="true"><use href="#contour"/></svg>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="8" width="38" height="34" rx="5"/><path d="M5 17h38M15 4v8M33 4v8M15 36V21l12 4-12 5M29 36h7m-5-6h5"/></svg>
+          <div><h3>Event</h3><small>Kommer snart</small></div>
+          <svg class="lines" aria-hidden="true"><use href="#contour"/></svg>
+        </article>
+      </div>
+    </section>
   </main>
+  <dialog id="history" aria-labelledby="round-title">
+    <div class="dialog-head"><h2 id="round-title">Mina ronder</h2><form method="dialog"><button aria-label="Stäng">×</button></form></div>
+    <div class="history"></div>
+  </dialog>
   
   <script>
     const current=new URL(location.href);
@@ -56,6 +157,40 @@
       updateLinks();
     };
     updateLinks();
+  </script>
+  <script src="../score-engine.js?v=4"></script>
+  <script>
+    const historyPanel=document.getElementById('history');
+    const labMode=true;
+    const roundKey=(labMode?'gvik-lab:':'')+'gvik-rounds-v1';
+    document.getElementById('rounds').onclick=()=>{
+      const list=historyPanel.querySelector('.history');
+      list.replaceChildren();
+      try{
+        const storage=!labMode&&current.searchParams.has('test')?sessionStorage:localStorage;
+        const saved=JSON.parse(storage.getItem(roundKey))?.rounds||{};
+        const links=[...document.querySelectorAll('[data-course]')];
+        const rows=Object.entries(saved).filter(([id,e])=>GvikScore.validCode(id)&&GvikScore.valid(e?.r));
+        rows.reverse().sort(([,a],[,b])=>Number(a.r.f)-Number(b.r.f)||b.r.d-a.r.d);
+        for(const [code,{r}] of rows){
+          const course=links.find(a=>a.dataset.course===r.c);
+          if(!course)continue;
+          const link=document.createElement('a'),title=document.createElement('span'),sub=document.createElement('small'),status=document.createElement('span');
+          const target=new URL(course.href);
+          target.searchParams.delete('builder');
+          target.hash='scorekort';
+          link.href=target.href;
+          link.onclick=()=>{try{sessionStorage.setItem(roundKey+'-open',code)}catch{}};
+          title.textContent=GvikScore.courses[r.c].name;
+          const count=1+(r.players?.length||0);
+          sub.textContent=new Date(r.d*86400000).toLocaleDateString('sv-SE',{timeZone:'UTC'})+' · '+(count>1?count+' spelare':GvikScore.stats(r).score+' p');
+          status.textContent=r.f?'Avslutad ›':'Pågår ›';
+          title.append(sub);link.append(title,status);list.append(link);
+        }
+        if(!list.children.length)list.innerHTML='<p>Du har inga sparade ronder på den här enheten. Välj en bana och tryck på Starta runda för att börja spela.</p>';
+      }catch{list.innerHTML='<p>Det gick inte att läsa sparade ronder på den här enheten.</p>'}
+      historyPanel.showModal();
+    };
   </script>
 </body>
 </html>

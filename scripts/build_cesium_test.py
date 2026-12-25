@@ -34,9 +34,11 @@ if len(versions)!=2 or versions[0]!=versions[1]:
 for page,version in [('baseline.html','1.133.0'),('index.html','1.148.1')]:
     write(page,html.replace('cesium@'+versions[0]+'/', 'cesium@'+version+'/'))
 chooser = replace(read('valj-bana.html'),'src="assets/','src="../assets/')
+chooser = replace(chooser,'const labMode=false;', 'const labMode=true;')
+chooser = replace(chooser,'src="score-engine.js','src="../score-engine.js')
 chooser = replace(chooser,'<head>', '<head><meta name="robots" content="noindex">')
 chooser = replace(chooser,'<h1>Välj bana</h1>', '''<h1>Välj bana</h1>
-    <p style="text-align:center;color:#dbef99">TEST · Cesium 1.148.1</p>
+    <p style="text-align:center;color:#285642">TEST · Cesium 1.148.1</p>
     <p style="text-align:center">Testrundor sparas bara i den här webbläsaren. Du kan byta motor direkt på kartan.</p>''')
 chooser = re.sub(r'<!-- builder-entry-start -->.*?<!-- builder-entry-end -->', '', chooser, flags=re.S)
 write('valj-bana.html',chooser)
@@ -115,7 +117,7 @@ write('object-builder.js',read('object-builder.js').replace("'models/","'../mode
 write('buildings.js',replace(read('buildings.js'),"'models/","'../models/"))
 write('tutorial.js',replace(read('tutorial.js'),'localStorage.', 'store.'))
 
-score=read('score-ui.js')
+score=replace(read('score-ui.js'),"const openKey=key+'-open'","const openKey='gvik-lab:'+key+'-open'")
 score=section(score,'  const local=', '  let cache=', '  const local=store;\n')
 score=section(score,'  const api=', '  function persist()', '')
 score=section(score,'  const refreshButton=', '  function markDirty(', """  function syncLabel(){return storageOK?'Testrond · Sparad i den här webbläsaren':'Lokal lagring kunde inte sparas'}

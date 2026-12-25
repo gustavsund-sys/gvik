@@ -388,5 +388,13 @@
   dialog.addEventListener('cancel',e=>{if(!allowClose())e.preventDefault()});
   new MutationObserver(updateButton).observe($('map-title'),{childList:true,subtree:true});
   window.addEventListener('online',sync);window.addEventListener('focus',sync);setInterval(sync,30000);
+  if(location.hash==='#scorekort'){
+    const openKey=key+'-open';
+    let code;
+    try{code=sessionStorage.getItem(openKey);sessionStorage.removeItem(openKey)}catch{}
+    history.replaceState(null,'',location.pathname+location.search);
+    if(cache.rounds[code]?.r.c===course){activate(code);open('card')}
+    else open('home');
+  }
   updateButton();void sync();
 })();
