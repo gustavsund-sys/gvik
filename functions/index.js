@@ -2,15 +2,15 @@ import {initializeApp} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
-import {randomBytes,randomInt,createHash} from 'node:crypto';
+import {randomInt,createHash} from 'node:crypto';
 import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+
+import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
 
 initializeApp();const db=getFirestore(),configRef=db.doc('zonegolf_config/current');
 const groups=db.collection('zonegolf_groups'),members=db.collection('zonegolf_members'),attempts=db.collection('zonegolf_attempts'),board=db.collection('zonegolf_leaderboard');
 const region='europe-west1';
 const key=(...parts)=>createHash('sha256').update(parts.join('\x00')).digest('hex');
-const groupCode=()=>randomBytes(8).toString('hex').toUpperCase();
-const validCode=x=>typeof x==='string'&&/^[0-9A-F]{16}$/.test(x);
 const validReq=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/i.test(x);
 function auth(req,admin=false){const uid=req.auth?.uid;requireThat(uid&&(admin?uid===ADMIN:req.auth.token.email_verified===true),admin?'Endast tävlingsledningen.':'Logga in med verifierad e-post.','permission-denied');return uid}
 async function config(){return (await configRef.get()).data()||clone(DEFAULT_CONFIG)}
@@ -20,6 +20,16 @@ function writeBoard(tx,g){
  // Rows exist only for full approved/corrected rounds; edits replace/remove rows.
  const rows=leaderboardRows(g);for(const m of g.members){const ref=board.doc(key(g.code,m.uid)),row=rows.find(x=>x.uid===m.uid);
   if(row)tx.set(ref,row);else tx.delete(ref)}
+}
+// Keep failed join attempts outside the membership transaction, so a failed
+// lookup cannot roll back its quota. Only joins incur these extra operations.
+async function chargeJoin(uid,now){
+ const ref=db.collection('zonegolf_join_limits').doc(key(uid));
+ await db.runTransaction(async tx=>{
+  const snap=await tx.get(ref),next=nextJoinQuota(snap.data(),now);
+  requireThat(next,'För många anslutningsförsök. Försök igen om några minuter.','resource-exhausted');
+  tx.set(ref,next);
+ });
 }
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
@@ -58,11 +68,14 @@ async function operation(req){
  }
  if(op==='create'||op==='join'){
   const c=await config();requireThat(c.enabled,'ZoneGolf är ännu inte öppet.');
-  const code=op==='create'?groupCode():String(d.code||'').trim().toUpperCase();
-  requireThat(validCode(code),'Kontrollera gruppkoden.','invalid-argument');
+  const joinCode=String(d.code||'').trim().toUpperCase();
+  if(op==='join')requireThat(validCode(joinCode),'Kontrollera gruppkoden.','invalid-argument');
   const alias=String(d.alias||'').trim();requireThat(alias.length>0&&alias.length<=24,'Ange ett smeknamn.');
-  // A member's current group pointer is serialized with group membership.
-  return db.runTransaction(async tx=>{
+  if(op==='join')await chargeJoin(uid,now);
+  // Retry with fresh random candidates on collision; never overwrite a group.
+  for(let candidate=0;candidate<5;candidate++){
+   const code=op==='create'?groupCode():joinCode;
+   try{return await db.runTransaction(async tx=>{
    const pointer=await tx.get(members.doc(uid));
    const previous=pointer.exists?(await tx.get(groups.doc(pointer.data().code))).data():null;
    if(previous&&['lobby','active'].includes(previous.state)) {
@@ -72,12 +85,14 @@ async function operation(req){
    const ref=groups.doc(code),snap=await tx.get(ref);
    let g;
    if(op==='create'){
-    requireThat(!snap.exists,'Försök igen.','aborted');
+    if(snap.exists)throw new ZoneError('already-exists','Gruppkoden används redan.');
     if(d.mode!=='training')requireThat(openEvent(c,d.eventId,d.mode,now),'Välj en öppen tävling.');
     g=newGroup(code,uid,alias,d.mode,d.eventId,now);
    }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();requireThat(g.mode!=='training','Träning spelas individuellt.');joinGroup(g,uid,alias)}
    g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code});return projection(g,uid,false,d.configVersion);
-  });
+   });}catch(e){if(op!=='create'||!(e instanceof ZoneError)||e.code!=='already-exists')throw e}
+  }
+  throw new ZoneError('resource-exhausted','Kunde inte skapa en unik gruppkod. Försök igen.');
  }
  requireThat(validCode(d.code),'Ogiltig gruppkod.','invalid-argument');
  const ref=groups.doc(d.code);
@@ -91,7 +106,6 @@ async function operation(req){
   requireThat(snapshot.exists,'Gruppen finns inte.','not-found');const g=snapshot.data();
   const prior=g.receipts?.[receiptKey];
   if(prior){requireThat(prior===op,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
-  requireThat(admin||g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
   g.receipts??={};
   requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
   g.receipts[receiptKey]=op;
