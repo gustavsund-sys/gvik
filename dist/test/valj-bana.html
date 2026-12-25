@@ -139,6 +139,8 @@
       #finder{padding:14px}
       #results a{font-size:15px}
     }
+    .member-link{font-size:14px;font-weight:650;padding:8px 12px;border:1px solid #b7c5b7;border-radius:32px;white-space:nowrap;margin-left:auto;margin-right:12px}
+    @media(max-width:680px){header>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.brand{justify-self:start}.member-link{margin:0;font-size:12px;padding:8px 10px}.shortcuts{grid-column:1/-1}}
   </style>
 </head>
 <body>
@@ -158,6 +160,7 @@
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#103d31" stroke="none"/><path d="M21 33V9l15 5-15 6" stroke="#e2f5a3" fill="#e2f5a3"/><path stroke="#e2f5a3" d="M15 27c-13 5-4 12 11 10 16-2 17-11 0-11M9 35q4 6 18 5"/></svg>
       The Tee Club
     </div>
+    
     <div class="shortcuts">
     <button id="find" type="button" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6" stroke-linecap="round"/></svg>Hitta bana</button>
     <button id="rounds" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h3m4 0h1m-8 4h3m4 0h1"/></svg>Mina ronder</button>
@@ -252,10 +255,12 @@
   <dialog id="history" aria-labelledby="round-title">
     <div class="dialog-head"><h2 id="round-title">Mina ronder</h2><form method="dialog"><button aria-label="Stäng">×</button></form></div>
     <div class="history"></div>
+    
   </dialog>
   
   <script>
     const current=new URL(location.href);
+    if(current.searchParams.has("test"))document.querySelectorAll(".member-link, #history a[href='konto.html']").forEach(a=>a.hidden=true);
     const gear=document.getElementById('builder-entry');
     let editing=false;
     function updateLinks(){

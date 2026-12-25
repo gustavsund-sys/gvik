@@ -163,7 +163,9 @@
     const e=entry();
     let body='';
     if(panel==='start'||panel==='add'){
-      const prefs=cache.prefs[course]||{g:'m',h:180,t:Object.keys(C[course].m).at(-1)};
+      let prefs=cache.prefs[course]||{g:'m',h:180,t:Object.keys(C[course].m).at(-1)};
+      const profile=window.TeeMember?.profile;
+      if(profile&&!adding) prefs={name:profile.name,h:profile.h,g:profile.g,t:profile.tees[course]||prefs.t};
       return setup(adding?[{...prefs,name:''}]:[{...prefs,name:prefs.name||''}]);
     }
     if(panel==='home'){
@@ -217,7 +219,7 @@
   function setScore(s){const r=roster(data())[player];r.s=r.s.slice(0,hole-1)+s+r.s.slice(hole);change()}
   function showMessage(s){message=s;const el=content.querySelector('.score-message');if(el)el.textContent=s}
   function unusedCode(){let code;do{code=E.randomCode()}while(cache.rounds[code]);return code}
-  function newRound(r,closeCodes=[]){const code=unusedCode();for(const old of closeCodes)finishRound(old);cache.rounds[code]={r,base:0,stamp:1,dirty:true};activate(code);void sync();open('code')}
+  function newRound(r,closeCodes=[]){const code=unusedCode();for(const old of closeCodes)finishRound(old);cache.rounds[code]={r,base:0,stamp:1,dirty:true,...(window.TeeMember?.uid?{memberUid:window.TeeMember.uid}:{})};activate(code);void sync();open('code')}
   async function image(){
     const r=data(),c=document.createElement('canvas');c.width=1000;c.height=640;const ctx=c.getContext('2d');ctx.fillStyle='#10352b';ctx.fillRect(0,0,1000,640);ctx.fillStyle='#d5ee89';ctx.font='bold 30px system-ui';ctx.fillText('ÖREBRO CITY GOLF & CC',60,85);ctx.fillStyle='#fff';ctx.font='bold 46px system-ui';ctx.fillText(C[r.c].name,60,155);ctx.font='28px system-ui';ctx.fillText('Din rundkod · '+date(r.d),60,225);ctx.font='bold 51px monospace';ctx.fillText(pretty(chosen),60,330,880);ctx.font='28px system-ui';ctx.fillText(r.players?.length?roster(r).length+' spelare · '+completed(r)+' hål spelade':'HCP '+E.formatHcp(r.h)+' · '+E.teeLabel(r.t)+' · '+E.stats(r).score+' poäng',60,415);ctx.font='24px system-ui';ctx.fillText('Spara koden privat. Den ger tillgång till rundan.',60,500);ctx.fillText(entry().base&&!entry().dirty?'Sparad på servern':'Sparad lokalt – synkning krävs',60,545);ctx.fillText('gustavsund-sys.github.io/gvik/',60,590);const filename='rundkod-'+chosen+'.png';
     // Encode synchronously so the native share sheet can open within the button's user gesture.

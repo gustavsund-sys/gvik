@@ -64,6 +64,32 @@ service cloud.firestore {
         && keepPlayers();
       allow list, delete: if false;
     }
+    // Verified members: private golf profile and round-code references.
+    match /members/{uid} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true;
+      }
+      function validProfile() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name','h','g','tees']) && d.keys().hasAll(['name','h','g','tees'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 24
+          && d.h is int && d.h >= -40 && d.h <= 540 && d.g in ['m','w']
+          && d.tees is map && d.tees.keys().hasOnly(['gustavsvik','mosjobanan','pay-and-play'])
+          && d.tees.get('gustavsvik','') in ['', '40','47','54']
+          && d.tees.get('mosjobanan','') in ['', '42','49','54','60','65']
+          && d.tees.get('pay-and-play','') in ['', 'senior','knatte'];
+      }
+      allow get, delete: if owner();
+      allow create, update: if owner() && validProfile();
+      match /savedRounds/{code} {
+        function validReference() {
+          return code.matches('([0-9A-HJKMNP-TV-Z]{6}|[0-9A-HJKMNP-TV-Z]{20})')
+            && request.resource.data.keys().hasOnly(['saved']) && request.resource.data.saved == true;
+        }
+        allow read, delete: if owner();
+        allow create, update: if owner() && validReference();
+      }
+    }
     match /{document=**} {
       allow read, write: if false;
     }
