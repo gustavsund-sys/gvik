@@ -234,7 +234,7 @@ export function projection(g,uid,admin=false,configVersion=null){
  if(admin)return clone(g);
  requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
  const {code,mode,state,hole,maximum,event,members,owner}=g;
- const out={code,mode,state,hole,maximum,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias})),host:owner===uid};
+ const out={code,mode,state,hole,maximum,courseId:event?.course||COURSE,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias})),host:owner===uid};
  if(!g.config)return out;
  out.configVersion=g.config.version;if(configVersion!==g.config.version)out.courseConfig=g.config.courses[COURSE];out.maxAccuracy=g.config.maxAccuracy;
  const h=g.players[uid].holes[hole-1],target=g.markers[uid],marked=target?g.players[target].holes[hole-1]:null;

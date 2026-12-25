@@ -8,7 +8,7 @@ assert.ok(!html.includes('PAY &amp; PLAY · NY SPELFORM'));
 assert.ok(html.includes('class="zone-slide slide"'));
 assert.ok(!read('test/valj-bana.html').includes('home-zone-events.js'));
 assert.ok(!read('test/valj-bana.html').includes('class="zone-slide slide"'));
-assert.ok(read('zone-page.js').includes("searchParams.get('event')"));
+assert.ok(read('zone-page.js').includes("params.get('event')"));
 class N{
  constructor(){this.children=[];this.textContent='';this.attrs={};this.hidden=false;this.classList={toggle(){}};this.style={}}
  append(...args){this.children.push(...args)}replaceChildren(...args){this.children=args}
@@ -17,12 +17,13 @@ class N{
 const status=new N(),root=new N();
 const context={document:{getElementById:id=>id==='home-zone-status'?status:root,createElement:()=>new N()},URLSearchParams,location:{search:''},AbortController,setTimeout,clearTimeout,fetch:async(url,settings)=>{
  assert.match(url,/zoneGolf$/);assert.equal(JSON.parse(settings.body).data.op,'public');assert.equal(settings.credentials,'omit');
- return {ok:true,json:async()=>({result:{enabled:true,competitions:[{id:'one',name:'Årsbästa',mode:'competition',className:'Öppen'},{id:'two',name:'Klubbmästerskap',mode:'championship',className:'Öppen'}]}})}
+ return {ok:true,json:async()=>({result:{enabled:true,courses:[{id:'abc',name:'Bana Test',club:'Klubb Test'}],competitions:[{course:'abc',id:'one',name:'Årsbästa',mode:'competition',className:'Öppen'},{id:'two',name:'Klubbmästerskap',mode:'championship',className:'Öppen'}]}})}
 }};
 await vm.runInNewContext(read('home-zone-events.js'),context);
 assert.equal(status.textContent,'2 pågående tävlingar');assert.equal(root.children.length,2);
 assert.equal(root.children[0].href,'zonegolf.html?event=one');assert.equal(root.children[0].children[0].children[0].textContent,'Årsbästa');
-assert.match(root.children[1].children[0].children[1].textContent,/Mästerskap/);
+assert.match(root.children[1].children[0].children[2].textContent,/Mästerskap/);
+assert.equal(root.children[0].children[0].children[1].textContent,'Bana Test · Klubb Test');
 context.fetch=async()=>({ok:true,json:async()=>({result:{enabled:false,competitions:[]}})});
 await vm.runInNewContext(read('home-zone-events.js'),context);assert.match(status.textContent,/Inga aktiva/);
 context.fetch=async()=>{throw Error('offline')};await vm.runInNewContext(read('home-zone-events.js'),context);assert.match(status.textContent,/Kunde inte/);

@@ -9,6 +9,7 @@ import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
 
 initializeApp();const db=getFirestore(),configRef=db.doc('zonegolf_config/current');
 const groups=db.collection('zonegolf_groups'),members=db.collection('zonegolf_members'),attempts=db.collection('zonegolf_attempts'),board=db.collection('zonegolf_leaderboard');
+const venues={[COURSE]:{id:COURSE,club:'Örebro City Golf & Country Club',name:'Pay & Play'}};
 const region='europe-west1';
 const key=(...parts)=>createHash('sha256').update(parts.join('\x00')).digest('hex');
 const validReq=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/i.test(x);
@@ -34,7 +35,7 @@ async function chargeJoin(uid,now){
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {enabled:c.enabled,course:COURSE,classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(({id,name,mode,className,allowPair})=>({id,name,mode,className,allowPair})):[]};
+  const c=await config();return {enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(({id,name,mode,className,allowPair,course})=>({id,name,mode,className,allowPair,course:course||COURSE})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -68,6 +69,7 @@ async function operation(req){
  }
  if(op==='create'||op==='join'){
   const c=await config();requireThat(c.enabled,'ZoneGolf är ännu inte öppet.');
+  if(d.course!==undefined)requireThat(d.course===COURSE&&c.courses[d.course],'Banan är inte öppen för ZoneGolf.','invalid-argument');
   const joinCode=String(d.code||'').trim().toUpperCase();
   if(op==='join')requireThat(validCode(joinCode),'Kontrollera gruppkoden.','invalid-argument');
   if(op==='join')await chargeJoin(uid,now);
@@ -88,7 +90,7 @@ async function operation(req){
    let g;
    if(op==='create'){
     if(snap.exists)throw new ZoneError('already-exists','Gruppkoden används redan.');
-    if(d.mode!=='training')requireThat(openEvent(c,d.eventId,d.mode,now),'Välj en öppen tävling.');
+    if(d.mode!=='training'){const event=openEvent(c,d.eventId,d.mode,now);requireThat(event&&(event.course||COURSE)===(d.course??COURSE),'Välj en öppen tävling på den valda banan.')}
     g=newGroup(code,uid,alias,d.mode,d.eventId,now);
    }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();requireThat(g.mode!=='training','Träning spelas individuellt.');joinGroup(g,uid,alias)}
    g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code});return projection(g,uid,false,d.configVersion);

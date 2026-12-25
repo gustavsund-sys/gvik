@@ -18,7 +18,8 @@
   for(const event of events){
    const a=create('a',null,'home-event-link'),label=create('span',null,'home-event-label');
    a.href='zonegolf.html?event='+encodeURIComponent(event.id);
-   label.append(create('strong',event.name),create('small','ZoneGolf · '+(event.mode==='championship'?'Mästerskap · ': '')+(event.className||'Öppen')));
+   const venue=result.courses?.find(c=>c.id===(event.course||result.course));
+   label.append(create('strong',event.name),create('small',venue?venue.name+' · '+venue.club:'Bana ej angiven'),create('small','ZoneGolf · '+(event.mode==='championship'?'Mästerskap · ': '')+(event.className||'Öppen')));
    a.append(label,create('span','›','home-event-arrow'));root.append(a);
   }
  }catch{fallback('Kunde inte hämta tävlingar just nu')}finally{clearTimeout(timer)}

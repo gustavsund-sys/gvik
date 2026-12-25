@@ -10,15 +10,21 @@ class Node{
  scrollIntoView(){this.scrolled=true}
  focus(){this.focused=true}
 }
-const ids={};for(const id of ['mode','event','create','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias','join','availability'])ids[id]=new Node(['mode','event'].includes(id)?'select':'div');
+const ids={};for(const id of ['mode','event','create','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias','join','availability','venue-list','venue-picker','venue-current','venue-name','venue-club','venue-change','board-course','board-event','rankings'])ids[id]=new Node(['mode','event'].includes(id)?'select':'div');
 const $=id=>ids[id];
 const options=(sel,values)=>sel.replaceChildren(...values.map(([value,text])=>({value,text})));
 const h=(tag,text,cls)=>Object.assign(new Node(tag,text),{className:cls});
-const info={enabled:true,competitions:[{id:'one',name:'Årsbästa',mode:'competition',className:'Öppen',allowPair:false},{id:'two',name:'Klubbmästerskap',mode:'championship',className:'Öppen',allowPair:false}]};
+const info={enabled:true,courses:[{id:'a',name:'Bana A',club:'Klubb A'},{id:'b',name:'Bana B',club:'Klubb B'}],competitions:[{id:'other',name:'Annan tävling',mode:'competition',course:'b'},{id:'one',course:'a',name:'Årsbästa',mode:'competition',className:'Öppen',allowPair:false},{id:'two',course:'a',name:'Klubbmästerskap',mode:'championship',className:'Öppen',allowPair:false}]};
 const api={user:()=>({emailVerified:true})};
 const document={querySelectorAll:()=>[...ids['competition-events'].children,...ids['championship-events'].children].filter(x=>x.dataset?.eventChoice)};
-const ctx=vm.createContext({$,options,h,info,api,document,group:null,location:{},profileName:'Gustav'});
-vm.runInContext(source.slice(source.indexOf('function syncEventSelection()'),source.indexOf('const storedPending')),ctx);
+const ctx=vm.createContext({$,options,h,info,api,document,group:null,location:{href:'https://example.com/zonegolf.html'},URL,render:()=>vm.runInContext('showVenue()',ctx),button:(text,fn)=>Object.assign(new Node('button',text),{onclick:fn}),profileName:'Gustav'});
+vm.runInContext(source.slice(source.indexOf('let selectedCourse='),source.indexOf('const storedPending')),ctx);
+vm.runInContext('initCourses()',ctx);
+assert.equal(ids['venue-picker'].hidden,false);assert.equal(ids.create.disabled,true);assert.equal(ids['active-events'].hidden,true);
+ids['venue-list'].children[1].onclick();assert.equal(ids['venue-name'].textContent,'Bana B');assert.equal(ids.event.value,'other');
+ids['venue-change'].onclick();assert.equal(ids.create.disabled,true);
+ctx.location.href+='?event=one';vm.runInContext('initCourses()',ctx);
+assert.equal(ids['venue-club'].textContent,'Klubb A');assert.equal(ids.event.value,'one');
 ids.mode.value='competition';
 vm.runInContext('switchMode();renderEvents()',ctx);
 assert.equal(ids['active-events'].hidden,false);

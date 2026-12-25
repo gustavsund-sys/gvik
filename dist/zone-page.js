@@ -9,9 +9,46 @@ for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>pageSelect
 function error(e){return e.code==='functions/unavailable'||!navigator.onLine?'Ingen kontakt med servern. Inga officiella registreringar görs offline.':e.message||'Åtgärden misslyckades.'}
 async function run(fn){if(busy)return;busy=true;const buttons=[...document.querySelectorAll('button:not(:disabled)')];buttons.forEach(b=>b.disabled=true);try{notice('');await fn()}catch(e){notice(error(e))}finally{busy=false;buttons.forEach(b=>b.disabled=false);syncEventSelection()}}
 function options(sel,values){sel.replaceChildren(...values.map(([value,label])=>new Option(label,value)))}
+let selectedCourse='';
+function venueFor(id){return info?.courses?.find(c=>c.id===id)}
+function courseEvents(id=selectedCourse){return (info?.competitions||[]).filter(e=>id&&e.course===id)}
+function showVenue(){
+ const venue=venueFor(group?.courseId||selectedCourse);
+ $('venue-picker').hidden=!info?.enabled||!!venue||!!group;
+ $('venue-current').hidden=!venue;
+ $('venue-change').hidden=!!group;
+ $('venue-name').textContent=venue?.name||'';
+ $('venue-club').textContent=venue?.club||'';
+}
+function boardEvents(){
+ options($('board-event'),[['','Alla tävlingar'],...courseEvents($('board-course').value).map(e=>[e.id,e.name])]);
+ $('rankings').replaceChildren();
+}
+function chooseCourse(id,eventId){
+ selectedCourse=venueFor(id)?.id||'';
+ const events=courseEvents(),chosen=events.find(e=>e.id===eventId)||events.find(e=>e.mode==='competition')||events[0];
+ $('mode').value=chosen?.mode||'training';
+ $('board-course').value=selectedCourse;boardEvents();
+ switchMode(chosen?.id);render();renderEvents();
+}
+function initCourses(){
+ const list=$('venue-list');list.replaceChildren();
+ for(const c of info.courses){
+  const b=button('',()=>chooseCourse(c.id),'event-option'),label=h('span',null,'event-label');
+  label.append(h('strong',c.name),h('small',c.club));
+  b.append(label,h('span','Välj','event-action'));list.append(b);
+ }
+ if(!info.courses.length)list.append(h('p','Inga banor är öppna för ZoneGolf just nu.'));
+ $('venue-change').onclick=()=>chooseCourse('');
+ options($('board-course'),[['','Välj bana'],...info.courses.map(c=>[c.id,c.name+' · '+c.club])]);
+ $('board-course').onchange=boardEvents;
+ const params=new URL(location.href).searchParams,requested=params.get('event'),event=info.competitions.find(e=>e.id===requested);
+ chooseCourse(event?.course||params.get('course'),event?.id);
+ if(requested&&!event)notice('Tävlingen är inte längre öppen. Välj en annan aktiv tävling.');
+}
 function syncEventSelection(){
- const mode=$('mode').value,event=(info?.competitions||[]).find(e=>e.id===$('event').value);
- $('create').disabled=!profileName||(mode!=='training'&&!event);$('join').disabled=!profileName;
+ const mode=$('mode').value,event=courseEvents().find(e=>e.id===$('event').value);
+ $('create').disabled=!selectedCourse||!profileName||(mode!=='training'&&!event);$('join').disabled=!selectedCourse||!profileName;
  $('chosen-event').hidden=mode==='training'||!event;
  $('chosen-event').textContent=event?'Vald '+(mode==='championship'?'mästerskapstävling: ':'tävling: ')+event.name:'';
  for(const b of document.querySelectorAll('[data-event-choice]')){
@@ -21,17 +58,17 @@ function syncEventSelection(){
 }
 function switchMode(eventId){
  const mode=$('mode').value;$('event-row').hidden=mode==='training';
- options($('event'),(info?.competitions||[]).filter(e=>e.mode===mode).map(e=>[e.id,e.name+' · '+e.className]));
+ options($('event'),courseEvents().filter(e=>e.mode===mode).map(e=>[e.id,e.name+' · '+e.className]));
  if(typeof eventId==='string')$('event').value=eventId;
  syncEventSelection();
 }
 $('mode').onchange=()=>switchMode();
 $('event').onchange=syncEventSelection;
 function renderEvents(){
- $('active-events').hidden=!info?.enabled||!!group;
+ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;
  if(!info?.enabled)return;
  for(const mode of ['competition','championship']){
-  const events=info.competitions.filter(e=>e.mode===mode),root=$(mode+'-events');
+  const events=courseEvents().filter(e=>e.mode===mode),root=$(mode+'-events');
   $(mode+'-count').textContent=events.length?events.length+' pågående':'Inga pågående';
   root.replaceChildren();
   if(!events.length){root.append(h('p',mode==='competition'?'Ingen aktiv tävling just nu.':'Inget aktivt mästerskap just nu.','muted event-empty'));continue}
@@ -53,7 +90,7 @@ function renderEvents(){
 const storedPending=()=>{try{return JSON.parse(sessionStorage.getItem('zonegolf-pending'))}catch{return null}};
 pending=storedPending();
 let courseCache=null;
-function useGroup(g){if(!g){courseCache=null;return null}if(g.courseConfig)courseCache={code:g.code,version:g.configVersion,data:g.courseConfig};if(courseCache?.code===g.code&&courseCache.version===g.configVersion)g.course=courseCache.data.holes[g.hole-1];delete g.courseConfig;return g}
+function useGroup(g){if(!g){courseCache=null;return null}if(g.courseId&&venueFor(g.courseId)&&selectedCourse!==g.courseId){selectedCourse=g.courseId;$('board-course').value=selectedCourse;boardEvents();switchMode();renderEvents()}if(g.courseConfig)courseCache={code:g.code,version:g.configVersion,data:g.courseConfig};if(courseCache?.code===g.code&&courseCache.version===g.configVersion)g.course=courseCache.data.holes[g.hole-1];delete g.courseConfig;return g}
 function cachedVersion(){return courseCache?.code===group?.code?courseCache?.version:null}
 function persistPending(p){pending=p;try{if(p)sessionStorage.setItem('zonegolf-pending',JSON.stringify(p));else sessionStorage.removeItem('zonegolf-pending')}catch{}}
 async function measureRoundGps(){
@@ -98,7 +135,7 @@ function mapCard(box,course,point=null){
  if(!course)return;
  const holder=$('map-holder');mapData={hole:course.number,zones:course.zones,tee:course.tee,point};
  const toggle=button(currentMap&&!holder.hidden?'Dölj kartan':'Visa målzoner på kartan',()=>{
-   if(!currentMap){currentMap=h('iframe',null,'map-frame');currentMap.title='ZoneGolf karta';currentMap.src='./?course=pay-and-play&zone-map=1';currentMap.onload=postMap;holder.append(currentMap);holder.hidden=false}
+   if(!currentMap){currentMap=h('iframe',null,'map-frame');currentMap.title='ZoneGolf karta';currentMap.src='./?course='+encodeURIComponent(group.courseId||selectedCourse)+'&zone-map=1';currentMap.onload=postMap;holder.append(currentMap);holder.hidden=false}
    else holder.hidden=!holder.hidden;
    toggle.textContent=holder.hidden?'Visa målzoner på kartan':'Dölj kartan';if(!holder.hidden)postMap()
  },'outline');
@@ -106,8 +143,8 @@ function mapCard(box,course,point=null){
 }
 let renderKey='';
 function render(){
- const box=$('group');$('active-events').hidden=!info?.enabled||!!group;$('lobby').hidden=!!group&&['active','lobby','complete','expired'].includes(group.state)||!info?.enabled||!api?.user()?.emailVerified||!profileName;
- $('availability').hidden=!!group||!$('lobby').hidden;
+ showVenue();const box=$('group');$('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hidden=!!group&&['active','lobby','complete','expired'].includes(group.state)||!selectedCourse||!info?.enabled||!api?.user()?.emailVerified||!profileName;
+ $('availability').hidden=!!group||!$('lobby').hidden||(info?.enabled&&!selectedCourse);
  if(!group){box.hidden=true;$('map-holder').hidden=true;if(currentMap){currentMap.remove();currentMap=null}return}
  box.hidden=false;
  const stateKey=JSON.stringify(group)+tab;
@@ -116,8 +153,8 @@ function render(){
  if(group.state!=='active'&&currentMap){currentMap.remove();currentMap=null;$('map-holder').hidden=true}
  const card=h('article',null,'panel');box.replaceChildren(card);
  if(group.state==='lobby'){
-  card.append(h('h2','Spelgrupp'),h('p','Dela gruppkoden med medspelarna.','muted'),h('p',group.code,'group-code'),button('Kopiera inbjudningslänk',async()=>{const u=new URL(location.href);u.searchParams.set('join',group.code);try{await navigator.clipboard.writeText(u.href);notice('Inbjudningslänk kopierad.')}catch{notice('Gruppkod: '+group.code)}},'secondary'));
-  const qr=button('Visa QR-kod',async()=>{try{const {default:toDataURL}=await import('./zone-qr.js?v=1');const u=new URL(location.href);u.searchParams.set('join',group.code);const img=h('img',null,'qr');img.alt='QR-kod för spelgruppen';img.src=await toDataURL(u.href);qr.replaceWith(img)}catch{notice('QR-koden kunde inte visas. Använd gruppkoden.')}},'outline');card.append(qr);
+  card.append(h('h2','Spelgrupp'),h('p','Dela gruppkoden med medspelarna.','muted'),h('p',group.code,'group-code'),button('Kopiera inbjudningslänk',async()=>{const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);try{await navigator.clipboard.writeText(u.href);notice('Inbjudningslänk kopierad.')}catch{notice('Gruppkod: '+group.code)}},'secondary'));
+  const qr=button('Visa QR-kod',async()=>{try{const {default:toDataURL}=await import('./zone-qr.js?v=1');const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);const img=h('img',null,'qr');img.alt='QR-kod för spelgruppen';img.src=await toDataURL(u.href);qr.replaceWith(img)}catch{notice('QR-koden kunde inte visas. Använd gruppkoden.')}},'outline');card.append(qr);
   for(const p of group.members)card.append(h('div',p.alias,'list-row'));
   if(group.host&&group.mode!=='championship')card.append(button('Starta rundan',()=>action('start')));
   if(group.mode==='championship')card.append(h('p','Mästerskapet skapas och administreras av golfklubben. Klubben tilldelar markörerna och startar spelet.'));
@@ -156,14 +193,14 @@ function render(){
  card.append(button('Uppdatera',()=>refresh(),'outline'));
 }
 async function refresh(){if(refreshing||busy||!api?.user())return;refreshing=true;const old=group?.code,epoch=generation;try{const updated=old?await api.call('view',{code:old,configVersion:cachedVersion()}):await api.call('resume');if(epoch!==generation||busy||old!==group?.code)return;group=useGroup(updated);if(pending&&(!group||pending.code!==group.code||pending.hole!==group.hole))persistPending(null);render()}catch(e){notice(error(e))}finally{refreshing=false}}
-async function rankings(){if(!api)return;try{const data=await api.call('leaderboard',{period:$('period').value,className:$('class').value,competition:$('board-event').value,course:$('board-course').value,personal:$('personal').checked});const rows=$('rankings');rows.replaceChildren();data.rows.forEach((r,i)=>{const row=h('div',null,'list-row');row.append(h('span',(i+1)+'. '+r.alias+' · '+r.award),h('b',r.score+' p'));rows.append(row)});if(!data.rows.length)rows.textContent='Inga verifierade resultat än.';if(data.limited)rows.append(h('small','Visar de 100 bästa matchande resultaten.'))}catch(e){$('rankings').textContent='Topplistan är inte tillgänglig ännu.'}}
+async function rankings(){if(!api)return;if(!$('board-course').value){$('rankings').textContent='Välj bana för att visa topplistan.';return}try{const data=await api.call('leaderboard',{period:$('period').value,className:$('class').value,competition:$('board-event').value,course:$('board-course').value,personal:$('personal').checked});const rows=$('rankings');rows.replaceChildren();data.rows.forEach((r,i)=>{const row=h('div',null,'list-row');row.append(h('span',(i+1)+'. '+r.alias+' · '+r.award),h('b',r.score+' p'));rows.append(row)});if(!data.rows.length)rows.textContent='Inga verifierade resultat än.';if(data.limited)rows.append(h('small','Visar de 100 bästa matchande resultaten.'))}catch(e){$('rankings').textContent='Topplistan är inte tillgänglig ännu.'}}
 $('load-board').onclick=rankings;
-$('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{mode:$('mode').value,eventId:$('event').value}));render()});
-$('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{code:$('join-code').value}));render()});
+$('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{course:selectedCourse,mode:$('mode').value,eventId:$('event').value}));render()});
+$('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{course:selectedCourse,code:$('join-code').value}));render()});
 $('join-code').value=new URL(location.href).searchParams.get('join')||'';
 try{
  api=await import('./zone-api.js?v=3');await api.ready();info=await api.call('public');
- options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);options($('board-event'),[['','Alla tävlingar'],...info.competitions.map(x=>[x.id,x.name])]);const requested=new URL(location.href).searchParams.get('event'),event=info.competitions.find(e=>e.id===requested);if(event)$('mode').value=event.mode;else if(info.competitions.some(e=>e.mode==='competition'))$('mode').value='competition';else if(info.competitions.some(e=>e.mode==='championship'))$('mode').value='championship';switchMode(event?.id);renderEvents();if(requested&&!event)notice('Tävlingen är inte längre öppen. Välj en annan aktiv tävling.');
+ options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);initCourses();
  api.watch(async u=>{
   const epoch=++generation;group=null;renderKey='';profileName=null;$('alias').textContent='';
   const availability=$('availability');
