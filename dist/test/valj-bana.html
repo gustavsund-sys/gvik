@@ -89,6 +89,13 @@
       .upcoming{gap:10px}.feature{display:block;padding:18px;border-radius:16px}.feature svg{width:32px;height:32px;margin-bottom:8px}.feature h3{font-size:24px}
     }
     @media(max-width:360px){.brand{font-size:22px}#rounds{padding:8px}.feature{padding:12px}.feature h3{font-size:21px}}
+    /* Keep the round form in place while the demo fills both rows. */
+    .club{display:grid;grid-template-rows:clamp(300px,30vw,388px) auto;grid-template-columns:minmax(0,1fr)}
+    .courses{grid-area:2/1}
+    .showcase{grid-area:1/1}
+    .showcase.touring{grid-row:1/3}
+    .showcase.touring + .courses{visibility:hidden}
+    .showcase.touring .demo{height:100%}
     .showcase{position:relative;touch-action:pan-y pinch-zoom;background:#103d31}
     .showcase .slide[hidden]{display:none}
     .showcase .slide{height:clamp(300px,30vw,388px);padding:24px 5% 48px;display:grid;align-content:center;color:#fffdf1}
@@ -103,11 +110,12 @@
     .pager .play:before{border:solid white;border-width:0 3px;width:4px;height:12px;background:none;border-radius:0;box-sizing:content-box}
     .pager .paused:before{width:0;height:0;border:7px solid transparent;border-left:11px solid white;margin-left:9px}
     @media(max-width:780px){
+      .club{grid-template-rows:318px auto}
       .showcase .slide{height:318px;align-content:end;padding:14px 6% 65px}
-      .showcase .demo{padding:0 8px 60px;text-align:center;background:radial-gradient(ellipse at 50% 30%,#285d46,transparent 65%)}
-      .hole-art{width:100%;height:164px;top:0}
+      .showcase .demo{padding:0 8px 102px;text-align:center;background:radial-gradient(ellipse at 50% 30%,#285d46,transparent 65%)}
+      .hole-art{width:100%;height:54%;top:5%}
       .demo .place{display:none}
-      .demo h2{font-size:30px;margin:0 0 7px}
+      .demo h2{font-size:clamp(32px,9vw,44px);margin:0 0 12px}
       .hint{font-size:13px}
     }
     @media(prefers-reduced-motion:no-preference){.slide,.caption{animation:appear .38s ease-out}@keyframes appear{from{opacity:.3}to{opacity:1}}}
@@ -239,6 +247,7 @@
   <script>
   (()=>{
     const root=document.querySelector('.showcase'),get=s=>root.querySelector(s);
+    const courses=root.nextElementSibling;
     const dots=[...root.querySelectorAll('[aria-pressed]')],play=get('.play');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const trees=[[-213,18],[-194,9],[-165,86],[-146,81],[-110,85],[-40,-73],[0,-72],[25,-68],[36,68],[62,55],[82,44],[115,24],[139,24],[226,-65],[232,-45]];
@@ -262,7 +271,7 @@
       move(get('#drag-point'),project(x,y));
       get('#measure text').textContent=Math.round(Math.hypot(x+195,y-51)*.91)+' m';
     }
-    let index=0,playing=!reduced.matches,visible=true,startX,elapsed=0,last=0,frame;
+    let choosing=false,index=0,playing=!reduced.matches,visible=true,startX,elapsed=0,last=0,frame;
     function tick(now){
       elapsed+=last?now-last:0;last=now;
       if(elapsed>=6500)return show((index+1)%3);
@@ -273,10 +282,12 @@
       cancelAnimationFrame(frame);last=0;
       play.classList.toggle('paused',!playing);
       play.setAttribute('aria-label',playing?'Pausa bildspel':'Spela bildspel');
-      if(playing&&visible&&!document.hidden)frame=requestAnimationFrame(tick);
+      if(playing&&visible&&!document.hidden&&!choosing&&!courses.contains(document.activeElement))frame=requestAnimationFrame(tick);
     }
     function show(i){
       index=i;elapsed=0;
+      root.classList.toggle('touring',i!==0);
+      courses.inert=i!==0;
       get('.landscape').hidden=i!==0;get('.demo').hidden=i===0;
       dots.forEach((d,j)=>d.setAttribute('aria-pressed',j===i));
       if(i){
@@ -287,6 +298,11 @@
       }
       run();
     }
+    courses.addEventListener('pointerenter',()=>{choosing=true;run()});
+    courses.addEventListener('pointerleave',()=>{choosing=false;elapsed=0;run()});
+    courses.addEventListener('focusin',run);
+    courses.addEventListener('focusout',()=>requestAnimationFrame(run));
+    gear?.addEventListener('click',()=>{if(editing){playing=false;show(0)}});
     function select(i){show(i)}
     dots.forEach((d,i)=>d.onclick=()=>select(i));
     play.onclick=()=>{playing=!playing;run()};
