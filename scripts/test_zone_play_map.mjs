@@ -42,3 +42,9 @@ assert.ok(!fitPoints.some(p=>p[0]===0));
 assert.equal(greenCalls,1);assert.equal(buttons[2]['aria-pressed'],'true');
 assert.equal(state.view,'2');
 console.log('Dedicated map isolation, view framing, fixed hole, and ordinary score/tutorial suppression passed');
+
+const pageCss=read('zonegolf.css');
+assert.match(pageCss,/#map-holder\s*\{[^}]*width:100%;max-width:480px;[^}]*\}/);
+assert.match(pageCss,/#map-holder \.map-frame\s*\{[^}]*width:100%;height:auto;aspect-ratio:9 \/ 16;[^}]*\}/);
+assert.match(read('zonegolf.html'),/zonegolf\.css\?v=4/);
+console.log('Responsive 9:16 game map, scoped styling and cache version passed');
