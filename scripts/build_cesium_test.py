@@ -41,6 +41,7 @@ chooser = replace(chooser,'<h1>Välj bana</h1>', '''<h1>Välj bana</h1>
     <p style="text-align:center;color:#285642">TEST · Cesium 1.148.1</p>
     <p style="text-align:center">Testrundor sparas bara i den här webbläsaren. Du kan byta motor direkt på kartan.</p>''')
 chooser = re.sub(r'<!-- builder-entry-start -->.*?<!-- builder-entry-end -->', '', chooser, flags=re.S)
+chooser = re.sub(r'<!-- join-start -->.*?<!-- join-end -->|// join-start.*?// join-end', '', chooser, flags=re.S)
 write('valj-bana.html',chooser)
 
 # Load only public course records. No Firebase Auth, round endpoints or write imports.

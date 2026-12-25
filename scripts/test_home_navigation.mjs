@@ -32,3 +32,33 @@ await button.onclick();assert.equal(location.href,'https://example.com/gvik/?cou
 success=true;await button.onclick();assert.equal(signouts,1);assert.equal(context.cloudBuilderActive,false);assert.equal(location.href,'https://example.com/gvik/valj-bana.html');
 assert.equal(flushed,2);assert(read('test/app.js').includes('const builderEntry = false;'));
 console.log('Home, course-selection entry, lab isolation and pending saves passed');
+
+{
+  const html=read('valj-bana.html');
+  assert(!read('test/valj-bana.html').includes('firebase-data.js'));
+  const js=html.split('<script>').at(-1).split('</script>')[0];
+  const store=new Map(),storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+  const button={disabled:false},input={select(){}},status={},join={querySelector:()=>button};
+  const elements={'join':join,'round-code':input,'join-status':status,rounds:{}};
+  const current=new URL('https://example.com/gvik/valj-bana.html?builder=1');
+  let url,requests=0;
+  const links=['gustavsvik','mosjobanan','pay-and-play'].map(course=>({dataset:{course},href:'https://example.com/gvik/?builder=1&course='+course}));
+  const env=vm.createContext({current,URL,location:{assign:u=>url=u},localStorage:storage,sessionStorage:storage,navigator:{onLine:true},
+    document:{getElementById:id=>elements[id],querySelectorAll:()=>links},
+    db:{loadRound(code){requests++;return code==='ABC123'?{v:1,c:'mosjobanan',g:'m',t:'54',h:150,d:20000,s:'-'.repeat(18),f:false,n:2}:null}}});
+  env.window=env;
+  vm.runInContext(read('score-engine.js'),env);
+  vm.runInContext(js.replace("import('./firebase-data.js?v=7')","db"),env);
+  async function submit(value){input.value=value;await join.onsubmit({preventDefault(){}});assert.equal(button.disabled,false)}
+  await submit('abc');assert.equal(requests,0);
+  await submit('ABC999');assert.match(status.textContent,/Ingen rond/);assert.equal(url,undefined);
+  await submit('abc-123');assert.equal(url,'https://example.com/gvik/?course=mosjobanan#scorekort');
+  const key='gvik-rounds-v1';
+  assert.equal(store.get(key+'-open'),'ABC123');
+  const saved=JSON.parse(store.get(key));
+  assert.equal(saved.rounds.ABC123.base,2);
+  saved.rounds.ABC123.dirty=true;saved.rounds.ABC123.r.s='4'+'-'.repeat(17);
+  store.set(key,JSON.stringify(saved));
+  await submit('ABC123');assert.equal(requests,2);assert.deepEqual(JSON.parse(store.get(key)),saved);
+  console.log('Home round import, validation, routing and pending edits passed');
+}

@@ -53,6 +53,20 @@
     .feature small{font-weight:550;font-size:13px;opacity:.8}
     .feature svg{width:48px;height:48px;stroke-width:1.5}
     .feature .lines{position:absolute;width:55%;height:180%;right:-10%;bottom:-40%;opacity:.18;z-index:-1;stroke-width:.7}
+    #join{margin-top:18px;display:grid;grid-template-columns:1fr 170px auto;align-items:center;gap:10px;padding:18px 26px;background:#103d31;color:#fffdf1;border-radius:20px}
+    #join label{font:normal 25px var(--serif);letter-spacing:-.6px}
+    #join input,#join button{font:inherit;height:46px;border:0;border-radius:12px;padding:0 16px;color:#103d31}
+    #join input{min-width:0;text-transform:uppercase;letter-spacing:2px;font-size:16px}
+    #join button{background:#e2f5a3;font-size:15px;font-weight:650}
+    #join button:hover{background:#efffc2}
+    #join button:disabled{opacity:.7;cursor:progress}
+    #join-status{grid-column:1/-1;font-size:14px}
+    #join-status:empty{display:none}
+    @media(max-width:680px){
+      #join{grid-template-columns:minmax(0,1fr) auto;padding:16px;gap:10px 8px}
+      #join label{grid-column:1/-1;font-size:22px}
+      #join input,#join button{padding:0 10px}
+    }
     dialog{border:0;border-radius:22px;padding:24px;width:min(440px,93vw);max-height:85dvh;color:inherit;background:#f7f7ef}
     dialog::backdrop{background:#021e19a8}
     dialog p{margin:18px 0 0}
@@ -115,6 +129,14 @@
         </div>
       </article>
     </section>
+    <!-- join-start -->
+    <form id="join">
+      <label for="round-code">Har du en rondkod?</label>
+      <input id="round-code" aria-label="Rondkod" placeholder="K7M4X9" required maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button type="submit">Lägg till rond</button>
+      <p id="join-status" role="status"></p>
+    </form>
+    <!-- join-end -->
     <section aria-labelledby="upcoming">
       <h2 class="section-title" id="upcoming">På gång i The Tee Club</h2>
       <div class="upcoming">
@@ -163,22 +185,63 @@
     const historyPanel=document.getElementById('history');
     const labMode=false;
     const roundKey=(labMode?'gvik-lab:':'')+'gvik-rounds-v1';
+    function roundTarget(id){
+      const course=[...document.querySelectorAll('[data-course]')].find(a=>a.dataset.course===id);
+      if(!course)return null;
+      const target=new URL(course.href);
+      target.searchParams.delete('builder');
+      target.hash='scorekort';
+      return target;
+    }
+    // join-start
+    const join=document.getElementById('join');
+    join.onsubmit=async event=>{
+      event.preventDefault();
+      const input=document.getElementById('round-code'),status=document.getElementById('join-status'),button=join.querySelector('button');
+      if(button.disabled)return;
+      const code=GvikScore.normalizeCode(input.value);
+      if(!GvikScore.validCode(code)){status.textContent='Kontrollera rondkoden och försök igen.';input.select();return}
+      button.disabled=input.readOnly=true;
+      status.textContent='Hämtar ronden…';
+      try{
+        const test=current.searchParams.has('test');
+        const storage=test?sessionStorage:localStorage;
+        const read=()=>JSON.parse(storage.getItem(roundKey)||'{"rounds":{},"active":{},"prefs":{}}');
+        const existing=read().rounds[code];
+        let remote;
+        if(!test&&!existing?.dirty&&navigator.onLine){
+          try{remote=await(await import('./firebase-data.js?v=7')).loadRound(code)}
+          catch{if(!existing){status.textContent='Kunde inte hämta ronden. Kontrollera anslutningen och försök igen.';return}}
+        }
+        // Läs om efter nätverksanropet så att lokala ändringar bevaras.
+        const cache=read(),saved=cache.rounds[code];
+        if(GvikScore.valid(remote)&&!saved?.dirty&&(!saved||remote.n>=saved.r.n)){
+          cache.rounds[code]={r:remote,last:remote,base:remote.n,dirty:false,stamp:0};
+          storage.setItem(roundKey,JSON.stringify(cache));
+        }
+        const round=cache.rounds[code]?.r;
+        const target=GvikScore.valid(round)&&roundTarget(round.c);
+        if(!target){status.textContent=navigator.onLine?'Ingen rond hittades. Kontrollera rondkoden.':'Anslut till internet för att hämta en ny rond.';return}
+        sessionStorage.setItem(roundKey+'-open',code);
+        input.value='';
+        status.textContent='';
+        location.assign(target.href);
+      }catch{status.textContent='Kunde inte spara ronden. Kontrollera att webbläsaren tillåter lagring.'}
+      finally{button.disabled=input.readOnly=false}
+    };
+    // join-end
     document.getElementById('rounds').onclick=()=>{
       const list=historyPanel.querySelector('.history');
       list.replaceChildren();
       try{
         const storage=!labMode&&current.searchParams.has('test')?sessionStorage:localStorage;
         const saved=JSON.parse(storage.getItem(roundKey))?.rounds||{};
-        const links=[...document.querySelectorAll('[data-course]')];
         const rows=Object.entries(saved).filter(([id,e])=>GvikScore.validCode(id)&&GvikScore.valid(e?.r));
         rows.reverse().sort(([,a],[,b])=>Number(a.r.f)-Number(b.r.f)||b.r.d-a.r.d);
         for(const [code,{r}] of rows){
-          const course=links.find(a=>a.dataset.course===r.c);
-          if(!course)continue;
+          const target=roundTarget(r.c);
+          if(!target)continue;
           const link=document.createElement('a'),title=document.createElement('span'),sub=document.createElement('small'),status=document.createElement('span');
-          const target=new URL(course.href);
-          target.searchParams.delete('builder');
-          target.hash='scorekort';
           link.href=target.href;
           link.onclick=()=>{try{sessionStorage.setItem(roundKey+'-open',code)}catch{}};
           title.textContent=GvikScore.courses[r.c].name;
