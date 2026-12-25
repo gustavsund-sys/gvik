@@ -135,7 +135,7 @@ function mapCard(box,course,point=null){
  if(!course)return;
  const holder=$('map-holder');mapData={hole:course.number,zones:course.zones,tee:course.tee,point};
  const toggle=button(currentMap&&!holder.hidden?'Dölj kartan':'Visa målzoner på kartan',()=>{
-   if(!currentMap){currentMap=h('iframe',null,'map-frame');currentMap.title='ZoneGolf karta';currentMap.src='./?course='+encodeURIComponent(group.courseId||selectedCourse)+'&zone-map=1';currentMap.onload=postMap;holder.append(currentMap);holder.hidden=false}
+   if(!currentMap){currentMap=h('iframe',null,'map-frame');currentMap.title='ZoneGolf karta';currentMap.src='./?course='+encodeURIComponent(group.courseId||selectedCourse)+'&zone-map=1&zone-play=1';currentMap.onload=postMap;holder.append(currentMap);holder.hidden=false}
    else holder.hidden=!holder.hidden;
    toggle.textContent=holder.hidden?'Visa målzoner på kartan':'Dölj kartan';if(!holder.hidden)postMap()
  },'outline');

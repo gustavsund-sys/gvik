@@ -1,4 +1,5 @@
 (() => {
+  if(typeof zonePlayMapMode!=='undefined'&&zonePlayMapMode)return;
   const key = 'gustavsvik-hide-tutorial-v1';
   const lastHole = typeof holeCount === 'number' ? holeCount : 18;
   const steps = [

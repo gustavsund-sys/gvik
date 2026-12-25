@@ -7,7 +7,10 @@ const courseRegistry = window.GVIK_COURSES || [{id:'gustavsvik',name:'Gustavsvik
 const selectedCourseId = query.get('course') || localStorage.getItem('gvik-selected-course') || window.GVIK_DEFAULT_COURSE || 'gustavsvik';
 const courseMeta = courseRegistry.find(course => course.id === selectedCourseId) || courseRegistry[0];
 const holeCount = courseMeta.holes || 18;
-const zoneMapMode=query.has('zone-map')&&!query.has('test')&&courseMeta.id==='pay-and-play'&&window.parent!==window;
+const zonePlayMapMode=query.has('zone-map')&&query.get('zone-play')==='1'&&!query.has('zone-edit')&&!query.has('test')&&window.parent!==window;
+const zoneMapMode=query.has('zone-map')&&!query.has('test')&&(zonePlayMapMode||courseMeta.id==='pay-and-play')&&window.parent!==window;
+if(zonePlayMapMode){document.body.classList.add('zone-play-map');$('zone-play-tools').hidden=false;}
+let zonePlayData=null;
 let zoneMapEntities=[],zoneEditState=null,zoneDrag=null,zoneSuppressUntil=0;
 const validHole = id => Number.isInteger(Number(id)) && Number(id)>=1 && Number(id)<=holeCount;
 const courseStorageKey = `gvik-${courseMeta.id}-editor-v2${courseMeta.dataRevision?`-r${courseMeta.dataRevision}`:''}`;
@@ -427,6 +430,7 @@ function layoutMapLabels(){if(!viewer||!mapLabelLayout.length)return;const place
 function drawOverviewRouting(){const axes=Array.from({length:holeCount},(_,index)=>state.defaultAxes[String(index+1)]||state.axes[String(index+1)]||null),signature=JSON.stringify(axes);if(signature!==overviewRoutingSignature){clearEntities(overviewRoutingEntities);overviewRoutingSignature=signature;const dark=C.Color.fromCssColorString('#08251f').withAlpha(.78),yellow=C.Color.fromCssColorString('#ffef00');for(let hole=1;hole<=holeCount;hole++){const axis=axes[hole-1];if(!Array.isArray(axis)||axis.length<2)continue;const positions=C.Cartesian3.fromDegreesArray(axis.flat());overviewRoutingEntities.push(viewer.entities.add({show:overviewRoutingVisible,polyline:{positions,width:9,material:dark,clampToGround:true}}));overviewRoutingEntities.push(viewer.entities.add({show:overviewRoutingVisible,polyline:{positions,width:5,material:yellow,clampToGround:true}}));for(const [point,fill,radius] of [[axis[0],'#f1d477',4],[axis[axis.length-1],'#68b96b',4.7]]){const position=C.Cartesian3.fromDegrees(point[0],point[1]);overviewRoutingEntities.push(viewer.entities.add({show:overviewRoutingVisible,position,ellipse:{semiMajorAxis:radius,semiMinorAxis:radius,material:C.Color.fromCssColorString('#031713'),classificationType:C.ClassificationType.TERRAIN,zIndex:20}}));overviewRoutingEntities.push(viewer.entities.add({show:overviewRoutingVisible,position,ellipse:{semiMajorAxis:radius-1.15,semiMinorAxis:radius-1.15,material:C.Color.fromCssColorString(fill),classificationType:C.ClassificationType.TERRAIN,zIndex:21}}))}const greenPoint=axis[axis.length-1];overviewRoutingEntities.push(viewer.entities.add({show:overviewRoutingVisible,position:trackedTerrainPosition(greenPoint,.05),model:{uri:new URL('models/golf_flag_01.glb?v=2',location.href).href,scale:3,minimumPixelSize:26,maximumScale:16,runAnimations:false,shadows:C.ShadowMode.DISABLED,distanceDisplayCondition:new C.DistanceDisplayCondition(0,2200)}}));const labelPoint=axis[Math.min(1,axis.length-1)];overviewRoutingEntities.push(viewer.entities.add({show:overviewRoutingVisible,position:trackedTerrainPosition(labelPoint,.05),label:{text:String(hole),font:'700 13px Inter, system-ui, sans-serif',fillColor:C.Color.fromCssColorString('#10271f'),showBackground:true,backgroundColor:C.Color.fromCssColorString('#e2f39f').withAlpha(.94),backgroundPadding:new C.Cartesian2(6,4),pixelOffset:new C.Cartesian2(0,-10),disableDepthTestDistance:Number.POSITIVE_INFINITY}}))}}for(const entity of overviewRoutingEntities)entity.show=overviewRoutingVisible&&state.view==='overview'}
 function drawAreasAndAxis(){
   clearEntities(areaEntities);clearEntities(axisEntities);mapLabelLayout=[];if(axisDragEntity){viewer.entities.remove(axisDragEntity);axisDragEntity=null}if(state.view==='overview'){drawOverviewRouting();drawGpsAxis();viewer.scene.requestRender();return}for(const entity of overviewRoutingEntities)entity.show=false;
+  if(zonePlayMapMode){viewer.scene.requestRender();return;}
   for(const area of state.areas.filter(a=>String(a.hole)===state.view)){
     const [color,label]=areaVisualStyle(area),labelPlacement=areaLabelPosition(area),displayName=(area.name||`${label} (Hål ${area.hole})`).trim(),selected=area.id===selectedAreaId,activeTee=document.body.classList.contains('user-mode')&&area.type==='tee'&&state.axisTees[state.view]===area.id,rounded=area.type==='green',feathered=area.type==='tee'||area.type==='green',renderPoints=rounded?smoothClosedPolygon(area.points):area.points,emphasis=selected||activeTee;
     const softEdge=usePhotoWater(area,selected) ||
@@ -544,7 +548,7 @@ function selectView(id){
   markPlayerView(false); stop(); state.view=String(id); applyRoundMapTee(state.view); state.mode=null; state.points=[]; selectedAreaId=null; clearEntities(draftEntities);
   $('course-logo').hidden=state.view!=='overview';
   document.querySelectorAll('.hole-button').forEach(b=>{const on=b.dataset.view===state.view;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
-  $('map-title').textContent=state.view==='overview'?'Hela banan':`Hål ${state.view}`;const holeNumber=Number(state.view),showHoleSteps=Number.isInteger(holeNumber);$('previous-hole').hidden=!showHoleSteps;$('next-hole').hidden=!showHoleSteps;if(showHoleSteps){$('previous-hole').disabled=holeNumber===1;$('next-hole').disabled=holeNumber===holeCount}$('course-routing-toggle').hidden=state.view!=='overview';clearEntities(routeEntities);clearEntities(distanceEntities);redrawGuides();updateBoundaryUi();updateFlight();if(state.view==='overview'||!applyHoleView(state.view))reset();drawAreasAndAxis();updateGuideUi();requestAnimationFrame(()=>{drawAreasAndAxis();viewer.scene.requestRender()});
+  $('map-title').textContent=state.view==='overview'?'Hela banan':`Hål ${state.view}`;const holeNumber=Number(state.view),showHoleSteps=Number.isInteger(holeNumber);$('previous-hole').hidden=!showHoleSteps;$('next-hole').hidden=!showHoleSteps;if(showHoleSteps){$('previous-hole').disabled=holeNumber===1;$('next-hole').disabled=holeNumber===holeCount}$('course-routing-toggle').hidden=state.view!=='overview';clearEntities(routeEntities);clearEntities(distanceEntities);redrawGuides();updateBoundaryUi();updateFlight();if(!zonePlayMapMode&&(state.view==='overview'||!applyHoleView(state.view)))reset();drawAreasAndAxis();updateGuideUi();requestAnimationFrame(()=>{drawAreasAndAxis();viewer.scene.requestRender()});
   const builder=document.body.classList.contains('builder-mode');status(state.view==='overview'?(builder?'Välj ett hål för att märka upp banans delar.':'Välj ett hål för att visa överblick och längder.'):(builder?`Märk upp områden och justera längdaxeln för hål ${state.view}.`:`Hål ${state.view} visas. Dra i längdaxelns punkter för att undersöka avstånden.`));
   return {view:state.view,areas:state.areas.filter(a=>String(a.hole)===state.view).length,hasAxis:!!state.axes[state.view]};
 }
@@ -562,9 +566,44 @@ function selectArea(id){const area=state.areas.find(a=>a.id===id&&String(a.hole)
 function selectPlayerTee(id){const area=state.areas.find(a=>a.id===id&&a.type==='tee'&&String(a.hole)===state.view),axis=state.axes[state.view];if(!area)return;state.axisTees[state.view]=area.id;if(axis)axis[0]=areaCenter(area.points);selectedAreaId=null;persist();drawAreasAndAxis();updateGuideUi();status(`${area.name||'Teeområdet'} är valt. Alla längder mäts nu från denna tee.`)}
 function renderPlayerTeeButtons(tees){const container=$('player-tee-buttons');container.replaceChildren();for(const tee of tees){const button=document.createElement('button');button.type='button';button.textContent=(tee.name||'Tee').replace(/\s*\([^)]*\)\s*$/,'');button.classList.toggle('active',tee.id===state.axisTees[state.view]);button.setAttribute('aria-pressed',String(tee.id===state.axisTees[state.view]));button.onclick=()=>selectPlayerTee(tee.id);container.append(button)}}
 function entityProperty(entity,key){const value=entity?.[key];return value?.getValue?value.getValue(C.JulianDate.now()):value}
+// The round, not the map, determines the hole. Camera controls never change it.
+function zonePlayView(mode){
+  if(!zonePlayData||!state.ready)return;
+  if(mode==='green'&&!applyGreenView(state.view))return;
+  if(mode!=='green'){
+    const points=[];
+    const d=zonePlayData;
+    for(const z of [d.tee,...(d.zones||[]).filter(z=>z.active)]){
+      if(!z)continue;
+      if(validPoint([z.lon,z.lat]))points.push([z.lon,z.lat]);
+      for(const part of z.parts||[])for(const p of part.points||[])if(validPoint([p.lon,p.lat]))points.push([p.lon,p.lat]);
+      if(Number.isFinite(z.radius)&&z.radius>0&&z.radius<=100&&validPoint([z.lon,z.lat])){
+        const latOffset=z.radius/111320,lonOffset=latOffset/Math.cos(z.lat*Math.PI/180);
+        points.push([z.lon-lonOffset,z.lat-latOffset],[z.lon+lonOffset,z.lat+latOffset]);
+      }
+    }
+    const axis=state.defaultAxes[state.view]||state.axes[state.view]||[];
+    for(const p of axis)if(validPoint(p))points.push(p);
+    if(points.length){
+      const sphere=C.BoundingSphere.fromPoints(points.map(p=>terrainPosition(p,0)));
+      sphere.radius=Math.max(32,sphere.radius*1.25);
+      const heading=Number.isFinite(state.holeViews[state.view]?.heading)?state.holeViews[state.view].heading:viewer.camera.heading;
+      viewer.camera.viewBoundingSphere(sphere,new C.HeadingPitchRange(heading,C.Math.toRadians(mode==='top'?-90:-62),0));
+      viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
+    }else if(!applyHoleView(state.view))reset(mode==='top');
+  }
+  for(const b of document.querySelectorAll('[data-zone-view]'))b.setAttribute('aria-pressed',String(b.dataset.zoneView===mode));
+  viewer.scene.requestRender();
+}
+if(zonePlayMapMode)for(const b of document.querySelectorAll('[data-zone-view]'))b.onclick=()=>zonePlayView(b.dataset.zoneView);
 if(zoneMapMode)window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='zone-map-set'||!state.ready||!validHole(e.data.hole))return;
-  const d=e.data,id=String(d.hole);if(state.view!==id)selectView(id);
+  const d=e.data,id=String(d.hole),newHole=!zonePlayData||String(zonePlayData.hole)!==id;if(state.view!==id)selectView(id);
+  if(zonePlayMapMode){
+    zonePlayData=d;$('zone-play-hole').textContent='Hål '+id;
+    for(const b of document.querySelectorAll('[data-zone-view]'))b.disabled=b.dataset.zoneView==='green'&&!greenForHole(id);
+    if(newHole)zonePlayView('hole');
+  }
   zoneEditState=d.edit===true&&new URLSearchParams(location.search).get('zone-edit')==='1'?{hole:d.hole,selected:d.selected,vertex:d.vertex,mode:d.mode,zones:d.zones,tee:d.tee}:null;
   const addZoneEntity=(props,zoneId,vertex=null)=>{const entity=viewer.entities.add(props);if(zoneId){entity.addProperty('zoneSelectId');entity.zoneSelectId=zoneId}if(vertex){entity.zoneVertex=vertex}zoneMapEntities.push(entity);return entity};
   clearEntities(zoneMapEntities);
@@ -625,6 +664,7 @@ function zoneDragEnd(){
  return true;
 }
 function handleMapClick(click){
+  if(zonePlayMapMode)return;
   if(zoneMapMode){
     if(zoneEditState&&performance.now()<zoneSuppressUntil)return;
     const p=mapPoint(click.position);
@@ -681,9 +721,9 @@ async function boot(){
   try {const data=await fetch('course.geojson').then(r=>{if(!r.ok)throw Error();return r.json()});outlineSource=await C.GeoJsonDataSource.load(data,{clampToGround:true,fill:C.Color.fromCssColorString('#d4ee88').withAlpha(.12),stroke:C.Color.fromCssColorString('#d4ee88'),strokeWidth:1});await viewer.dataSources.add(outlineSource);outlineSource.show=false;} catch {$('outlines').disabled=true;}
   state.ready=true;void watchPublishedVegetation();if(zoneMapMode)window.parent.postMessage({type:'zone-map-ready'},location.origin);document.querySelectorAll('.hole-button').forEach(b=>b.disabled=false); boundaryDraw(); drawCourseMask(); redrawGuides(); drawAreasAndAxis(); updateGuideUi(); updateFlight(); status('Välj ett hål för att visa överblick och längder.'); requestAnimationFrame(frame);
   viewer.screenSpaceEventHandler.setInputAction(handleMapClick,C.ScreenSpaceEventType.LEFT_CLICK);
-  viewer.canvas.addEventListener('click',event=>{if(zoneEditState)return;const rect=viewer.canvas.getBoundingClientRect();selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);
-  let touchStart=null;viewer.canvas.addEventListener('pointerdown',event=>{if(event.pointerType==='touch')touchStart={x:event.clientX,y:event.clientY}},true);viewer.canvas.addEventListener('pointerup',event=>{if(zoneEditState||event.pointerType!=='touch'||!touchStart)return;const moved=Math.hypot(event.clientX-touchStart.x,event.clientY-touchStart.y),rect=viewer.canvas.getBoundingClientRect();touchStart=null;if(moved<=12)selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);
-  viewer.screenSpaceEventHandler.setInputAction(event=>{if(zoneEditState&&zoneDragStart(event))return;const picked=viewer.scene.pick(event.position),boundaryIndex=picked?.id?.boundaryHandle;if(state.mode==='boundary'&&boundaryIndex!==undefined){draggingBoundaryIndex=boundaryIndex;suppressMapClick=true;viewer.scene.screenSpaceCameraController.enableInputs=false;status(`Dra gränspunkt ${boundaryIndex+1} till rätt plats.`);return}const vertex=picked?.id?.areaVertex;if(vertex){draggingAreaVertex={...vertex};viewer.scene.screenSpaceCameraController.enableInputs=false;status(`Dra hörnpunkt ${vertex.index+1} till rätt plats.`);return}const handle=picked?.id?.axisHandle;if(!handle)return;draggingAxisPoint={...handle};viewer.scene.screenSpaceCameraController.enableInputs=false;setAxisDragStyle(true);status(handle.index===0?'Dra teeaxeln inom vald tee-box.':`Dra axelpunkt ${handle.index+1} till rätt plats.`);},C.ScreenSpaceEventType.LEFT_DOWN);
+  viewer.canvas.addEventListener('click',event=>{if(zonePlayMapMode||zoneEditState)return;const rect=viewer.canvas.getBoundingClientRect();selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);
+  let touchStart=null;viewer.canvas.addEventListener('pointerdown',event=>{if(event.pointerType==='touch')touchStart={x:event.clientX,y:event.clientY}},true);viewer.canvas.addEventListener('pointerup',event=>{if(zonePlayMapMode||zoneEditState||event.pointerType!=='touch'||!touchStart)return;const moved=Math.hypot(event.clientX-touchStart.x,event.clientY-touchStart.y),rect=viewer.canvas.getBoundingClientRect();touchStart=null;if(moved<=12)selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);
+  viewer.screenSpaceEventHandler.setInputAction(event=>{if(zonePlayMapMode)return;if(zoneEditState&&zoneDragStart(event))return;const picked=viewer.scene.pick(event.position),boundaryIndex=picked?.id?.boundaryHandle;if(state.mode==='boundary'&&boundaryIndex!==undefined){draggingBoundaryIndex=boundaryIndex;suppressMapClick=true;viewer.scene.screenSpaceCameraController.enableInputs=false;status(`Dra gränspunkt ${boundaryIndex+1} till rätt plats.`);return}const vertex=picked?.id?.areaVertex;if(vertex){draggingAreaVertex={...vertex};viewer.scene.screenSpaceCameraController.enableInputs=false;status(`Dra hörnpunkt ${vertex.index+1} till rätt plats.`);return}const handle=picked?.id?.axisHandle;if(!handle)return;draggingAxisPoint={...handle};viewer.scene.screenSpaceCameraController.enableInputs=false;setAxisDragStyle(true);status(handle.index===0?'Dra teeaxeln inom vald tee-box.':`Dra axelpunkt ${handle.index+1} till rätt plats.`);},C.ScreenSpaceEventType.LEFT_DOWN);
   viewer.screenSpaceEventHandler.setInputAction(event=>{if(zoneEditState&&zoneDragMove(event))return;const p=mapPoint(event.endPosition);if(!p)return;if(draggingBoundaryIndex!==null){state.boundary[draggingBoundaryIndex]=p;boundaryDraw();return}if(draggingAreaVertex){const area=state.areas.find(a=>a.id===draggingAreaVertex.areaId);if(area){area.points[draggingAreaVertex.index]=p;drawAreasAndAxis()}return}if(!draggingAxisPoint)return;state.axes[draggingAxisPoint.hole][draggingAxisPoint.index]=p;updateAxisWhileDragging();},C.ScreenSpaceEventType.MOUSE_MOVE);
   viewer.screenSpaceEventHandler.setInputAction(()=>{if(zoneEditState&&zoneDragEnd())return;if(draggingBoundaryIndex!==null){draggingBoundaryIndex=null;viewer.scene.screenSpaceCameraController.enableInputs=true;persist();boundaryDraw();drawCourseMask();status('Gränspunkten uppdaterades.');return}if(draggingAreaVertex){const area=state.areas.find(a=>a.id===draggingAreaVertex.areaId);draggingAreaVertex=null;viewer.scene.screenSpaceCameraController.enableInputs=true;updateGuideUi();persist();drawAreasAndAxis();status(`${area?.name||'Området'} uppdaterades.`);return}if(!draggingAxisPoint)return;const drag=draggingAxisPoint,axis=state.axes[drag.hole];if(drag.index===0){const tee=state.areas.find(a=>a.id===state.axisTees[drag.hole]&&a.type==='tee');status(tee&&!pointInPolygon(axis[0],tee.points)?'Teeaxeln ligger utanför vald tee-box men behåller din valda position.':'Teeaxelns placering uppdaterades.')}else status(`Axelpunkt ${drag.index+1} flyttades.`);persist();draggingAxisPoint=null;viewer.scene.screenSpaceCameraController.enableInputs=true;drawAreasAndAxis();updateGuideUi();},C.ScreenSpaceEventType.LEFT_UP);
 }
@@ -780,6 +820,6 @@ if(navigator.modelContext?.registerTool) navigator.modelContext.registerTool({na
 applyUiMode('user');
 $('start-view-status').textContent=state.startView?'Mobilvy finns lokalt':'Ingen mobilvy sparad';
 $('desktop-start-view-status').textContent=state.desktopStartView?'Datorvy finns lokalt':'Ingen datorvy sparad';
-boot().then(()=>{if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
+boot().then(()=>{if(zonePlayMapMode)return;if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
 
 $('player-controls-toggle').onclick=()=>{const panel=$('user-hole-controls'),collapsed=panel.classList.toggle('controls-collapsed'),button=$('player-controls-toggle');button.setAttribute('aria-expanded',String(!collapsed));button.setAttribute('aria-label',collapsed?'Visa tee-val':'Dölj tee-val');button.title=collapsed?'Visa tee-val':'Dölj tee-val'};

@@ -1,5 +1,6 @@
 (function(){
   'use strict';
+  if(typeof zonePlayMapMode!=='undefined'&&zonePlayMapMode)return;
   const E=window.GvikScore, C=E.courses, key='gvik-rounds-v1';
   const $=id=>document.getElementById(id);
   const local=store;
