@@ -95,7 +95,7 @@
     .showcase{grid-area:1/1}
     .showcase.touring{grid-row:1/3}
     .showcase.touring + .courses{visibility:hidden}
-    .showcase.touring .demo{height:100%}
+    .showcase.touring .demo,.showcase.touring .zone-slide{height:100%}
     .showcase{position:relative;touch-action:pan-y pinch-zoom;background:#103d31}
     .showcase .slide[hidden]{display:none}
     .showcase .slide{height:clamp(300px,30vw,388px);padding:24px 5% 48px;display:grid;align-content:center;color:#fffdf1}
@@ -141,6 +141,21 @@
     }
     .member-link{font-size:14px;font-weight:650;padding:8px 12px;border:1px solid #b7c5b7;border-radius:32px;white-space:nowrap;margin-left:auto;margin-right:12px}
     @media(max-width:680px){header>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.brand{justify-self:start}.member-link{margin:0;font-size:12px;padding:8px 10px}.shortcuts{grid-column:1/-1}}
+
+    .showcase .zone-slide{position:relative;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-content:center;align-items:center;gap:clamp(12px,3vw,45px);background:radial-gradient(ellipse at 82% 50%,#36734b 0,#103d31 55%);padding:30px 6% 65px}
+    .zone-slide h2{font:900 clamp(42px,8vw,82px)/1 system-ui;letter-spacing:-.08em;margin:10px 0 18px}.zone-slide h2 span,.zone-slide .place{color:#d8ee9a}
+    .zone-slide-copy>p:not(.place){font-size:clamp(16px,2vw,21px);font-weight:550;max-width:30em}
+    .zone-slide-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+    .zone-slide-links a{border:1px solid #fff7;border-radius:11px;padding:12px 16px;font-weight:650;min-height:44px}
+    .zone-slide-links a.zone-slide-primary{color:#173b2f;background:#d8ee9a;border-color:#d8ee9a}
+    svg.zone-slide-art{width:100%;height:auto;max-height:100%;object-fit:contain;overflow:visible}
+
+    .competition-feature{align-items:flex-start}.competition-content{min-width:0;flex:1}
+    #home-zone-events{display:grid;gap:8px;margin-top:12px}
+    .home-event-link{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid #b9cbb4;background:#f9fbf3;border-radius:12px;padding:12px;min-height:48px}
+    .home-event-link:hover{border-color:#103d31;background:#fff}.home-event-label{min-width:0;overflow-wrap:anywhere}.home-event-label strong{font-size:15px;line-height:1.3;display:block}.home-event-label small{display:block;color:#506a60;line-height:1.3;margin-top:4px}.home-event-arrow{font-size:24px;color:#52735b;flex-shrink:0}.home-event-more{font-size:14px;font-weight:650;text-decoration:underline}
+    @media(max-width:780px){.showcase .zone-slide{grid-template-columns:1fr;text-align:center;gap:18px;padding:16px 6% 72px;justify-items:center;align-content:center}.zone-slide-art{grid-row:1;width:min(100%,400px);max-height:220px}.zone-slide-copy .place{justify-content:center}.zone-slide h2{font-size:clamp(42px,11vw,65px);margin:7px 0 12px}.zone-slide-links{justify-content:center;margin-top:18px}.zone-slide-links a{padding:10px 13px}.home-event-link{padding:10px}.competition-content h3{margin-bottom:3px}}
+    @media(max-width:520px){.upcoming{grid-template-columns:1fr}.feature{display:flex;gap:12px;align-items:flex-start}.feature svg{margin-bottom:0}.feature .lines{margin:0}}
   </style>
 </head>
 <body>
@@ -169,7 +184,7 @@
   <main>
     <section class="clubs" aria-label="Golfklubbar">
       <article class="club">
-        <section class="showcase" aria-label="Klubb och banguide" aria-roledescription="bildspel">
+        <section class="showcase" aria-label="Klubb, banguide och spelformer" aria-roledescription="bildspel">
           <div class="landscape slide">
           <img src="../assets/tee-club.webp" alt="" width="1800" height="600" fetchpriority="high">
           <p class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>Örebro</p>
@@ -209,10 +224,12 @@
             </svg>
             <div class="caption"><p class="place">THE TEE CLUB</p><h2></h2><p class="hint"></p></div>
           </div>
+          
           <div class="pager">
             <button aria-label="Visa klubben" aria-pressed="true"></button>
             <button aria-label="Visa olika vinklar" aria-pressed="false"></button>
             <button aria-label="Visa ankarpunkter" aria-pressed="false"></button>
+            
             <button class="play" aria-label="Pausa bildspel"></button>
           </div>
         </section>
@@ -229,13 +246,13 @@
       </article>
     </section>
     
-    
+
     <section aria-labelledby="upcoming">
       <h2 class="section-title" id="upcoming">På gång i The Tee Club</h2>
       <div class="upcoming">
-        <article class="feature">
+        <article class="feature competition-feature">
           <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 5h24c0 14-4 24-12 24S12 19 12 5ZM12 10H5q0 12 12 13m19-13h7q0 12-12 13M21 29l-1 8m7-8 1 8m-12 0h16l2 6H14Z"/><path fill="currentColor" d="m24 10 1.8 4 4.2.6-3 3 .7 4.2-3.7-2-3.7 2 .7-4.2-3-3 4.2-.6Z" stroke="none"/></svg>
-          <div><h3>Tävlingar</h3><small>Kommer snart</small></div>
+          <div class="competition-content"><h3>Tävlingar</h3><small id="home-zone-status" role="status">Kommer snart</small><div id="home-zone-events"></div></div>
           <svg class="lines" aria-hidden="true"><use href="#contour"/></svg>
         </article>
         <article class="feature">
@@ -283,7 +300,7 @@
   <script>
   (()=>{
     const root=document.querySelector('.showcase'),get=s=>root.querySelector(s);
-    const courses=root.nextElementSibling;
+    const courses=root.nextElementSibling,zoneSlide=get('.zone-slide');
     const dots=[...root.querySelectorAll('[aria-pressed]')],play=get('.play');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const trees=[[-213,18],[-194,9],[-165,86],[-146,81],[-110,85],[-40,-73],[0,-72],[25,-68],[36,68],[62,55],[82,44],[115,24],[139,24],[226,-65],[232,-45]];
@@ -307,44 +324,62 @@
       move(get('#drag-point'),project(x,y));
       get('#measure text').textContent=Math.round(Math.hypot(x+195,y-51)*.91)+' m';
     }
+    function drawZone(t){
+      if(!zoneSlide)return;
+      const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
+      const cubic=(p,u)=>p[0].map((v,j)=>(1-u)**3*v+3*(1-u)**2*u*p[1][j]+3*(1-u)*u*u*p[2][j]+u**3*p[3][j]);
+      const first=[[67,278],[97,203],[174,150],[223,218]],second=[[223,218],[275,62],[403,14],[474,90]];
+      const secondShot=t>=.53,u=secondShot?clamp((t-.53)/.24):clamp((t-.09)/.24);
+      const pos=cubic(secondShot?second:first,ease(u));
+      get('#zone-ball').setAttribute('transform','translate('+pos.join(' ')+')');
+      const landed=t>=.33&&t<.53||t>=.77,landing=secondShot?[474,90]:[223,218];
+      get('#zone-landing').setAttribute('transform','translate('+landing.join(' ')+')');
+      get('#zone-landing').setAttribute('opacity',landed?'.8':'0');
+      get('#zone-score').textContent=t>=.77?'375 p':t>=.33?'200 p':'0 p';
+      get('#zone-shot-text').textContent=t>=.77?'GREEN · SLAG 2':t>=.33?'BÄSTA SLAG':'SIKTA PÅ ZONEN';
+    }
     let choosing=false,index=0,playing=!reduced.matches,visible=true,startX,elapsed=0,last=0,frame;
     function tick(now){
       elapsed+=last?now-last:0;last=now;
-      if(elapsed>=6500)return show((index+1)%3);
-      if(index&&now-(tick.drawn||0)>32){draw(elapsed*Math.PI/3250);tick.drawn=now}
+      if(elapsed>=6500)return show((index+1)%dots.length);
+      if(index&&now-(tick.drawn||0)>32){if(index===3)drawZone(elapsed/6500);else draw(elapsed*Math.PI/3250);tick.drawn=now}
       frame=requestAnimationFrame(tick);
     }
     function run(){
       cancelAnimationFrame(frame);last=0;
       play.classList.toggle('paused',!playing);
       play.setAttribute('aria-label',playing?'Pausa bildspel':'Spela bildspel');
-      if(playing&&visible&&!document.hidden&&!choosing&&!courses.contains(document.activeElement))frame=requestAnimationFrame(tick);
+      if(playing&&visible&&!document.hidden&&!choosing&&!courses.contains(document.activeElement)&&!zoneSlide?.contains(document.activeElement))frame=requestAnimationFrame(tick);
     }
     function show(i){
       index=i;elapsed=0;
       root.classList.toggle('touring',i!==0);
       courses.inert=i!==0;
-      get('.landscape').hidden=i!==0;get('.demo').hidden=i===0;
+      get('.landscape').hidden=i!==0;get('.demo').hidden=i!==1&&i!==2;if(zoneSlide)zoneSlide.hidden=i!==3;
       dots.forEach((d,j)=>d.setAttribute('aria-pressed',j===i));
-      if(i){
+      if(i===1||i===2){
         get('.demo h2').innerHTML=i===1?'Se din bana<br>från en ny vinkel':'Planera ditt<br>nästa slag';
         get('.hint').textContent=i===1?'Vrid och luta kartan i 3D.':'Dra i en ankarpunkt för att se avståndet.';
         get('#measure').style.display=get('#route').style.display=i===2?'':'none';
         draw(0);
-      }
+      }else if(i===3)drawZone(playing?0:1);
       run();
     }
     courses.addEventListener('pointerenter',()=>{choosing=true;run()});
     courses.addEventListener('pointerleave',()=>{choosing=false;elapsed=0;run()});
     courses.addEventListener('focusin',run);
     courses.addEventListener('focusout',()=>requestAnimationFrame(run));
+    zoneSlide?.addEventListener('pointerenter',()=>{choosing=true;run()});
+    zoneSlide?.addEventListener('pointerleave',()=>{choosing=false;elapsed=0;run()});
+    zoneSlide?.addEventListener('focusin',run);
+    zoneSlide?.addEventListener('focusout',()=>requestAnimationFrame(run));
     gear?.addEventListener('click',()=>{if(editing){playing=false;show(0)}});
     function select(i){show(i)}
     dots.forEach((d,i)=>d.onclick=()=>select(i));
     play.onclick=()=>{playing=!playing;run()};
-    root.addEventListener('pointerdown',e=>{startX=e.isPrimary&&!e.target.closest('button')?e.clientX:null});
+    root.addEventListener('pointerdown',e=>{startX=e.isPrimary&&!e.target.closest('button,a')?e.clientX:null});
     root.addEventListener('pointerup',e=>{
-      if(startX!=null&&Math.abs(e.clientX-startX)>42)select((index+(e.clientX<startX?1:2))%3);
+      if(startX!=null&&Math.abs(e.clientX-startX)>42)select((index+(e.clientX<startX?1:dots.length-1))%dots.length);
       startX=null;
     });
     root.addEventListener('pointercancel',()=>startX=null);
@@ -388,6 +423,7 @@
     };
   })();
   </script>
+  
   <script src="../score-engine.js?v=4"></script>
   <script>
     const historyPanel=document.getElementById('history');

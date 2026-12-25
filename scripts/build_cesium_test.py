@@ -46,6 +46,7 @@ chooser = re.sub(r'<!-- builder-entry-start -->.*?<!-- builder-entry-end -->', '
 chooser = re.sub(r'<!-- join-start -->.*?<!-- join-end -->|// join-start.*?// join-end', '', chooser, flags=re.S)
 chooser = re.sub(r'<!-- member-start -->.*?<!-- member-end -->', '', chooser, flags=re.S)
 chooser = re.sub(r'<!-- zone-promo-start -->.*?<!-- zone-promo-end -->', '', chooser, flags=re.S)
+chooser = re.sub(r'<!-- zone-dot-start -->.*?<!-- zone-dot-end -->|<!-- home-zone-events-start -->.*?<!-- home-zone-events-end -->', '', chooser, flags=re.S)
 write('valj-bana.html',chooser)
 
 # Load only public course records. No Firebase Auth, round endpoints or write imports.

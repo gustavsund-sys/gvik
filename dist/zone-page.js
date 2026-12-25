@@ -163,7 +163,7 @@ $('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{code:$
 $('join-code').value=new URL(location.href).searchParams.get('join')||'';
 try{
  api=await import('./zone-api.js?v=3');await api.ready();info=await api.call('public');
- options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);options($('board-event'),[['','Alla tävlingar'],...info.competitions.map(x=>[x.id,x.name])]);if(info.competitions.some(e=>e.mode==='competition'))$('mode').value='competition';else if(info.competitions.some(e=>e.mode==='championship'))$('mode').value='championship';switchMode();renderEvents();
+ options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);options($('board-event'),[['','Alla tävlingar'],...info.competitions.map(x=>[x.id,x.name])]);const requested=new URL(location.href).searchParams.get('event'),event=info.competitions.find(e=>e.id===requested);if(event)$('mode').value=event.mode;else if(info.competitions.some(e=>e.mode==='competition'))$('mode').value='competition';else if(info.competitions.some(e=>e.mode==='championship'))$('mode').value='championship';switchMode(event?.id);renderEvents();if(requested&&!event)notice('Tävlingen är inte längre öppen. Välj en annan aktiv tävling.');
  api.watch(async u=>{
   const epoch=++generation;group=null;renderKey='';profileName=null;$('alias').textContent='';
   const availability=$('availability');

@@ -95,7 +95,7 @@
     .showcase{grid-area:1/1}
     .showcase.touring{grid-row:1/3}
     .showcase.touring + .courses{visibility:hidden}
-    .showcase.touring .demo{height:100%}
+    .showcase.touring .demo,.showcase.touring .zone-slide{height:100%}
     .showcase{position:relative;touch-action:pan-y pinch-zoom;background:#103d31}
     .showcase .slide[hidden]{display:none}
     .showcase .slide{height:clamp(300px,30vw,388px);padding:24px 5% 48px;display:grid;align-content:center;color:#fffdf1}
@@ -141,6 +141,21 @@
     }
     .member-link{font-size:14px;font-weight:650;padding:8px 12px;border:1px solid #b7c5b7;border-radius:32px;white-space:nowrap;margin-left:auto;margin-right:12px}
     @media(max-width:680px){header>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.brand{justify-self:start}.member-link{margin:0;font-size:12px;padding:8px 10px}.shortcuts{grid-column:1/-1}}
+
+    .showcase .zone-slide{position:relative;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-content:center;align-items:center;gap:clamp(12px,3vw,45px);background:radial-gradient(ellipse at 82% 50%,#36734b 0,#103d31 55%);padding:30px 6% 65px}
+    .zone-slide h2{font:900 clamp(42px,8vw,82px)/1 system-ui;letter-spacing:-.08em;margin:10px 0 18px}.zone-slide h2 span,.zone-slide .place{color:#d8ee9a}
+    .zone-slide-copy>p:not(.place){font-size:clamp(16px,2vw,21px);font-weight:550;max-width:30em}
+    .zone-slide-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+    .zone-slide-links a{border:1px solid #fff7;border-radius:11px;padding:12px 16px;font-weight:650;min-height:44px}
+    .zone-slide-links a.zone-slide-primary{color:#173b2f;background:#d8ee9a;border-color:#d8ee9a}
+    svg.zone-slide-art{width:100%;height:auto;max-height:100%;object-fit:contain;overflow:visible}
+
+    .competition-feature{align-items:flex-start}.competition-content{min-width:0;flex:1}
+    #home-zone-events{display:grid;gap:8px;margin-top:12px}
+    .home-event-link{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid #b9cbb4;background:#f9fbf3;border-radius:12px;padding:12px;min-height:48px}
+    .home-event-link:hover{border-color:#103d31;background:#fff}.home-event-label{min-width:0;overflow-wrap:anywhere}.home-event-label strong{font-size:15px;line-height:1.3;display:block}.home-event-label small{display:block;color:#506a60;line-height:1.3;margin-top:4px}.home-event-arrow{font-size:24px;color:#52735b;flex-shrink:0}.home-event-more{font-size:14px;font-weight:650;text-decoration:underline}
+    @media(max-width:780px){.showcase .zone-slide{grid-template-columns:1fr;text-align:center;gap:18px;padding:16px 6% 72px;justify-items:center;align-content:center}.zone-slide-art{grid-row:1;width:min(100%,400px);max-height:220px}.zone-slide-copy .place{justify-content:center}.zone-slide h2{font-size:clamp(42px,11vw,65px);margin:7px 0 12px}.zone-slide-links{justify-content:center;margin-top:18px}.zone-slide-links a{padding:10px 13px}.home-event-link{padding:10px}.competition-content h3{margin-bottom:3px}}
+    @media(max-width:520px){.upcoming{grid-template-columns:1fr}.feature{display:flex;gap:12px;align-items:flex-start}.feature svg{margin-bottom:0}.feature .lines{margin:0}}
   </style>
 </head>
 <body>
@@ -169,7 +184,7 @@
   <main>
     <section class="clubs" aria-label="Golfklubbar">
       <article class="club">
-        <section class="showcase" aria-label="Klubb och banguide" aria-roledescription="bildspel">
+        <section class="showcase" aria-label="Klubb, banguide och spelformer" aria-roledescription="bildspel">
           <div class="landscape slide">
           <img src="assets/tee-club.webp" alt="" width="1800" height="600" fetchpriority="high">
           <p class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>Örebro</p>
@@ -209,10 +224,45 @@
             </svg>
             <div class="caption"><p class="place">THE TEE CLUB</p><h2></h2><p class="hint"></p></div>
           </div>
+          <!-- zone-promo-start -->
+          <div class="zone-slide slide" hidden aria-labelledby="zone-title">
+            <div class="zone-slide-copy"><p class="place">THE TEE CLUB</p><h2 id="zone-title">Zone<span>Golf</span></h2><p>Sikta rätt. Samla poäng. Utmana kompisarna.</p><div class="zone-slide-links"><a class="zone-slide-primary" href="zonegolf.html">Upptäck ZoneGolf</a><a href="zonegolf.html?view=board">Topplista</a></div></div>
+            <svg class="zone-slide-art" viewBox="0 0 560 365" role="img" aria-label="En golfboll träffar en målzon för 200 poäng och når green på nästa slag för 375 poäng">
+              <defs>
+                <linearGradient id="zone-land" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#749951"/><stop offset="1" stop-color="#2b5a3d"/></linearGradient>
+                <pattern id="zone-mow" width="36" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M0 0h18v36H0Z" fill="#fff" opacity=".12" stroke="none"/></pattern>
+                <g id="zone-fir" stroke="none"><path fill="#213f2c" d="M-2 0v-17h4V0z"/><path fill="#164733" d="M0 -46L-10 -25H-6L-14 -14H-9L-17 -5H17L9 -14H14L6 -25H10Z"/><path fill="#44804b" d="M0 -46L-10 -25H-6L-14 -14H-9L-17 -5H0Z"/></g><filter id="zone-ball-shadow" x="-.5" y="-.5" width="2" height="2"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#06251e" flood-opacity=".5"/></filter>
+              </defs>
+              <g stroke="none">
+                <path d="M29 256Q16 220 50 193C108 150 132 185 190 139Q228 109 268 78Q317 43 372 46Q437 21 498 48Q544 78 521 129Q504 167 455 172Q401 170 355 201Q288 252 245 269Q163 326 90 325Q45 313 29 256Z" fill="#214635" transform="translate(0 11)"/>
+                <path d="M29 256Q16 220 50 193C108 150 132 185 190 139Q228 109 268 78Q317 43 372 46Q437 21 498 48Q544 78 521 129Q504 167 455 172Q401 170 355 201Q288 252 245 269Q163 326 90 325Q45 313 29 256Z" fill="url(#zone-land)" stroke="#97b267" stroke-width="2"/>
+                <path d="M98 276Q106 210 174 181L202 248Q150 282 98 276Z" fill="#65a857"/>
+                <path d="M174 181Q221 156 245 132L281 203Q241 230 202 248Z" fill="#e5bf3c"/>
+                <path d="M245 132Q280 92 317 80L350 156Q305 181 281 203Z" fill="#ed7866"/>
+                <path d="M317 80Q361 58 412 64L422 127Q382 132 350 156Z" fill="#68afdb"/>
+                <path d="M412 64Q458 41 496 64Q523 86 508 117Q489 144 457 143L422 127Z" fill="#f29a4a"/>
+                <ellipse cx="474" cy="90" rx="33" ry="24" fill="#ae8de4"/>
+                <path d="M98 276Q106 210 174 181Q221 156 245 132Q280 92 317 80Q361 58 412 64Q458 41 496 64Q523 86 508 117Q489 144 457 143L422 127Q382 132 350 156Q305 181 281 203Q241 230 202 248Q150 282 98 276Z" fill="url(#zone-mow)" stroke="#f8f6dd" stroke-opacity=".65" stroke-width="1.7"/>
+                <path d="M174 181L202 248M245 132L281 203M317 80L350 156M412 64L422 127" stroke="#fff9" stroke-width="1.5" fill="none"/>
+                <ellipse cx="67" cy="278" rx="21" ry="13" fill="#b9d36d"/>
+                <path d="M350 191Q373 162 401 174Q421 187 400 205Q379 221 350 191Z" fill="#34757a" stroke="#bce2cc" stroke-width="2"/>
+                <path d="M465 139Q493 132 504 148Q496 160 473 158Q456 150 465 139Z" fill="#e8d4a0"/>
+                <g transform="translate(81 191) scale(.8)"><use href="#zone-fir"/></g><g transform="translate(113 179) scale(.55)"><use href="#zone-fir"/></g><g transform="translate(289 235) scale(.7)"><use href="#zone-fir"/></g><g transform="translate(321 218) scale(.9)"><use href="#zone-fir"/></g><g transform="translate(382 52) scale(.55)"><use href="#zone-fir"/></g>
+              </g>
+              <g fill="#203728" stroke="none" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="15"><text x="146" y="242">100</text><text x="223" y="200">200</text><text x="298" y="157">300</text><text x="372" y="107">400</text><text x="447" y="134" font-size="12">450</text><text x="474" y="95">500</text></g>
+              <g stroke="white" fill="none" stroke-width="2.2" stroke-dasharray="6 7" opacity=".8"><path d="M67 278C97 203 174 150 223 218"/><path d="M223 218C275 62 403 14 474 90"/></g>
+              <path d="M474 90V35" stroke="#fffdf1" stroke-width="3"/><path d="M475 35L505 45L475 55Z" fill="#fffdf1" stroke="none"/>
+              <g id="zone-landing" opacity="0" fill="none" stroke="#fffdf1" stroke-width="2"><circle r="16"/></g>
+              <g id="zone-ball" transform="translate(67 278)" filter="url(#zone-ball-shadow)"><circle r="7" fill="#fffdf1" stroke="#224c36" stroke-width="1.5"/></g>
+              <g transform="translate(338 270)" stroke="none"><rect width="189" height="73" rx="14" fill="#092b22" stroke="#d8ee9a" stroke-opacity=".65"/><text id="zone-shot-text" x="15" y="24" font-size="12" font-weight="750" fill="#d8ee9a" font-family="system-ui,sans-serif">BÄSTA SLAG</text><text id="zone-score" x="15" y="55" font-size="28" font-weight="850" fill="#fffdf1" font-family="system-ui,sans-serif">0 p</text></g>
+            </svg>
+          </div>
+          <!-- zone-promo-end -->
           <div class="pager">
             <button aria-label="Visa klubben" aria-pressed="true"></button>
             <button aria-label="Visa olika vinklar" aria-pressed="false"></button>
             <button aria-label="Visa ankarpunkter" aria-pressed="false"></button>
+            <!-- zone-dot-start --><button aria-label="Visa ZoneGolf" aria-pressed="false"></button><!-- zone-dot-end -->
             <button class="play" aria-label="Pausa bildspel"></button>
           </div>
         </section>
@@ -234,18 +284,13 @@
       <p id="join-status" role="status"></p>
     </form>
     <!-- join-end -->
-    <!-- zone-promo-start -->
-    <section class="zone-promo" aria-labelledby="zone-title" style="background:#183e31;color:white;border-radius:22px;padding:24px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:14px;overflow:hidden">
-      <div><small style="color:#d8ee9a;font-weight:700">PAY &amp; PLAY · NY SPELFORM</small><h2 id="zone-title" style="font-size:clamp(34px,6vw,52px);margin:7px 0;letter-spacing:-.06em">Zone<span style="color:#d8ee9a">Golf</span></h2><p>Sikta rätt. Samla poäng. Utmana kompisarna.</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px"><a style="border-radius:11px;background:#d8ee9a;color:#173b2f;padding:10px 15px;text-decoration:none;font-weight:700" href="zonegolf.html">Upptäck ZoneGolf</a><a style="border:1px solid #fff7;border-radius:11px;padding:10px 15px;color:white;text-decoration:none" href="zonegolf.html?view=board">Topplista</a></div></div>
-      <div aria-hidden="true" style="width:clamp(72px,19vw,154px);aspect-ratio:1;border-radius:50%;transform:rotate(-18deg) scaleY(.8);background:radial-gradient(circle,#a989da 0 16%,#6ca8d1 17% 31%,#df816d 32% 46%,#dfbd53 47% 62%,#7baa5d 63% 100%);box-shadow:0 12px 24px #0004;display:grid;place-items:center;font-weight:900"><span style="transform:rotate(18deg) scaleY(1.25)">500</span></div>
-    </section>
-    <!-- zone-promo-end -->
+
     <section aria-labelledby="upcoming">
       <h2 class="section-title" id="upcoming">På gång i The Tee Club</h2>
       <div class="upcoming">
-        <article class="feature">
+        <article class="feature competition-feature">
           <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 5h24c0 14-4 24-12 24S12 19 12 5ZM12 10H5q0 12 12 13m19-13h7q0 12-12 13M21 29l-1 8m7-8 1 8m-12 0h16l2 6H14Z"/><path fill="currentColor" d="m24 10 1.8 4 4.2.6-3 3 .7 4.2-3.7-2-3.7 2 .7-4.2-3-3 4.2-.6Z" stroke="none"/></svg>
-          <div><h3>Tävlingar</h3><small>Kommer snart</small></div>
+          <div class="competition-content"><h3>Tävlingar</h3><small id="home-zone-status" role="status">Kommer snart</small><div id="home-zone-events"></div></div>
           <svg class="lines" aria-hidden="true"><use href="#contour"/></svg>
         </article>
         <article class="feature">
@@ -295,7 +340,7 @@
   <script>
   (()=>{
     const root=document.querySelector('.showcase'),get=s=>root.querySelector(s);
-    const courses=root.nextElementSibling;
+    const courses=root.nextElementSibling,zoneSlide=get('.zone-slide');
     const dots=[...root.querySelectorAll('[aria-pressed]')],play=get('.play');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const trees=[[-213,18],[-194,9],[-165,86],[-146,81],[-110,85],[-40,-73],[0,-72],[25,-68],[36,68],[62,55],[82,44],[115,24],[139,24],[226,-65],[232,-45]];
@@ -319,44 +364,62 @@
       move(get('#drag-point'),project(x,y));
       get('#measure text').textContent=Math.round(Math.hypot(x+195,y-51)*.91)+' m';
     }
+    function drawZone(t){
+      if(!zoneSlide)return;
+      const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
+      const cubic=(p,u)=>p[0].map((v,j)=>(1-u)**3*v+3*(1-u)**2*u*p[1][j]+3*(1-u)*u*u*p[2][j]+u**3*p[3][j]);
+      const first=[[67,278],[97,203],[174,150],[223,218]],second=[[223,218],[275,62],[403,14],[474,90]];
+      const secondShot=t>=.53,u=secondShot?clamp((t-.53)/.24):clamp((t-.09)/.24);
+      const pos=cubic(secondShot?second:first,ease(u));
+      get('#zone-ball').setAttribute('transform','translate('+pos.join(' ')+')');
+      const landed=t>=.33&&t<.53||t>=.77,landing=secondShot?[474,90]:[223,218];
+      get('#zone-landing').setAttribute('transform','translate('+landing.join(' ')+')');
+      get('#zone-landing').setAttribute('opacity',landed?'.8':'0');
+      get('#zone-score').textContent=t>=.77?'375 p':t>=.33?'200 p':'0 p';
+      get('#zone-shot-text').textContent=t>=.77?'GREEN · SLAG 2':t>=.33?'BÄSTA SLAG':'SIKTA PÅ ZONEN';
+    }
     let choosing=false,index=0,playing=!reduced.matches,visible=true,startX,elapsed=0,last=0,frame;
     function tick(now){
       elapsed+=last?now-last:0;last=now;
-      if(elapsed>=6500)return show((index+1)%3);
-      if(index&&now-(tick.drawn||0)>32){draw(elapsed*Math.PI/3250);tick.drawn=now}
+      if(elapsed>=6500)return show((index+1)%dots.length);
+      if(index&&now-(tick.drawn||0)>32){if(index===3)drawZone(elapsed/6500);else draw(elapsed*Math.PI/3250);tick.drawn=now}
       frame=requestAnimationFrame(tick);
     }
     function run(){
       cancelAnimationFrame(frame);last=0;
       play.classList.toggle('paused',!playing);
       play.setAttribute('aria-label',playing?'Pausa bildspel':'Spela bildspel');
-      if(playing&&visible&&!document.hidden&&!choosing&&!courses.contains(document.activeElement))frame=requestAnimationFrame(tick);
+      if(playing&&visible&&!document.hidden&&!choosing&&!courses.contains(document.activeElement)&&!zoneSlide?.contains(document.activeElement))frame=requestAnimationFrame(tick);
     }
     function show(i){
       index=i;elapsed=0;
       root.classList.toggle('touring',i!==0);
       courses.inert=i!==0;
-      get('.landscape').hidden=i!==0;get('.demo').hidden=i===0;
+      get('.landscape').hidden=i!==0;get('.demo').hidden=i!==1&&i!==2;if(zoneSlide)zoneSlide.hidden=i!==3;
       dots.forEach((d,j)=>d.setAttribute('aria-pressed',j===i));
-      if(i){
+      if(i===1||i===2){
         get('.demo h2').innerHTML=i===1?'Se din bana<br>från en ny vinkel':'Planera ditt<br>nästa slag';
         get('.hint').textContent=i===1?'Vrid och luta kartan i 3D.':'Dra i en ankarpunkt för att se avståndet.';
         get('#measure').style.display=get('#route').style.display=i===2?'':'none';
         draw(0);
-      }
+      }else if(i===3)drawZone(playing?0:1);
       run();
     }
     courses.addEventListener('pointerenter',()=>{choosing=true;run()});
     courses.addEventListener('pointerleave',()=>{choosing=false;elapsed=0;run()});
     courses.addEventListener('focusin',run);
     courses.addEventListener('focusout',()=>requestAnimationFrame(run));
+    zoneSlide?.addEventListener('pointerenter',()=>{choosing=true;run()});
+    zoneSlide?.addEventListener('pointerleave',()=>{choosing=false;elapsed=0;run()});
+    zoneSlide?.addEventListener('focusin',run);
+    zoneSlide?.addEventListener('focusout',()=>requestAnimationFrame(run));
     gear?.addEventListener('click',()=>{if(editing){playing=false;show(0)}});
     function select(i){show(i)}
     dots.forEach((d,i)=>d.onclick=()=>select(i));
     play.onclick=()=>{playing=!playing;run()};
-    root.addEventListener('pointerdown',e=>{startX=e.isPrimary&&!e.target.closest('button')?e.clientX:null});
+    root.addEventListener('pointerdown',e=>{startX=e.isPrimary&&!e.target.closest('button,a')?e.clientX:null});
     root.addEventListener('pointerup',e=>{
-      if(startX!=null&&Math.abs(e.clientX-startX)>42)select((index+(e.clientX<startX?1:2))%3);
+      if(startX!=null&&Math.abs(e.clientX-startX)>42)select((index+(e.clientX<startX?1:dots.length-1))%dots.length);
       startX=null;
     });
     root.addEventListener('pointercancel',()=>startX=null);
@@ -400,6 +463,7 @@
     };
   })();
   </script>
+  <!-- home-zone-events-start --><script src="home-zone-events.js?v=1" defer></script><!-- home-zone-events-end -->
   <script src="score-engine.js?v=4"></script>
   <script>
     const historyPanel=document.getElementById('history');
