@@ -38,7 +38,7 @@ Antaganden: fyra enheter, en ny tävlingsgrupp, inga tidigare grupper, tre slag 
 
 Med en öppnad befintlig kartvy per enhet tillkommer normalt fyra läsningar (385/341). Regeln för denna publika kartläsning kräver ingen ytterligare dokumentläsning. Callable genom Admin SDK använder IAM, inte klientreglernas dokumentuppslag. Firestore-åtgärderna i transaktionerna är inkluderade; direkta klientoperationer mot ZoneGolf är noll. Dokumentindex undantas där de inte behövs. Beräkningen är inte en faktureringsmätning; automatiska transaktionsomförsök, extra manuella uppdateringar, fel, avvikelser, extra slag, tidigare grupppekare, topplistefrågor, retention, administration och vanlig kontohantering kan öka antalet operationer. Ett hål där spelaren låser manuellt i stället för att nå slutzon tillför en läsning och skrivning. Om alla 36 hål avslutas manuellt blir antalet 417/377 innan kartan: säkerhet prioriteras. Inga registreringskontroller tas bort för att sänka kostnaden.
 
-Topplistefrågan hämtar för närvarande max 2 000 dokument per filter, vilket kan bli kostsamt när många ronder finns. Den körs endast på uttrycklig begäran och visar ett begränsningsmeddelande. Före större lansering bör denna funktion använda paginerade indexerade topplistefrågor.
+Topplistan använder ett sammansatt index med förberäknade period-, klass-, tävlings- och personfilter. Varje uttrycklig fråga läser högst 100 matchande resultatrader (minst en debiterad läsning om tomt). Inga periodvisa aggregeringsskrivningar behövs: samtliga filter lagras i samma slutliga resultatrad. De fyra skrivningarna i rundbudgeten förblir oförändrade. Topplista, administration och retention är separat från rundbudgeten.
 
 ## Test
 

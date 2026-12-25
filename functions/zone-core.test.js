@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
 function fixture(){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
@@ -22,7 +22,7 @@ test('all 36 holes in fourball: server verifies 3 strokes, caches rules, final l
   }
   if(hole<9)assert.equal(leaderboardRows(g).length,0);
  }
- assert.equal(moves,324);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);assert.equal(leaderboardRows(g)[0].score,2250);
+ assert.equal(moves,324);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);assert.equal(leaderboardRows(g)[0].score,2250);assert.equal(new Set(leaderboardRows(g)[0].partitions).size,32);assert.ok(leaderboardRows(g)[0].partitions.includes(boardPartition(calendarPeriods(g.completedAt).week,'Öppen','event','a')));
  assert.equal(projection(g,'a',false,1).courseConfig,undefined);assert.equal(projection(g,'a').courseConfig.holes.length,9);assert.equal(cfg.version,1);
 });
 test('skipped GPS check does not increase official score; role data hidden before lock',()=>{

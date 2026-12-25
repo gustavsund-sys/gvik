@@ -197,10 +197,24 @@ export function projection(g,uid,admin=false,configVersion=null){
  }
  return out;
 }
+export function calendarPeriods(now){
+ const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now));
+ const get=k=>Number(parts.find(p=>p.type===k).value),year=get('year'),month=get('month'),date=get('day');
+ const day=Math.floor(Date.UTC(year,month-1,date)/86400000),weekday=(new Date(day*86400000).getUTCDay()+6)%7;
+ return {all:'all',week:'w'+(day-weekday),month:'m'+year+'-'+month,season:'y'+year};
+}
+export function boardPartition(period,className='',event='',uid=''){
+ return JSON.stringify([period,className,event,uid]);
+}
+function boardPartitions(g,uid){
+ const dates=Object.values(calendarPeriods(g.completedAt)),keys=[];
+ for(const p of dates)for(const c of ['',g.event.className])for(const event of ['',g.eventId])for(const u of ['',uid])keys.push(boardPartition(p,c,event,u));
+ return keys;
+}
 export function leaderboardRows(g){
  if(g.state!=='complete'||g.mode==='training')return [];
  return g.members.flatMap(m=>{
   const hs=g.players[m.uid].holes;if(!hs.every(h=>['approved','corrected'].includes(h.status)))return [];
-  const score=hs.reduce((s,h)=>s+h.score,0);return [{uid:m.uid,alias:m.alias,score,max:g.maximum,award:award(score,g.maximum),day:Math.floor(g.completedAt/86400000),mode:g.mode,competition:g.eventId,className:g.event.className,course:COURSE}];
+  const score=hs.reduce((s,h)=>s+h.score,0);return [{uid:m.uid,alias:m.alias,score,max:g.maximum,award:award(score,g.maximum),day:Math.floor(g.completedAt/86400000),mode:g.mode,competition:g.eventId,className:g.event.className,course:COURSE,partitions:boardPartitions(g,m.uid)}];
  });
 }

@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomBytes,randomInt,createHash} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 initializeApp();const db=getFirestore(),configRef=db.doc('zonegolf_config/current');
 const groups=db.collection('zonegolf_groups'),members=db.collection('zonegolf_members'),attempts=db.collection('zonegolf_attempts'),board=db.collection('zonegolf_leaderboard');
@@ -28,15 +28,14 @@ async function operation(req){
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
-  // One bounded query per filter. Leaderboard is ordered on the server and never
-  // returns user IDs or locations. For large fields, page using a day cursor.
-  const day=Math.floor(now/86400000),date=new Date(now),monday=day-(date.getUTCDay()+6)%7,month=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1)/86400000),season=Math.floor(Date.UTC(date.getUTCFullYear(),0,1)/86400000);
-  const from=d.period==='week'?monday:d.period==='month'?month:d.period==='season'?season:0;
-  let q=board;
-  if(uid)q=q.where('uid','==',uid);else if(d.competition)q=q.where('competition','==',String(d.competition).slice(0,48));else if(d.className)q=q.where('className','==',String(d.className).slice(0,32));
-  const records=await q.limit(2000).get();
-  const rows=records.docs.map(x=>x.data()).filter(x=>x.day>=from&&(!d.competition||x.competition===d.competition)&&(!d.className||x.className===d.className)&&(!d.course||x.course===d.course)).sort((a,b)=>b.score-a.score||a.day-b.day).slice(0,100);
-  return {rows:rows.map(({uid,...safe})=>safe),limited:records.size===2000};
+  // One composite-index query, limited to 100 matching rows. No scan of
+  // unrelated results and no leaderboard writes during the round.
+  const dates=calendarPeriods(now),period=dates[d.period]||dates.all;
+  const className=String(d.className||'').slice(0,32),event=String(d.competition||'').slice(0,48);
+  if(d.course&&d.course!==COURSE)return {rows:[],limited:false};
+  const partition=boardPartition(period,className,event,uid||'');
+  const records=await board.where('partitions','array-contains',partition).orderBy('score','desc').limit(100).get();
+  return {rows:records.docs.map(x=>{const {uid,partitions,...safe}=x.data();return safe}),limited:records.size===100};
  }
  if(op==='adminConfig'){auth(req,true);return await config()}
  if(op==='adminSaveConfig'){
