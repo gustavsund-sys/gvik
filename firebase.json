@@ -1,1 +1,27 @@
-{"firestore":{"database":"(default)","location":"europe-north1","rules":"firestore.rules","indexes":"firestore.indexes.json"}}
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "zonegolf"
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "functions": {
+      "port": 5001
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

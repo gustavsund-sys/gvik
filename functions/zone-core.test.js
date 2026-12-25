@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows} from './zone-core.js';
+const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
+function fixture(){
+ const c=clone(DEFAULT_CONFIG);c.enabled=true;
+ c.courses[COURSE].holes.forEach(h=>{h.tee={lat:0,lon:0,radius:20};h.zones=[{id:'short',name:'Kort',lat:40/111195,lon:0,radius:12,points:100,color:'#65a857',active:true,terminal:false,type:'target'},{id:'green',name:'Green',lat:150/111195,lon:0,radius:15,points:500,color:'#ae8de4',active:true,terminal:true,type:'green'}]});
+ c.competitions=[{id:'event',name:'Event',mode:'competition',className:'Öppen',active:true,allowPair:false,start:1,end:9999999999}];
+ const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);
+ let t=1000,id=0;const step=(uid,op,position,data={})=>{t+=3000;return apply(g,uid,op,{...data,...(position!==undefined?{position:pos(position,t)}:{})},t,String(++id))};
+ return {g,cfg,step};
+}
+test('all 36 holes in fourball: server verifies 3 strokes, caches rules, final leaderboard only',()=>{
+ const {g,cfg,step}=fixture();let moves=0;const play=(...a)=>{step(...a);moves++};
+ for(let hole=1;hole<=9;hole++){
+  for(const uid of ['a','b','c','d']){
+   const marker=Object.keys(g.markers).find(m=>g.markers[m]===uid);
+   play(uid,'tee',0);
+   for(const p of [40,90,150]){play(marker,'stroke');play(uid,'check',p)}
+   play(marker,'lockMarker');assert.equal(g.players[uid].holes[hole-1].status,'verify');
+   play(marker,'approve',undefined,{confirmPosition:true});
+  }
+  if(hole<9)assert.equal(leaderboardRows(g).length,0);
+ }
+ assert.equal(moves,324);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);assert.equal(leaderboardRows(g)[0].score,2250);
+ assert.equal(projection(g,'a',false,1).courseConfig,undefined);assert.equal(projection(g,'a').courseConfig.holes.length,9);assert.equal(cfg.version,1);
+});
+test('skipped GPS check does not increase official score; role data hidden before lock',()=>{
+ const {g,step}=fixture();step('a','tee',0);step('d','stroke');step('a','check',40);step('d','stroke');step('d','stroke');step('a','check',150);
+ const p=projection(g,'a'),m=projection(g,'d');assert.equal(p.mine.summary,null);assert.equal(m.marker.summary,null);assert.equal(m.marker.bestPosition,null);assert.equal(p.mine.preliminary,375);
+ step('d','lockMarker');assert.equal(g.players.a.holes[0].summary.best.points,250);assert.equal(g.players.a.holes[0].summary.skipped,1);
+ assert.throws(()=>step('a','approve',undefined,{confirmPosition:true}));step('d','approve',undefined,{confirmPosition:true});assert.equal(g.players.a.holes[0].score,250);
+ assert.throws(()=>step('a','tee',0));assert.throws(()=>step('d','stroke'));
+});
+test('late mark creates dispute, corrections retain audit',()=>{
+ const {g,step}=fixture();step('a','tee',0);step('a','check',150);step('d','stroke');step('d','lockMarker');assert.equal(g.players.a.holes[0].status,'dispute');assert.throws(()=>step('d','approve',undefined,{confirmPosition:true}));
+ assert.throws(()=>step('a','adminResolve',undefined,{target:'a',score:500,hole:1,reason:'x'}));assert.equal(g.players.a.holes[0].score,null);
+});
+test('stroke correction is traceable, denied after lock, other player cannot see it',()=>{
+ const {g,step}=fixture();step('a','tee',0);step('d','stroke');const id=g.players.a.holes[0].strokes[0].id;step('d','voidStroke',undefined,{strokeId:id,reason:'Feltryck'});assert.equal(g.players.a.holes[0].strokes[0].voided,true);assert.equal(g.audit.length,1);assert.equal(projection(g,'a').mine.history.length,0);step('d','stroke');step('a','check',150);step('d','lockMarker');assert.throws(()=>step('d','voidStroke',undefined,{strokeId:id,reason:'x'}));
+});
+test('GPS accuracy, stale location, and tee boundaries',()=>{
+ const {g,step}=fixture();assert.throws(()=>step('a','tee',100));assert.throws(()=>apply(g,'a','tee',{position:{lat:0,lon:0,accuracy:100,capturedAt:4000}},4000,'x'));assert.throws(()=>apply(g,'a','tee',{position:pos(0,0)},50000,'x'));step('a','tee',0);assert.throws(()=>step('b','stroke'));assert.throws(()=>projection(g,'stranger'));
+});

@@ -1,4 +1,4 @@
-import * as M from './member-data.js?v=1';
+import * as M from './member-data.js?v=2';
 const key='gvik-rounds-v1';
 window.TeeMember={uid:null,profile:null,link:async(code,uid)=>M.link(code,uid)};
 M.watch(async u=>{

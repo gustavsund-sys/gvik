@@ -19,6 +19,7 @@ def section(s,start,end,new):
 
 # Keep external assets shared. Scripts using location.href need explicit parent URLs.
 html = read('index.html')
+html = re.sub(r'<!-- zone-admin-start -->.*?<!-- zone-admin-end -->','',html,flags=re.S)
 html = re.sub(r'<script type="module">if\(!new URLSearchParams.*?member-bridge.*?</script>', '', html)
 html = replace(html,"!url.searchParams.has('test')&&","")
 html = replace(html,'<head>','<head>\n  <meta name="robots" content="noindex"><link rel="stylesheet" href="panel.css?v=2">')
@@ -44,6 +45,7 @@ chooser = replace(chooser,'<h1>Välj bana</h1>', '''<h1>Välj bana</h1>
 chooser = re.sub(r'<!-- builder-entry-start -->.*?<!-- builder-entry-end -->', '', chooser, flags=re.S)
 chooser = re.sub(r'<!-- join-start -->.*?<!-- join-end -->|// join-start.*?// join-end', '', chooser, flags=re.S)
 chooser = re.sub(r'<!-- member-start -->.*?<!-- member-end -->', '', chooser, flags=re.S)
+chooser = re.sub(r'<!-- zone-promo-start -->.*?<!-- zone-promo-end -->', '', chooser, flags=re.S)
 write('valj-bana.html',chooser)
 
 # Load only public course records. No Firebase Auth, round endpoints or write imports.

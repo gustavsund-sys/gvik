@@ -7,6 +7,8 @@ const courseRegistry = window.GVIK_COURSES || [{id:'gustavsvik',name:'Gustavsvik
 const selectedCourseId = query.get('course') || localStorage.getItem('gvik-selected-course') || window.GVIK_DEFAULT_COURSE || 'gustavsvik';
 const courseMeta = courseRegistry.find(course => course.id === selectedCourseId) || courseRegistry[0];
 const holeCount = courseMeta.holes || 18;
+const zoneMapMode=query.has('zone-map')&&!query.has('test')&&courseMeta.id==='pay-and-play'&&window.parent!==window;
+let zoneMapEntities=[];
 const validHole = id => Number.isInteger(Number(id)) && Number(id)>=1 && Number(id)<=holeCount;
 const courseStorageKey = `gvik-${courseMeta.id}-editor-v2${courseMeta.dataRevision?`-r${courseMeta.dataRevision}`:''}`;
 const center = courseMeta.id === 'mosjobanan' ? [15.1455,59.1833] : [15.2105, 59.2478];
@@ -129,12 +131,12 @@ function syncPublishedVegetation(snapshot,{backup=false}={}){
   return true;
 }
 async function watchPublishedVegetation(){
-  if(stopVegetationWatch||vegetationWatchStarting||query.has('test'))return;
+  if(stopVegetationWatch||vegetationWatchStarting||query.has('test')||zoneMapMode)return;
   vegetationWatchStarting=true;
   try{const module=await getFirebaseModule();stopVegetationWatch=module.watchCourseConfig(state.courseId,snapshot=>syncPublishedVegetation(snapshot),()=>{stopVegetationWatch=null})}catch{}finally{vegetationWatchStarting=false}
 }
 async function refreshPublishedVegetation(){
-  if(cloudBuilderActive)return;
+  if(cloudBuilderActive||zoneMapMode)return;
   try{const snapshot=await(await getFirebaseModule()).loadCourseConfigSnapshot(state.courseId);syncPublishedVegetation(snapshot)}catch{}
 }
 async function loadEditorDefaults(){
@@ -548,7 +550,26 @@ function selectArea(id){const area=state.areas.find(a=>a.id===id&&String(a.hole)
 function selectPlayerTee(id){const area=state.areas.find(a=>a.id===id&&a.type==='tee'&&String(a.hole)===state.view),axis=state.axes[state.view];if(!area)return;state.axisTees[state.view]=area.id;if(axis)axis[0]=areaCenter(area.points);selectedAreaId=null;persist();drawAreasAndAxis();updateGuideUi();status(`${area.name||'Teeområdet'} är valt. Alla längder mäts nu från denna tee.`)}
 function renderPlayerTeeButtons(tees){const container=$('player-tee-buttons');container.replaceChildren();for(const tee of tees){const button=document.createElement('button');button.type='button';button.textContent=(tee.name||'Tee').replace(/\s*\([^)]*\)\s*$/,'');button.classList.toggle('active',tee.id===state.axisTees[state.view]);button.setAttribute('aria-pressed',String(tee.id===state.axisTees[state.view]));button.onclick=()=>selectPlayerTee(tee.id);container.append(button)}}
 function entityProperty(entity,key){const value=entity?.[key];return value?.getValue?value.getValue(C.JulianDate.now()):value}
+if(zoneMapMode)window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='zone-map-set'||!state.ready||!validHole(e.data.hole))return;
+  const d=e.data,id=String(d.hole);if(state.view!==id)selectView(id);
+  clearEntities(zoneMapEntities);
+  const circle=(z,color,label)=>{if(!z||!validPoint([z.lon,z.lat])||!Number.isFinite(z.radius)||z.radius<1||z.radius>100)return;
+    const c=C.Color.fromCssColorString(color);if(!c)return;
+    zoneMapEntities.push(viewer.entities.add({position:C.Cartesian3.fromDegrees(z.lon,z.lat),ellipse:{semiMajorAxis:z.radius,semiMinorAxis:z.radius,material:c.withAlpha(.46),classificationType:C.ClassificationType.TERRAIN,zIndex:75}}));
+    zoneMapEntities.push(viewer.entities.add({position:trackedTerrainPosition([z.lon,z.lat],.1),label:{text:label,font:'700 14px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.65),disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
+  };
+  if(d.tee)circle(d.tee,'#f8e394','TEE');
+  for(const z of (Array.isArray(d.zones)?d.zones.slice(0,20):[]))if(z.active&&/^#[a-f0-9]{6}$/i.test(z.color))circle(z,z.color,String(z.points)+' p');
+  if(d.point)circle({...d.point,radius:Math.min(100,Math.max(1,d.point.accuracy||2))},'#ffffff','BOLL');
+  const axis=state.defaultAxes[id]||state.axes[id],green=greenForHole(id);
+  const asCoord=p=>p&&validPoint(p)?{lon:p[0],lat:p[1]}:null;
+  window.parent.postMessage({type:'zone-map-geometry',hole:d.hole,tee:asCoord(axis?.[0]),green:asCoord(state.flagPositions[id]||(green?.points?.length?areaCenter(green.points):axis?.at(-1)))},location.origin);
+  viewer.scene.requestRender();
+});
 function handleMapClick(click){
+  if(zoneMapMode){const p=mapPoint(click.position);if(p)window.parent.postMessage({type:'zone-map-click',lon:p[0],lat:p[1]},location.origin);return}
+
   if(suppressMapClick){suppressMapClick=false;return}
   if(objectBuilder?.handleMapClick(click))return;
   if(!state.mode){if(document.body.classList.contains('user-mode'))return;const picked=viewer.scene.drillPick(click.position).find(hit=>entityProperty(hit?.id,'areaId')),areaId=entityProperty(picked?.id,'areaId');if(areaId)selectArea(areaId);return} const p=mapPoint(click.position); if(!p){status('Markera inom Gustavsviksbanans område.');return}
@@ -589,7 +610,7 @@ async function boot(){
   if(window.GvikSites)houseLayer=window.GvikBuildings?.create({viewer,C,state,persist,terrainPosition});
   if(window.GvikObjectBuilder)objectBuilder=window.GvikObjectBuilder.create({viewer,C,state,persist,status,mapPoint,terrainPosition});
   try {const data=await fetch('course.geojson').then(r=>{if(!r.ok)throw Error();return r.json()});outlineSource=await C.GeoJsonDataSource.load(data,{clampToGround:true,fill:C.Color.fromCssColorString('#d4ee88').withAlpha(.12),stroke:C.Color.fromCssColorString('#d4ee88'),strokeWidth:1});await viewer.dataSources.add(outlineSource);outlineSource.show=false;} catch {$('outlines').disabled=true;}
-  state.ready=true;void watchPublishedVegetation();document.querySelectorAll('.hole-button').forEach(b=>b.disabled=false); boundaryDraw(); drawCourseMask(); redrawGuides(); drawAreasAndAxis(); updateGuideUi(); updateFlight(); status('Välj ett hål för att visa överblick och längder.'); requestAnimationFrame(frame);
+  state.ready=true;void watchPublishedVegetation();if(zoneMapMode)window.parent.postMessage({type:'zone-map-ready'},location.origin);document.querySelectorAll('.hole-button').forEach(b=>b.disabled=false); boundaryDraw(); drawCourseMask(); redrawGuides(); drawAreasAndAxis(); updateGuideUi(); updateFlight(); status('Välj ett hål för att visa överblick och längder.'); requestAnimationFrame(frame);
   viewer.screenSpaceEventHandler.setInputAction(handleMapClick,C.ScreenSpaceEventType.LEFT_CLICK);
   viewer.canvas.addEventListener('click',event=>{const rect=viewer.canvas.getBoundingClientRect();selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);
   let touchStart=null;viewer.canvas.addEventListener('pointerdown',event=>{if(event.pointerType==='touch')touchStart={x:event.clientX,y:event.clientY}},true);viewer.canvas.addEventListener('pointerup',event=>{if(event.pointerType!=='touch'||!touchStart)return;const moved=Math.hypot(event.clientX-touchStart.x,event.clientY-touchStart.y),rect=viewer.canvas.getBoundingClientRect();touchStart=null;if(moved<=12)selectTeeAtScreenPosition(new C.Cartesian2(event.clientX-rect.left,event.clientY-rect.top))},true);

@@ -92,6 +92,14 @@ service cloud.firestore {
         allow create, update: if owner() && validReference();
       }
     }
+    // ZoneGolf state and leaderboard are accessed only through authenticated Cloud Functions.
+    // These explicit denies document the server-only boundary; catch-all remains deny.
+    match /zonegolf_config/{document=**} { allow read, write: if false; }
+    match /zonegolf_groups/{document=**} { allow read, write: if false; }
+    match /zonegolf_members/{document=**} { allow read, write: if false; }
+    match /zonegolf_attempts/{document=**} { allow read, write: if false; }
+    match /zonegolf_leaderboard/{document=**} { allow read, write: if false; }
+    match /zonegolf_audit/{document=**} { allow read, write: if false; }
     match /{document=**} {
       allow read, write: if false;
     }

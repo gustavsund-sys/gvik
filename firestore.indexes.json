@@ -4,6 +4,57 @@
     {
       "collectionGroup": "rounds",
       "fieldPath": "*",
+      "ttl": false,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_groups",
+      "fieldPath": "config",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_groups",
+      "fieldPath": "players",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_groups",
+      "fieldPath": "receipts",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_groups",
+      "fieldPath": "audit",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_groups",
+      "fieldPath": "members",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_groups",
+      "fieldPath": "markers",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_config",
+      "fieldPath": "*",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_attempts",
+      "fieldPath": "*",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_members",
+      "fieldPath": "*",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "zonegolf_audit",
+      "fieldPath": "*",
       "indexes": []
     }
   ]

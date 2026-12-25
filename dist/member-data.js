@@ -36,3 +36,4 @@ export async function load(code){
  const id=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
  const r=(await getDocFromServer(doc(db,'rounds',id))).data();return E.valid(r)?r:null;
 }
+export {app as memberApp};

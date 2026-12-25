@@ -1,0 +1,140 @@
+import {initializeApp} from 'firebase-admin/app';
+import {getFirestore} from 'firebase-admin/firestore';
+import {onCall,HttpsError} from 'firebase-functions/v2/https';
+import {onSchedule} from 'firebase-functions/v2/scheduler';
+import {randomBytes,randomInt,createHash} from 'node:crypto';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows} from './zone-core.js';
+
+initializeApp();const db=getFirestore(),configRef=db.doc('zonegolf_config/current');
+const groups=db.collection('zonegolf_groups'),members=db.collection('zonegolf_members'),attempts=db.collection('zonegolf_attempts'),board=db.collection('zonegolf_leaderboard');
+const region='europe-west1';
+const key=(...parts)=>createHash('sha256').update(parts.join('\x00')).digest('hex');
+const groupCode=()=>randomBytes(8).toString('hex').toUpperCase();
+const validCode=x=>typeof x==='string'&&/^[0-9A-F]{16}$/.test(x);
+const validReq=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/i.test(x);
+function auth(req,admin=false){const uid=req.auth?.uid;requireThat(uid&&(admin?uid===ADMIN:req.auth.token.email_verified===true),admin?'Endast tävlingsledningen.':'Logga in med verifierad e-post.','permission-denied');return uid}
+async function config(){return (await configRef.get()).data()||clone(DEFAULT_CONFIG)}
+function openEvent(c,id,mode,now){return c.competitions.find(e=>e.id===id&&e.mode===mode&&e.active&&now>=e.start&&now<=e.end)}
+function shuffle(values){const a=[...values];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function writeBoard(tx,g){
+ // Rows exist only for full approved/corrected rounds; edits replace/remove rows.
+ const rows=leaderboardRows(g);for(const m of g.members){const ref=board.doc(key(g.code,m.uid)),row=rows.find(x=>x.uid===m.uid);
+  if(row)tx.set(ref,row);else tx.delete(ref)}
+}
+async function operation(req){
+ const d=req.data||{},op=d.op,now=Date.now();
+ if(op==='public'){
+  const c=await config();return {enabled:c.enabled,course:COURSE,classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(({id,name,mode,className,allowPair})=>({id,name,mode,className,allowPair})):[]};
+ }
+ if(op==='leaderboard'){
+  const uid=d.personal?auth(req):null;
+  // One bounded query per filter. Leaderboard is ordered on the server and never
+  // returns user IDs or locations. For large fields, page using a day cursor.
+  const day=Math.floor(now/86400000),date=new Date(now),monday=day-(date.getUTCDay()+6)%7,month=Math.floor(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1)/86400000),season=Math.floor(Date.UTC(date.getUTCFullYear(),0,1)/86400000);
+  const from=d.period==='week'?monday:d.period==='month'?month:d.period==='season'?season:0;
+  let q=board;
+  if(uid)q=q.where('uid','==',uid);else if(d.competition)q=q.where('competition','==',String(d.competition).slice(0,48));else if(d.className)q=q.where('className','==',String(d.className).slice(0,32));
+  const records=await q.limit(2000).get();
+  const rows=records.docs.map(x=>x.data()).filter(x=>x.day>=from&&(!d.competition||x.competition===d.competition)&&(!d.className||x.className===d.className)&&(!d.course||x.course===d.course)).sort((a,b)=>b.score-a.score||a.day-b.day).slice(0,100);
+  return {rows:rows.map(({uid,...safe})=>safe),limited:records.size===2000};
+ }
+ if(op==='adminConfig'){auth(req,true);return await config()}
+ if(op==='adminSaveConfig'){
+  const uid=auth(req,true);requireThat(validReq(d.requestId),'Ogiltigt anrops-ID.','invalid-argument');
+  const log=db.collection('zonegolf_audit').doc(key(uid,d.requestId));
+  return db.runTransaction(async tx=>{const [snapshot,seen]=await Promise.all([tx.get(configRef),tx.get(log)]);if(seen.exists)return snapshot.data();
+   const old=snapshot.data()||DEFAULT_CONFIG;requireThat(d.config?.version===old.version,'Inställningarna har ändrats. Ladda om.');
+   const next=cleanConfig(d.config,old.version+1);tx.set(configRef,next);tx.set(log,{uid,at:now,action:'config',before:old,after:next});return next;});
+ }
+ if(op==='adminGroups'){
+  auth(req,true);const snap=await groups.orderBy('createdAt','desc').limit(50).get();return snap.docs.map(x=>{const g=x.data();return {code:g.code,mode:g.mode,state:g.state,hole:g.hole,event:g.eventId,createdAt:g.createdAt,members:g.members.map(m=>m.alias)}});
+ }
+ if(op==='adminInspect'){
+  auth(req,true);requireThat(validCode(d.code),'Ogiltig gruppkod.','invalid-argument');const g=(await groups.doc(d.code).get()).data();requireThat(g,'Gruppen finns inte.','not-found');return g;
+ }
+ const admin=op==='adminStart'||op==='adminResolve';
+ const uid=auth(req,admin);
+ if(op==='resume'){
+  const ptr=(await members.doc(uid).get()).data();if(!ptr)return null;const g=(await groups.doc(ptr.code).get()).data();return g?projection(g,uid):null;
+ }
+ if(op==='create'||op==='join'){
+  const c=await config();requireThat(c.enabled,'ZoneGolf är ännu inte öppet.');
+  const code=op==='create'?groupCode():String(d.code||'').trim().toUpperCase();
+  requireThat(validCode(code),'Kontrollera gruppkoden.','invalid-argument');
+  const alias=String(d.alias||'').trim();requireThat(alias.length>0&&alias.length<=24,'Ange ett smeknamn.');
+  // A member's current group pointer is serialized with group membership.
+  return db.runTransaction(async tx=>{
+   const pointer=await tx.get(members.doc(uid));
+   const previous=pointer.exists?(await tx.get(groups.doc(pointer.data().code))).data():null;
+   if(previous&&['lobby','active'].includes(previous.state)) {
+    if(op==='create'||previous.code===code)return projection(previous,uid);
+    throw new ZoneError('failed-precondition','Du är redan i en aktiv spelgrupp.');
+   }
+   const ref=groups.doc(code),snap=await tx.get(ref);
+   let g;
+   if(op==='create'){
+    requireThat(!snap.exists,'Försök igen.','aborted');
+    if(d.mode!=='training')requireThat(openEvent(c,d.eventId,d.mode,now),'Välj en öppen tävling.');
+    g=newGroup(code,uid,alias,d.mode,d.eventId,now);
+   }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();requireThat(g.mode!=='training','Träning spelas individuellt.');joinGroup(g,uid,alias)}
+   g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code});return projection(g,uid,false,d.configVersion);
+  });
+ }
+ requireThat(validCode(d.code),'Ogiltig gruppkod.','invalid-argument');
+ const ref=groups.doc(d.code);
+ if(op==='view'){
+  const g=(await ref.get()).data();requireThat(g,'Gruppen finns inte.','not-found');return projection(g,uid,false,d.configVersion);
+ }
+ requireThat(validReq(d.requestId),'Ogiltigt anrops-ID.','invalid-argument');
+ const receiptKey=key(uid,d.requestId);
+ return db.runTransaction(async tx=>{
+  const snapshot=await tx.get(ref);
+  requireThat(snapshot.exists,'Gruppen finns inte.','not-found');const g=snapshot.data();
+  const prior=g.receipts?.[receiptKey];
+  if(prior){requireThat(prior===op,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
+  requireThat(admin||g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
+  g.receipts??={};
+  requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
+  g.receipts[receiptKey]=op;
+  if(op==='leave'){
+   requireThat(g.state==='lobby','Du kan inte lämna en påbörjad tävlingsrunda.');
+   g.members=g.members.filter(m=>m.uid!==uid);g.owner=g.members[0]?.uid||'';g.state=g.members.length?'lobby':'cancelled';g.updatedAt=now;
+   g.retentionAt=now;tx.set(ref,g);tx.delete(members.doc(uid));return null;
+  }else if(op==='start'||op==='adminStart'){
+   requireThat(g.state==='lobby'&&(admin||g.owner===uid),'Endast gruppskaparen eller administratören kan starta.','permission-denied');
+   requireThat(g.mode!=='championship'||admin,'Tävlingsledningen startar mästerskapet.');
+   const c=(await tx.get(configRef)).data()||DEFAULT_CONFIG,event=openEvent(c,g.eventId,g.mode,now);
+   if(g.mode!=='training'){
+    const refs=g.members.map(m=>attempts.doc(key(g.eventId,m.uid))),snaps=await Promise.all(refs.map(r=>tx.get(r)));
+    requireThat(snaps.every(s=>!s.exists),'En spelare har redan påbörjat den här tävlingen.');
+    // One irreversible attempt per event/UID, created atomically with the round.
+    refs.forEach((r,i)=>tx.create(r,{code:g.code,uid:g.members[i].uid,eventId:g.eventId,at:now}));
+   }
+   const order=admin&&Array.isArray(d.order)?d.order:shuffle(g.members.map(m=>m.uid));startGroup(g,c,event,order,now);
+  }else {
+   // Stale double clicks from the last hole must never mutate the next one.
+   if(!admin)requireThat(d.hole===g.hole,'Hålet har ändrats. Uppdatera sidan.');
+   apply(g,uid,op,d,now,d.requestId,admin);
+  }
+  g.updatedAt=now;g.retentionAt=now;requireThat(Buffer.byteLength(JSON.stringify(g),'utf8')<700000,'Rundan har nått lagringsgränsen. Kontakta tävlingsledningen.');tx.set(ref,g);
+  if(g.state==='complete')writeBoard(tx,g);
+  return projection(g,uid,admin,d.configVersion);
+ });
+}
+export const zoneGolf=onCall({region,maxInstances:5,timeoutSeconds:60},async req=>{try{return await operation(req)}catch(e){if(e instanceof ZoneError)throw new HttpsError(e.code,e.message);console.error('ZoneGolf operation failed',e?.code||e?.name);throw new HttpsError('internal','Kunde inte slutföra åtgärden. Försök igen.')}});
+// Remove raw positions and exact event timestamps after 30 days of inactivity.
+// Receipts store no position data; old active groups are expired without rankings.
+export const zoneGolfRetention=onSchedule({region,schedule:'every day 03:00',timeZone:'Europe/Stockholm'},async()=>{
+ const cutoff=Date.now()-30*86400000;
+ const snap=await groups.where('retentionAt','<',cutoff).orderBy('retentionAt').limit(100).get();
+ for(const doc of snap.docs)await db.runTransaction(async tx=>{
+  const g=(await tx.get(doc.ref)).data();if(!g||g.updatedAt>=cutoff||g.purgedAt)return;
+  for(const p of Object.values(g.players||{}))for(const h of p.holes){
+   h.checks=h.checks.map(({id,seq,stroke,zone,base,multiplier,points})=>({id,seq,stroke,zone,base,multiplier,points}));
+   h.strokes=h.strokes.map(({id,seq,kind,voided})=>({id,seq,kind,voided}));
+   h.startedAt=h.startedAt?1:null;
+  }
+  if(['lobby','active'].includes(g.state))g.state='expired';
+  g.purgedAt=Date.now();delete g.retentionAt;g.updatedAt=Date.now();tx.set(doc.ref,g);
+ });
+});
