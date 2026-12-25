@@ -559,12 +559,23 @@ if(zoneMapMode)window.addEventListener('message',e=>{
     zoneMapEntities.push(viewer.entities.add({position:C.Cartesian3.fromDegrees(z.lon,z.lat),ellipse:{semiMajorAxis:z.radius,semiMinorAxis:z.radius,material:c.withAlpha(.46),classificationType:C.ClassificationType.TERRAIN,zIndex:75}}));
     zoneMapEntities.push(viewer.entities.add({position:trackedTerrainPosition([z.lon,z.lat],.1),label:{text:label,font:'700 14px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.65),disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
   };
+  const polygon=(z)=>{
+    if(!Array.isArray(z.parts)||!validPoint([z.lon,z.lat]))return;
+    const c=C.Color.fromCssColorString(z.color),ring=points=>Array.isArray(points)&&points.length>=3&&points.length<=220&&points.every(p=>validPoint([p.lon,p.lat]))?C.Cartesian3.fromDegreesArray(points.flatMap(p=>[p.lon,p.lat])):null;
+    for(const part of z.parts.slice(0,12)){
+      const outer=ring(part.points);if(!outer)continue;
+      const holes=(part.holes||[]).map(h=>ring(h.points)).filter(Boolean);
+      zoneMapEntities.push(viewer.entities.add({polygon:{hierarchy:new C.PolygonHierarchy(outer,holes.map(h=>new C.PolygonHierarchy(h))),material:c.withAlpha(.48),classificationType:C.ClassificationType.TERRAIN,zIndex:75}}));
+      for(const path of [outer,...holes])zoneMapEntities.push(viewer.entities.add({polyline:{positions:[...path,path[0]],width:2,material:c.withAlpha(.97),clampToGround:true,zIndex:76}}));
+    }
+    zoneMapEntities.push(viewer.entities.add({position:trackedTerrainPosition([z.lon,z.lat],.1),label:{text:String(z.points)+' p',font:'700 14px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.65),disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
+  };
   if(d.tee)circle(d.tee,'#f8e394','TEE');
-  for(const z of (Array.isArray(d.zones)?d.zones.slice(0,20):[]))if(z.active&&/^#[a-f0-9]{6}$/i.test(z.color))circle(z,z.color,String(z.points)+' p');
+  for(const z of (Array.isArray(d.zones)?d.zones.slice(0,20):[]))if(z.active&&/^#[a-f0-9]{6}$/i.test(z.color)){if(z.shape==='polygon')polygon(z);else circle(z,z.color,String(z.points)+' p');}
   if(d.point)circle({...d.point,radius:Math.min(100,Math.max(1,d.point.accuracy||2))},'#ffffff','BOLL');
   const axis=state.defaultAxes[id]||state.axes[id],green=greenForHole(id);
   const asCoord=p=>p&&validPoint(p)?{lon:p[0],lat:p[1]}:null;
-  window.parent.postMessage({type:'zone-map-geometry',hole:d.hole,tee:asCoord(axis?.[0]),green:asCoord(state.flagPositions[id]||(green?.points?.length?areaCenter(green.points):axis?.at(-1)))},location.origin);
+  window.parent.postMessage({type:'zone-map-geometry',hole:d.hole,tee:asCoord(axis?.[0]),green:asCoord(state.flagPositions[id]||(green?.points?.length?areaCenter(green.points):axis?.at(-1))),greenPoints:green?.points?.map(asCoord)||[]},location.origin);
   viewer.scene.requestRender();
 });
 function handleMapClick(click){

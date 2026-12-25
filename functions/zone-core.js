@@ -11,6 +11,49 @@ const int=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
 const str=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 const coord=p=>p&&finite(p.lat,-90,90)&&finite(p.lon,-180,180);
 const circle=p=>coord(p)&&finite(p.radius,1,100);
+// Use the same geographic polygon vertices as the map. A local metre
+// projection avoids treating longitude degrees as equal to latitude degrees.
+const xy=(v,p)=>[(v.lon-p.lon)*111195*Math.cos(p.lat*Math.PI/180),(v.lat-p.lat)*111195];
+function ringInfo(points,p){
+ let inside=false,min=Infinity;const q=points.map(v=>xy(v,p));
+ for(let i=0,j=q.length-1;i<q.length;j=i++){
+  const [ax,ay]=q[j],[bx,by]=q[i],dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));
+  min=Math.min(min,Math.hypot(ax+t*dx,ay+t*dy));
+  if((ay>0)!==(by>0)&&0<ax+(bx-ax)*(-ay)/(by-ay))inside=!inside;
+ }
+ return {inside:inside||min<=.015,distance:min};
+}
+function cleanRing(points){
+ requireThat(Array.isArray(points)&&points.length>=3&&points.length<=220&&points.every(coord),'Ogiltig polygonring.','invalid-argument');
+ const ring=points.map(({lat,lon})=>({lat,lon})),q=ring.map(p=>xy(p,ring[0]));
+ requireThat(new Set(ring.map(p=>p.lat+','+p.lon)).size===ring.length,'Polygonen har dubbla hörnpunkter.','invalid-argument');
+ const area=Math.abs(q.reduce((sum,p,i)=>{const a=q[(i+1)%q.length];return sum+p[0]*a[1]-a[0]*p[1]},0))/2;
+ requireThat(area>=1&&q.every(p=>Math.hypot(...p)<1000),'Polygonen är för liten eller för stor.','invalid-argument');
+ const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const box=(a,b,c)=>c[0]>=Math.min(a[0],b[0])-1e-8&&c[0]<=Math.max(a[0],b[0])+1e-8&&c[1]>=Math.min(a[1],b[1])-1e-8&&c[1]<=Math.max(a[1],b[1])+1e-8;
+ function intersect(a,b,c,d){const u=cross(a,b,c),v=cross(a,b,d),w=cross(c,d,a),x=cross(c,d,b);return (u*v<0&&w*x<0)||([Math.abs(u)<1e-8&&box(a,b,c),Math.abs(v)<1e-8&&box(a,b,d),Math.abs(w)<1e-8&&box(c,d,a),Math.abs(x)<1e-8&&box(c,d,b)].some(Boolean))}
+ for(let i=0;i<q.length;i++)for(let j=i+2;j<q.length;j++){if(i===0&&j===q.length-1)continue;requireThat(!intersect(q[i],q[(i+1)%q.length],q[j],q[(j+1)%q.length]),'Polygonen korsar sig själv.','invalid-argument')}
+ return ring;
+}
+function cleanShape(z){
+ if(z.shape!=='polygon'){requireThat((z.shape===undefined||z.shape==='circle')&&circle(z),'Ogiltig cirkel.','invalid-argument');return {radius:z.radius}}
+ requireThat(coord(z)&&Array.isArray(z.parts)&&z.parts.length>=1&&z.parts.length<=12,'Ogiltig polygon.','invalid-argument');
+ const parts=z.parts.map(part=>{
+  const points=cleanRing(part.points),holes=part.holes||[];
+  requireThat(Array.isArray(holes)&&holes.length<=8,'För många innergränser.','invalid-argument');
+  return {points,holes:holes.map(h=>{const ring=cleanRing(h.points);requireThat(ring.every(p=>ringInfo(points,p).inside),'Innergränsen måste ligga inuti polygonen.','invalid-argument');return {points:ring}})};
+ });
+ requireThat(parts.reduce((n,p)=>n+p.points.length+p.holes.reduce((s,h)=>s+h.points.length,0),0)<=600,'För många polygonpunkter i en zon.','invalid-argument');
+ return {shape:'polygon',parts};
+}
+export function zoneContains(z,p){
+ if(z.shape!=='polygon')return distance(z,p)<=z.radius;
+ return z.parts.some(part=>ringInfo(part.points,p).inside&&!(part.holes||[]).some(h=>ringInfo(h.points,p).inside));
+}
+export function zoneEdgeDistance(z,p){
+ if(z.shape!=='polygon')return Math.abs(z.radius-distance(z,p));
+ return Math.min(...z.parts.flatMap(part=>[ringInfo(part.points,p).distance,...(part.holes||[]).map(h=>ringInfo(h.points,p).distance)]));
+}
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(x);
 export function cleanConfig(raw,version){
  requireThat(raw&&typeof raw.enabled==='boolean'&&Array.isArray(raw.multipliers)&&raw.multipliers.length===7&&raw.multipliers[0]===0&&raw.multipliers[1]===100&&raw.multipliers.every((x,i,a)=>int(x,0,100)&&(i<2||x<=a[i-1])),'Kontrollera multiplikatorerna.','invalid-argument');
@@ -22,8 +65,8 @@ export function cleanConfig(raw,version){
  const cleanHoles=holes.map((h,i)=>{
   requireThat(h.number===i+1&&(h.tee===null||circle(h.tee))&&Array.isArray(h.zones)&&h.zones.length<=20,'Ogiltigt hål eller tee.','invalid-argument');
   const zones=h.zones.map(z=>{
-   requireThat(id(z.id)&&str(z.name,48)&&circle(z)&&int(z.points,0,5000)&&/^#[0-9a-f]{6}$/i.test(z.color)&&typeof z.active==='boolean'&&typeof z.terminal==='boolean'&&str(z.type,24),'Ogiltig målzon.','invalid-argument');
-   return {id:z.id,name:z.name,lat:z.lat,lon:z.lon,radius:z.radius,points:z.points,color:z.color,active:z.active,terminal:z.terminal,type:z.type};
+   requireThat(id(z.id)&&str(z.name,48)&&coord(z)&&int(z.points,0,5000)&&/^#[0-9a-f]{6}$/i.test(z.color)&&typeof z.active==='boolean'&&typeof z.terminal==='boolean'&&str(z.type,24),'Ogiltig målzon.','invalid-argument');
+   return {id:z.id,name:z.name,lat:z.lat,lon:z.lon,...cleanShape(z),points:z.points,color:z.color,active:z.active,terminal:z.terminal,type:z.type};
   });
   requireThat(new Set(zones.map(z=>z.id)).size===zones.length,'Zon-ID måste vara unika.','invalid-argument');
   if(raw.enabled)requireThat(h.tee&&zones.some(z=>z.active&&z.terminal&&z.points>0),'Alla hål behöver en tee och aktiv slutzon innan publicering.');
@@ -35,9 +78,10 @@ export function cleanConfig(raw,version){
   return {id:c.id,name:c.name,mode:c.mode,className:c.className,active:c.active,allowPair:c.allowPair,start:c.start,end:c.end,course:COURSE};
  });
  requireThat(new Set(competitions.map(c=>c.id)).size===competitions.length,'Tävlings-ID måste vara unika.','invalid-argument');
+ requireThat(Buffer.byteLength(JSON.stringify(cleanHoles),'utf8')<160000,'Zonkonfigurationen är för stor.','invalid-argument');
  return {enabled:raw.enabled,version,multipliers:[...raw.multipliers],maxAccuracy:raw.maxAccuracy,maxAge:raw.maxAge,maxShot:raw.maxShot,minInterval:raw.minInterval,classes:[...raw.classes],courses:{[COURSE]:{name:'Pay & Play',holes:cleanHoles}},competitions};
 }
-export function lookupZone(hole,p){return hole.zones.filter(z=>z.active&&distance(z,p)<=z.radius).sort((a,b)=>b.points-a.points||Number(b.terminal)-Number(a.terminal)||a.id.localeCompare(b.id))[0]||null}
+export function lookupZone(hole,p){return hole.zones.filter(z=>z.active&&zoneContains(z,p)).sort((a,b)=>b.points-a.points||Number(b.terminal)-Number(a.terminal)||a.id.localeCompare(b.id))[0]||null}
 export function points(config,base,strokes){return Math.round(base*config.multipliers[Math.min(strokes,6)]/100)}
 export function maxHole(h){return Math.max(0,...h.zones.filter(z=>z.active).map(z=>z.points))}
 export function maximum(config){return config.courses[COURSE].holes.reduce((sum,h)=>sum+maxHole(h),0)}
@@ -123,7 +167,7 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
   if(distance(last,p)>config.maxShot)h.flags.push('Långt slag');
   const z=lookupZone(hole,p);
   // A low accuracy circle can cross a zone boundary; never auto-approve this.
-  if(z&&distance(z,p)+p.accuracy>z.radius)h.flags.push('GPS nära zonkant');
+  if(z&&zoneEdgeDistance(z,p)<p.accuracy)h.flags.push('GPS nära zonkant');
   const stroke=h.checks.length;
   h.checks.push({...p,id:requestId,seq:stroke+1,stroke:mark?null:stroke,zone:z?.name||null,zoneId:z?.id||null,base:z?.points||0,multiplier:mark?null:config.multipliers[Math.min(stroke,6)],points:mark?null:points(config,z?.points||0,stroke)});
   if(z?.terminal){h.playerLocked=true;if(mark)result(g,h)}
