@@ -10,7 +10,8 @@ const holeCount = courseMeta.holes || 18;
 const zonePlayMapMode=query.has('zone-map')&&query.get('zone-play')==='1'&&!query.has('zone-edit')&&!query.has('test')&&window.parent!==window;
 const zoneMapMode=query.has('zone-map')&&!query.has('test')&&(zonePlayMapMode||courseMeta.id==='pay-and-play')&&window.parent!==window;
 if(zonePlayMapMode){document.body.classList.add('zone-play-map');$('zone-play-tools').hidden=false;}
-let zonePlayData=null;
+let zonePlayData=null,zonePublishedViews={},zoneActiveView="hole";
+const zoneCameraPreview=zonePlayMapMode&&query.get("zone-camera")==="1";
 let zoneMapEntities=[],zoneEditState=null,zoneDrag=null,zoneSuppressUntil=0;
 const validHole = id => Number.isInteger(Number(id)) && Number(id)>=1 && Number(id)<=holeCount;
 const courseStorageKey = `gvik-${courseMeta.id}-editor-v2${courseMeta.dataRevision?`-r${courseMeta.dataRevision}`:''}`;
@@ -19,7 +20,7 @@ const isTouchDevice = () => navigator.maxTouchPoints>0||matchMedia('(pointer:coa
 const defaultVisualSettings={brightness:1,contrast:1,saturation:1,gamma:1,atmosphere:.12,fairwayOpacity:.10,bunkerOpacity:.14,waterOpacity:.12};
 const validPoint = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] > 10 && p[0] < 25 && p[1] > 55 && p[1] < 70;
 const state = {courseId:courseMeta.id,view:'overview',playing:false,progress:0,ready:false,mode:null,points:[],routes:{},boundary:[],guides:{},areas:[],axes:{},defaultAxes:{},axisTees:{},par3:{},holeViews:{},startView:null,desktopStartView:null,flagPositions:{},visualSettings:{...defaultVisualSettings},buildings:[],objects3d:[],vegetationSections:[],defaultsRevision:0,axesRevision:0,terrain:false,localTerrain:false,imagery:false};
-const getFirebaseModule = () => import('./firebase-data.js?v=7');
+const getFirebaseModule = () => import('./firebase-data.js?v=8');
 let hasLocalVisualSettings=false;
 
 try {
@@ -143,7 +144,7 @@ async function refreshPublishedVegetation(){
   try{const snapshot=await(await getFirebaseModule()).loadCourseConfigSnapshot(state.courseId);syncPublishedVegetation(snapshot)}catch{}
 }
 async function loadEditorDefaults(){
-  try{let defaults=null;try{const snapshot=await(await getFirebaseModule()).loadCourseConfigSnapshot(state.courseId);defaults=snapshot?.config||null;if(defaults){cloudBaseConfig=JSON.parse(JSON.stringify(defaults));cloudRevision=snapshot.revision;syncPublishedVegetation(snapshot,{backup:true});syncPublishedAreas(defaults)}}catch{}if(!defaults&&state.courseId==='gustavsvik')defaults=await fetch('editor-defaults.json?v=50').then(r=>{if(!r.ok)throw Error();return r.json()});if(!state.boundary.length&&Array.isArray(defaults.boundary))state.boundary=defaults.boundary;if(defaults.guides)for(const [id,g] of Object.entries(defaults.guides))if(!state.guides[id])state.guides[id]=g;if(defaults.routes)for(const [id,r] of Object.entries(defaults.routes))if(!state.routes[id])state.routes[id]=r;if(!state.areas.length&&Array.isArray(defaults.areas))state.areas=defaults.areas;const remoteAxesRevision=Number.isFinite(+defaults.axesRevision)?+defaults.axesRevision:51,remoteDefaultAxes=defaults.defaultAxes||defaults.axes;if(defaults.axes&&remoteAxesRevision>state.axesRevision){state.axes=Object.fromEntries(Object.entries(defaults.axes).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.defaultAxes=Object.fromEntries(Object.entries(remoteDefaultAxes||{}).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.axisTees={...(defaults.axisTees||{})};state.par3={...(defaults.par3||{})};state.axesRevision=remoteAxesRevision;persistLocal()}else if(defaults.axes)for(const [id,axis] of Object.entries(defaults.axes)){if(!state.axes[id])state.axes[id]=axis.map(p=>p.slice());if(!state.defaultAxes[id])state.defaultAxes[id]=(remoteDefaultAxes?.[id]||axis).map(p=>p.slice())}if(defaults.axisTees)for(const [id,areaId] of Object.entries(defaults.axisTees))if(!state.axisTees[id])state.axisTees[id]=areaId;if(defaults.par3)for(const [id,value] of Object.entries(defaults.par3))if(!state.par3[id])state.par3[id]=!!value;if(defaults.holeViews)for(const [id,view] of Object.entries(defaults.holeViews))if(!state.holeViews[id])state.holeViews[id]=view;if(!state.startView&&defaults.startView)state.startView=defaults.startView;if(!state.desktopStartView&&defaults.desktopStartView)state.desktopStartView=defaults.desktopStartView;if(defaults.flagPositions&&typeof defaults.flagPositions==='object'&&!Object.keys(state.flagPositions).length)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings&&typeof defaults.visualSettings==='object'&&!hasLocalVisualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};if(!state.objects3d.length&&Array.isArray(defaults.objects3d))state.objects3d=defaults.objects3d;if(!state.vegetationSections.length&&Array.isArray(defaults.vegetationSections))state.vegetationSections=defaults.vegetationSections;if(state.defaultsRevision<50){state.holeViews=Object.fromEntries(Object.entries(defaults.holeViews||{}).map(([id,view])=>[id,{...view}]));if(defaults.startView)state.startView={...defaults.startView};if(defaults.desktopStartView)state.desktopStartView={...defaults.desktopStartView};if(defaults.flagPositions)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};state.defaultsRevision=50;persist()}}catch{}
+  try{let defaults=null;try{const snapshot=await(await getFirebaseModule()).loadCourseConfigSnapshot(state.courseId);defaults=snapshot?.config||null;if(defaults){if(zonePlayMapMode)zonePublishedViews=defaults.zoneCameraViews||{};cloudBaseConfig=JSON.parse(JSON.stringify(defaults));cloudRevision=snapshot.revision;syncPublishedVegetation(snapshot,{backup:true});syncPublishedAreas(defaults)}}catch{}if(!defaults&&state.courseId==='gustavsvik')defaults=await fetch('editor-defaults.json?v=50').then(r=>{if(!r.ok)throw Error();return r.json()});if(!state.boundary.length&&Array.isArray(defaults.boundary))state.boundary=defaults.boundary;if(defaults.guides)for(const [id,g] of Object.entries(defaults.guides))if(!state.guides[id])state.guides[id]=g;if(defaults.routes)for(const [id,r] of Object.entries(defaults.routes))if(!state.routes[id])state.routes[id]=r;if(!state.areas.length&&Array.isArray(defaults.areas))state.areas=defaults.areas;const remoteAxesRevision=Number.isFinite(+defaults.axesRevision)?+defaults.axesRevision:51,remoteDefaultAxes=defaults.defaultAxes||defaults.axes;if(defaults.axes&&remoteAxesRevision>state.axesRevision){state.axes=Object.fromEntries(Object.entries(defaults.axes).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.defaultAxes=Object.fromEntries(Object.entries(remoteDefaultAxes||{}).map(([id,axis])=>[id,axis.map(p=>p.slice())]));state.axisTees={...(defaults.axisTees||{})};state.par3={...(defaults.par3||{})};state.axesRevision=remoteAxesRevision;persistLocal()}else if(defaults.axes)for(const [id,axis] of Object.entries(defaults.axes)){if(!state.axes[id])state.axes[id]=axis.map(p=>p.slice());if(!state.defaultAxes[id])state.defaultAxes[id]=(remoteDefaultAxes?.[id]||axis).map(p=>p.slice())}if(defaults.axisTees)for(const [id,areaId] of Object.entries(defaults.axisTees))if(!state.axisTees[id])state.axisTees[id]=areaId;if(defaults.par3)for(const [id,value] of Object.entries(defaults.par3))if(!state.par3[id])state.par3[id]=!!value;if(defaults.holeViews)for(const [id,view] of Object.entries(defaults.holeViews))if(!state.holeViews[id])state.holeViews[id]=view;if(!state.startView&&defaults.startView)state.startView=defaults.startView;if(!state.desktopStartView&&defaults.desktopStartView)state.desktopStartView=defaults.desktopStartView;if(defaults.flagPositions&&typeof defaults.flagPositions==='object'&&!Object.keys(state.flagPositions).length)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings&&typeof defaults.visualSettings==='object'&&!hasLocalVisualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};if(!state.objects3d.length&&Array.isArray(defaults.objects3d))state.objects3d=defaults.objects3d;if(!state.vegetationSections.length&&Array.isArray(defaults.vegetationSections))state.vegetationSections=defaults.vegetationSections;if(state.defaultsRevision<50){state.holeViews=Object.fromEntries(Object.entries(defaults.holeViews||{}).map(([id,view])=>[id,{...view}]));if(defaults.startView)state.startView={...defaults.startView};if(defaults.desktopStartView)state.desktopStartView={...defaults.desktopStartView};if(defaults.flagPositions)state.flagPositions={...defaults.flagPositions};if(defaults.visualSettings)state.visualSettings={...defaultVisualSettings,...defaults.visualSettings};state.defaultsRevision=50;persist()}}catch{}
 }
 function clearEntities(list){ list.forEach(e=>viewer.entities.remove(e)); list.length=0; }
 function addMarker(point,label,color='#fff'){
@@ -567,10 +568,17 @@ function selectPlayerTee(id){const area=state.areas.find(a=>a.id===id&&a.type===
 function renderPlayerTeeButtons(tees){const container=$('player-tee-buttons');container.replaceChildren();for(const tee of tees){const button=document.createElement('button');button.type='button';button.textContent=(tee.name||'Tee').replace(/\s*\([^)]*\)\s*$/,'');button.classList.toggle('active',tee.id===state.axisTees[state.view]);button.setAttribute('aria-pressed',String(tee.id===state.axisTees[state.view]));button.onclick=()=>selectPlayerTee(tee.id);container.append(button)}}
 function entityProperty(entity,key){const value=entity?.[key];return value?.getValue?value.getValue(C.JulianDate.now()):value}
 // The round, not the map, determines the hole. Camera controls never change it.
+function validZoneCamera(view){
+  return view&&validPoint([view.lon,view.lat])&&Number.isFinite(view.height)&&view.height>=0&&view.height<=10000&&Number.isFinite(view.heading)&&view.heading>=0&&view.heading<=Math.PI*2&&Number.isFinite(view.pitch)&&Math.abs(view.pitch)<=Math.PI/2&&Number.isFinite(view.roll)&&Math.abs(view.roll)<=Math.PI*2;
+}
 function zonePlayView(mode){
-  if(!zonePlayData||!state.ready)return;
-  if(mode==='green'&&!applyGreenView(state.view))return;
-  if(mode!=='green'){
+  if(!zonePlayData||!state.ready||!['hole','green'].includes(mode))return;
+  const custom=zonePublishedViews[state.view]?.[mode];
+  if(validZoneCamera(custom)){
+    viewer.camera.setView({destination:C.Cartesian3.fromDegrees(custom.lon,custom.lat,custom.height),orientation:{heading:custom.heading,pitch:custom.pitch,roll:custom.roll}});
+  }else if(mode==='green'){
+    if(!applyGreenView(state.view))return;
+  }else{
     const points=[];
     const d=zonePlayData;
     for(const z of [d.tee,...(d.zones||[]).filter(z=>z.active)]){
@@ -588,20 +596,34 @@ function zonePlayView(mode){
       const sphere=C.BoundingSphere.fromPoints(points.map(p=>terrainPosition(p,0)));
       sphere.radius=Math.max(32,sphere.radius*1.25);
       const heading=Number.isFinite(state.holeViews[state.view]?.heading)?state.holeViews[state.view].heading:viewer.camera.heading;
-      viewer.camera.viewBoundingSphere(sphere,new C.HeadingPitchRange(heading,C.Math.toRadians(mode==='top'?-90:-62),0));
+      viewer.camera.viewBoundingSphere(sphere,new C.HeadingPitchRange(heading,C.Math.toRadians(-62),0));
       viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
-    }else if(!applyHoleView(state.view))reset(mode==='top');
+    }else if(!applyHoleView(state.view))reset();
   }
+  zoneActiveView=mode;
   for(const b of document.querySelectorAll('[data-zone-view]'))b.setAttribute('aria-pressed',String(b.dataset.zoneView===mode));
   viewer.scene.requestRender();
 }
 if(zonePlayMapMode)for(const b of document.querySelectorAll('[data-zone-view]'))b.onclick=()=>zonePlayView(b.dataset.zoneView);
+if(zoneCameraPreview)window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==window.parent||!state.ready||!zonePlayData||!validHole(e.data?.hole))return;
+  const d=e.data;
+  if(d.type==='zone-camera-capture'&&String(d.hole)===state.view){
+    const c=viewer.camera,p=c.positionCartographic,view={lon:C.Math.toDegrees(p.longitude),lat:C.Math.toDegrees(p.latitude),height:p.height,heading:c.heading,pitch:c.pitch,roll:c.roll};
+    window.parent.postMessage({type:'zone-camera-captured',hole:Number(state.view),mode:zoneActiveView,requestId:d.requestId,view:validZoneCamera(view)?view:null},location.origin);
+  }
+  if(d.type==='zone-camera-updated'&&['hole','green'].includes(d.mode)){
+    const id=String(d.hole);zonePublishedViews[id]??={};
+    if(validZoneCamera(d.view))zonePublishedViews[id][d.mode]=d.view;else delete zonePublishedViews[id][d.mode];
+    if(id===state.view)zonePlayView(d.mode);
+  }
+});
 if(zoneMapMode)window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='zone-map-set'||!state.ready||!validHole(e.data.hole))return;
   const d=e.data,id=String(d.hole),newHole=!zonePlayData||String(zonePlayData.hole)!==id;if(state.view!==id)selectView(id);
   if(zonePlayMapMode){
     zonePlayData=d;$('zone-play-hole').textContent='Hål '+id;
-    for(const b of document.querySelectorAll('[data-zone-view]'))b.disabled=b.dataset.zoneView==='green'&&!greenForHole(id);
+    for(const b of document.querySelectorAll('[data-zone-view]'))b.disabled=b.dataset.zoneView==='green'&&!greenForHole(id)&&!validZoneCamera(zonePublishedViews[id]?.green);
     if(newHole)zonePlayView('hole');
   }
   zoneEditState=d.edit===true&&new URLSearchParams(location.search).get('zone-edit')==='1'?{hole:d.hole,selected:d.selected,vertex:d.vertex,mode:d.mode,zones:d.zones,tee:d.tee}:null;
@@ -629,7 +651,11 @@ if(zoneMapMode)window.addEventListener('message',e=>{
     }
     addZoneEntity({position:trackedTerrainPosition([z.lon,z.lat],.1),label:{text:String(z.points)+' p',font:'700 14px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.65),disableDepthTestDistance:Number.POSITIVE_INFINITY}},z.id);
   };
-  if(d.tee)circle(d.tee,'#f8e394','TEE');
+  if(d.tee){
+    if(zonePlayMapMode&&validPoint([d.tee.lon,d.tee.lat])){
+      addZoneEntity({position:trackedTerrainPosition([d.tee.lon,d.tee.lat],.2),point:{pixelSize:9,color:C.Color.fromCssColorString('#f8e394'),outlineColor:C.Color.BLACK,outlineWidth:2,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:{text:'TEE',font:'700 13px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.65),pixelOffset:new C.Cartesian2(0,-17),disableDepthTestDistance:Number.POSITIVE_INFINITY}},'tee');
+    }else circle(d.tee,'#f8e394','TEE');
+  }
   for(const z of (Array.isArray(d.zones)?d.zones.slice(0,20):[]))if((z.active||zoneEditState)&&/^#[a-f0-9]{6}$/i.test(z.color)){if(z.shape==='polygon')polygon(z);else circle(z,z.color,String(z.points)+' p');}
   if(d.point)circle({...d.point,radius:Math.min(100,Math.max(1,d.point.accuracy||2))},'#ffffff','BOLL');
   const axis=state.defaultAxes[id]||state.axes[id],green=greenForHole(id);

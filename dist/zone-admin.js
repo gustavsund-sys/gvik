@@ -1,5 +1,6 @@
 import {moveZoneVertex} from './zone-edit-geometry.js?v=1';
 import * as api from './zone-api.js?v=1';
+import {saveZoneCamera} from './zone-camera-data.js?v=1';
 const $=id=>document.getElementById(id),ADMIN='hJkbDc8jPkRD8xPmwQgzEJSlBwa2';
 let config,number=1,selected='tee',map=null,geometry=null,inspected=null,busy=false,vertex=null,mode='select',undo=null;
 const el=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
@@ -9,7 +10,43 @@ function field(label,value,change,type='text',extra={}){const l=el('label',label
 function select(label,values,value,change){const l=el('label',label),i=el('select');for(const [v,t] of values)i.add(new Option(t,v));i.value=value;i.onchange=()=>change(i.value);l.append(i);return l}
 const hole=()=>config.courses['pay-and-play'].holes[number-1];
 function chosen(){return selected==='tee'?hole().tee:hole().zones.find(z=>z.id===selected)}
-function post(){if(map&&config)map.contentWindow?.postMessage({type:'zone-map-set',hole:number,tee:hole().tee,zones:hole().zones,edit:true,selected,vertex,mode},location.origin)}
+let cameraMap=null,cameraReady=false,cameraPending=null;
+const cameraStatus=t=>$('camera-status').textContent=t;
+function postCamera(){if(cameraMap&&config&&cameraReady){cameraMap.contentWindow.postMessage({type:'zone-map-set',hole:number,tee:hole().tee,zones:hole().zones},location.origin);$('camera-save').disabled=$('camera-reset').disabled=$('camera-preview').hidden||!!cameraPending}}
+function post(){if(map&&config)map.contentWindow?.postMessage({type:'zone-map-set',hole:number,tee:hole().tee,zones:hole().zones,edit:true,selected,vertex,mode},location.origin);postCamera()}
+$('camera-toggle').onclick=()=>{
+ const holder=$('camera-preview');
+ if(!cameraMap){cameraMap=el('iframe',null,'map-frame');cameraMap.title='ZoneGolf kameraförhandsvisning';cameraMap.src='./?course=pay-and-play&zone-map=1&zone-play=1&zone-camera=1';holder.append(cameraMap);holder.hidden=false;cameraStatus('Laddar karta…')}
+ else holder.hidden=!holder.hidden;
+ $('camera-toggle').textContent=holder.hidden?'Visa kameraförhandsvisning':'Dölj kameraförhandsvisning';
+ $('camera-save').disabled=$('camera-reset').disabled=holder.hidden||!cameraReady||!!cameraPending;
+ if(!holder.hidden)postCamera();
+};
+function captureCamera(reset){
+ if(!cameraMap||!cameraReady||cameraPending)return;
+ const requestId=crypto.randomUUID(),requestedHole=number;
+ cameraPending={requestId,hole:requestedHole,reset};
+ $('camera-save').disabled=$('camera-reset').disabled=true;
+ cameraStatus(reset?'Återställer vy…':'Sparar kameravy…');
+ cameraMap.contentWindow.postMessage({type:'zone-camera-capture',hole:requestedHole,requestId},location.origin);
+ setTimeout(()=>{if(cameraPending?.requestId===requestId&&!cameraPending.saving){cameraPending=null;cameraStatus('Kartan svarade inte. Försök igen.');postCamera()}},5000);
+}
+$('camera-save').onclick=()=>captureCamera(false);
+$('camera-reset').onclick=()=>captureCamera(true);
+window.addEventListener('message',async e=>{
+ if(e.origin!==location.origin||e.source!==cameraMap?.contentWindow||!config)return;
+ const d=e.data;
+ if(d?.type==='zone-map-ready'){cameraReady=true;cameraStatus('Välj en vy och justera kartan.');postCamera();return}
+ if(d?.type!=='zone-camera-captured'||!cameraPending||cameraPending.saving||d.requestId!==cameraPending.requestId||d.hole!==cameraPending.hole||!['hole','green'].includes(d.mode))return;
+ const pending=cameraPending;pending.saving=true;
+ try{
+  if(!pending.reset&&!d.view)throw Error('Kameravyn är ogiltig. Zooma in på hålet och försök igen.');
+  await saveZoneCamera('pay-and-play',d.hole,d.mode,pending.reset?null:d.view);
+  cameraMap.contentWindow.postMessage({type:'zone-camera-updated',hole:d.hole,mode:d.mode,view:pending.reset?null:d.view},location.origin);
+  cameraStatus('Hål '+d.hole+' · '+(d.mode==='hole'?'Hålvy':'Greenvy')+(pending.reset?' återställd.':' sparad och publicerad.'));
+ }catch(error){cameraStatus(error.message||'Kunde inte spara kameravyn.')}
+ finally{cameraPending=null;postCamera()}
+});
 function pick(id,keep=false){if(!keep||selected!==id){vertex=null;mode='select'}selected=id;const z=chosen();$('selection').textContent=mode==='vertex'?'Dra den gula hörnpunkten eller klicka på dess nya läge.':mode==='place'?'Klicka på kartan för att placera '+(id==='tee'?'tee':z?.name):z?.shape==='polygon'?'Vald: '+z.name+' · Dra en vit hörnpunkt för att ändra formen. Klicka på en annan zon för att välja den.':'Klicka på en zon för att välja den. Dragning av kartan fungerar som vanligt.'}
 function selectZone(id){if(id!=='tee'&&!hole().zones.some(z=>z.id===id))return;pick(id);drawZones();post()}
 function startPlace(id){pick(id);mode='place';drawZones();post()}

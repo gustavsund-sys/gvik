@@ -63,15 +63,17 @@ export async function saveCourseConfig(config, baseConfig, baseRevision, courseI
     const data = snapshot.exists() ? snapshot.data() : null;
     const remoteConfig = data?.configJson ? JSON.parse(data.configJson) : {};
     const remoteRevision = Number(data?.sourceRevision) || 0;
+    const withoutZoneViews = ({zoneCameraViews, ...rest}) => rest;
     const result = remoteRevision === Number(baseRevision)
-      ? { config, conflicts: [] }
-      : mergeCourseConfigs(baseConfig || {}, config, remoteConfig);
+      ? { config: withoutZoneViews(config), conflicts: [] }
+      : mergeCourseConfigs(withoutZoneViews(baseConfig || {}), withoutZoneViews(config), withoutZoneViews(remoteConfig));
     if (result.conflicts.length) {
       const error = new Error(`conflict:${result.conflicts.join(',')}`);
       error.code = 'course-conflict';
       error.conflicts = result.conflicts;
       throw error;
     }
+    if (remoteConfig.zoneCameraViews !== undefined) result.config.zoneCameraViews = remoteConfig.zoneCameraViews;
     const revision = Date.now();
     transaction.set(ref, {
       configJson: JSON.stringify(result.config),

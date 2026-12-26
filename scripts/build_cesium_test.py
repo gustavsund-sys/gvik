@@ -66,7 +66,7 @@ app=replace(app,"query.has('test') ? sessionStorage : localStorage", """{
 app=replace(app,"localStorage.getItem('gvik-selected-course')","store.getItem('gvik-selected-course')")
 app=replace(app,"localStorage.setItem('gvik-selected-course'","store.setItem('gvik-selected-course'")
 app=replace(app,"next.searchParams.set('course',courseId)","next.searchParams.delete('compareHole');next.searchParams.set('course',courseId)")
-app=replace(app,'./firebase-data.js?v=7','./courses-readonly.js?v=1')
+app=replace(app,'./firebase-data.js?v=8','./courses-readonly.js?v=1')
 app=replace(app,'${courseMeta.imagery}/','../${courseMeta.imagery}/')
 for path in ['editor-defaults.json','models/','guides/','assets/','course.geojson','./pay-play']:
     app=replace(app,path,'../'+path.removeprefix('./'))
