@@ -50,7 +50,7 @@ function socialRender(s){
  const root=$('friend-content');root.replaceChildren();
  const code=node('strong',s.code||'Uppdatera för att få vänkod');code.style.letterSpacing='.11em';
  root.append(node('small','Din vänkod'),code,friendButton('Kopiera vänkod',async()=>{try{await navigator.clipboard.writeText(s.code);say('Vänkoden kopierad.')}catch{say('Din vänkod: '+s.code)}}));
- const form=node('form'),label=node('label','Lägg till vän med vänkod'),input=node('input');input.placeholder='Vänkod (12 tecken)';input.maxLength=15;input.required=true;input.autocomplete='off';label.append(input);const send=node('button','Skicka vänförfrågan');form.append(label,send);form.onsubmit=e=>{e.preventDefault();socialRun('sendFriend',{friendCode:input.value})};root.append(form);
+ const form=node('form'),label=node('label','Lägg till vän med vänkod'),input=node('input');input.placeholder='Vänkod (6 tecken)';input.maxLength=15;input.required=true;input.autocomplete='off';label.append(input);const send=node('button','Skicka vänförfrågan');form.append(label,send);form.onsubmit=e=>{e.preventDefault();socialRun('sendFriend',{friendCode:input.value})};root.append(form);
  root.append(node('h3','Förfrågningar'));
  if(!s.incoming.length&&!s.outgoing.length)root.append(node('p','Inga väntande förfrågningar.'));
  for(const f of s.incoming){const row=node('div');row.className='round';row.append(node('strong',f.alias),friendButton('Godkänn',()=>socialRun('acceptFriend',{uid:f.uid})),friendButton('Avböj',()=>socialRun('declineFriend',{uid:f.uid})));root.append(row)}
