@@ -4,10 +4,11 @@ let selectedPlayer=null,selectedMarker=null;
 const controlled=()=>group?.controlled??(group?.mine?[{uid:api.user().uid,alias:profileName,...group.mine}]:[]);
 const marking=()=>group?.marking??(group?.marker?[group.marker]:[]);
 const selected=(list,id)=>list.find(p=>p.uid===id)||list[0];
+const playerName=p=>{if(!p)return '';const same=group?.members?.filter(m=>m.alias.toLocaleLowerCase('sv-SE')===p.alias.toLocaleLowerCase('sv-SE'))||[];return p.alias+(same.length>1?' · Spelare '+(group.members.findIndex(m=>m.uid===p.uid)+1):'')};
 function playerPicker(list,current,onSelect,role){
  const box=h('div',null,'player-picker');box.append(h('small',role));
- if(list.length>1){const row=h('div',null,'player-options');for(const p of list){const b=button(p.alias+(p.guest?' · Gäst':''),()=>{if(busy)return;onSelect(p.uid);render()},p.uid===current?.uid?'selected':'outline');b.setAttribute('aria-pressed',String(p.uid===current?.uid));row.append(b)}box.append(row)}
- if(current){box.append(h('strong',current.alias,'current-player'),h('small',teeName(current.tee)+(current.guest?' · Gäst – ej officiell topplista':'')));}
+ if(list.length>1){const row=h('div',null,'player-options');for(const p of list){const b=button(playerName(p)+(p.guest?' · Gäst':''),()=>{if(busy)return;onSelect(p.uid);render()},p.uid===current?.uid?'selected':'outline');b.setAttribute('aria-pressed',String(p.uid===current?.uid));row.append(b)}box.append(row)}
+ if(current){box.append(h('strong',playerName(current),'current-player'),h('small',teeName(current.tee)+(current.guest?' · Gäst – ej officiell topplista':'')));}
  return box;
 }
 const statuses={'not-started':'Klar för tee',active:'Pågår','wait-marker':'Väntar på markör','wait-player':'Väntar på spelare',verify:'Väntar på verifiering',dispute:'Avvikelse',approved:'Godkänd',rejected:'Underkänd',corrected:'Administrativt korrigerad'};
@@ -118,7 +119,7 @@ function useGroup(g){if(!g){courseCache=null;return null}if(g.courseId&&venueFor
 function cachedVersion(){return courseCache?.code===group?.code?courseCache?.version:null}
 function persistPending(p){pending=p;try{if(p)sessionStorage.setItem('zonegolf-pending',JSON.stringify(p));else sessionStorage.removeItem('zonegolf-pending')}catch{}}
 async function measureRoundGps(name){
- notice('Hämtar GPS-signal… Stå stilla.');
+ notice('Hämtar GPS för '+name+'… Stå stilla.');
  const result=await api.gps({maxAccuracy:Math.min(10,group?.maxAccuracy??10),onProgress:p=>{api.renderGpsProgress($('notice'),p);$('notice').prepend(document.createTextNode('GPS för '+name+' · '))}});
  notice('GPS för '+name+' klar · uppskattad noggrannhet ±'+Math.ceil(result.accuracy)+' m. Registrerar…');return result;
 }
@@ -128,7 +129,7 @@ async function action(op,data={},needsGps=false){
   const mine=selected(controlled(),selectedPlayer),marked=selected(marking(),selectedMarker);
   if(['tee','check','lockPlayer'].includes(op))data.playerId=mine?.uid;
   if(['stroke','penalty','voidStroke','lockMarker','approve'].includes(op))data.markerTarget=marked?.uid;
-  const target=data.playerId||data.markerTarget||data.target||null,name=mine?.alias||profileName;
+  const target=data.playerId||data.markerTarget||data.target||null,name=playerName(mine)||profileName;
   if(needsGps&&controlled().length>1&&!confirm('Registrera GPS-position för '+name+' på hål '+hole+'?'))return;
   if(pending&&(pending.uid!==uid||pending.code!==group.code||pending.hole!==group.hole))persistPending(null);
   if(pending&&(pending.op!==op||(pending.target||null)!==target))throw Error('Ett anrop väntar på bekräftelse. Försök igen med samma spelare och knapp först.');
@@ -201,7 +202,7 @@ function render(){
  if(group.state==='lobby'){
   card.append(h('h2','Spelgrupp'),h('p','Dela gruppkoden med medspelarna.','muted'),h('p',group.code,'group-code'),button('Kopiera inbjudningslänk',async()=>{const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);try{await navigator.clipboard.writeText(u.href);notice('Inbjudningslänk kopierad.')}catch{notice('Gruppkod: '+group.code)}},'secondary'));
   const qr=button('Visa QR-kod',async()=>{try{const {default:toDataURL}=await import('./zone-qr.js?v=1');const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);const img=h('img',null,'qr');img.alt='QR-kod för spelgruppen';img.src=await toDataURL(u.href);qr.replaceWith(img)}catch{notice('QR-koden kunde inte visas. Använd gruppkoden.')}},'outline');card.append(qr);
-  for(const p of group.members){const host=group.members.find(x=>x.uid===p.controller);card.append(h('div',p.alias+' · '+teeName(p.tee)+(p.guest?' · Gäst (ej topplista)':'')+(host&&p.controller!==p.uid?' · Mobil: '+host.alias:''),'list-row'))}
+  for(const p of group.members){const host=group.members.find(x=>x.uid===p.controller);card.append(h('div',playerName(p)+' · '+teeName(p.tee)+(p.guest?' · Gäst (ej topplista)':'')+(host&&p.controller!==p.uid?' · Mobil: '+host.alias:''),'list-row'))}
   if(info?.sharedPlayers&&group.members.length<4&&group.members.some(m=>m.uid===api.user().uid&&(!m.controller||m.controller===m.uid)))addCompanions(card);
   const invites=h('a','Vänförfrågningar och inbjudningar');invites.href='konto.html#friends-box';card.append(invites);
   if(group.host&&group.mode!=='championship')card.append(button('Starta rundan',()=>action('start')));
@@ -226,17 +227,17 @@ function render(){
   const count=marked.strokes.filter(x=>!x.voided).length;card.append(h('div',count+' slag','big-number'));
   if(!marked.locked){
    if(!marked.started)card.append(h('p','Registrera första slaget efter att spelaren checkat in vid tee. Servern kontrollerar detta.','muted'));
-   card.append(button('+ Slag för '+marked.alias,()=>action('stroke'),'primary action-large'),button('+ Pliktslag',()=>action('penalty'),'secondary'));
+   card.append(button('+ Slag för '+playerName(marked),()=>action('stroke'),'primary action-large'),button('+ Pliktslag',()=>action('penalty'),'secondary'));
    for(const s of marked.strokes.filter(x=>!x.voided).slice(-5).reverse()){const row=h('div',null,'list-row');row.append(h('span','Slag '+s.seq+(s.kind==='penalty'?' · plikt':'')),button('Korrigera',()=>{const reason=requestReason('Varför korrigeras slaget?');if(reason)action('voidStroke',{strokeId:s.id,reason})},'outline'));card.append(row)}
-   card.append(button('Lås slagräkning',()=>{if(confirm('Lås slagräkningen för '+marked.alias+'?'))action('lockMarker')},'outline'));
+   card.append(button('Lås slagräkning',()=>{if(confirm('Lås slagräkningen för '+playerName(marked)+'?'))action('lockMarker')},'outline'));
   }else card.append(h('p',marked.started?'Slagräkning låst.':'Väntar på spelarens tee-incheckning.'));
   summary(card,marked,'marker');
   if(marked.bestPosition)mapCard(card,group.course,marked.bestPosition,marked.tee);else $('map-holder').hidden=true;
  }else{
   card.append(playerPicker(ownList,mine,id=>selectedPlayer=id,'GPS-POSITION REGISTRERAS FÖR'));
   const latest=mine.checks.at(-1),pc=h('div',null,'point-card');pc.append(h('small',mine.locked?'Registrering låst':latest?.zone||'Sikta på målzonerna'),h('div',String(mine.preliminary||0),'big-number'),h('small',group.mode==='training'?'Träningspoäng':'Preliminära poäng'));card.append(pc);
-  if(!mine.started)card.append(button('Checka in '+mine.alias+' vid '+teeName(mine.tee),()=>action('tee',{},true),'primary action-large'));
-  else if(!mine.locked){card.append(h('p','Nästa slag '+mine.checks.length),button('📍 Registrera bollposition för '+mine.alias,()=>action('check',{},true),'primary action-large'),button('Lås och avsluta GPS-utmaningen',()=>{if(confirm('Avsluta GPS-delen för '+mine.alias+'?'))action('lockPlayer')},'outline'))}
+  if(!mine.started)card.append(button('Checka in '+playerName(mine)+' vid '+teeName(mine.tee),()=>action('tee',{},true),'primary action-large'));
+  else if(!mine.locked){card.append(h('p','Nästa slag '+mine.checks.length),button('📍 Registrera bollposition för '+playerName(mine),()=>action('check',{},true),'primary action-large'),button('Lås och avsluta GPS-utmaningen',()=>{if(confirm('Avsluta GPS-delen för '+playerName(mine)+'?'))action('lockPlayer')},'outline'))}
   else card.append(h('p',statuses[mine.status]||mine.status));
   summary(card,mine,'mine');
   mapCard(card,group.course,null,mine.tee);

@@ -37,7 +37,7 @@ const tees=selection==='orebro'?Object.fromEntries(Object.keys(E.courses).map(c=
 await M.saveProfile({name,h,g:$('gender').value,homeClub,tees});savedTees=tees;say('Profilen sparad.')})};
 $('refresh').onclick=()=>run(listRounds);$('code-form').onsubmit=e=>{e.preventDefault();run(async()=>{const code=E.normalizeCode($('code').value),r=await M.load(code);if(!r){say('Ingen rond hittades. Kontrollera rondkoden.');return}await M.link(code);$('code').value='';await listRounds();say('Ronden är kopplad till ditt konto.')})};
 
-const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
+function node(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n}
 function friendButton(label,fn){const b=node('button',label);b.type='button';b.className='secondary';b.onclick=fn;return b}
 async function socialLoad(){await socialRun('socialList')}
 async function socialRun(op,data={}){
