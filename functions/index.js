@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash,randomUUID} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,scoringConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,hasActiveRound,exitRound,apply,projection,reviewApproved,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,scoringConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,markerAccount,startGroup,hasActiveRound,exitRound,apply,projection,reviewApproved,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 import {socialService} from './zone-social.js';
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
@@ -43,7 +43,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -142,6 +142,8 @@ async function operation(req){
   g.receipts??={};
   requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
   g.receipts[receiptKey]=receipt;
+  const previousHole=g.hole,previousState=g.state;
+  const playerId=d.playerId||uid,wasPlayerLocked=!!g.players?.[playerId]?.holes?.[g.hole-1]?.playerLocked;
   if(op==='addGuest'){
    requireThat(g.members.some(m=>m.uid===uid&&controller(m)===uid),'Du tillhör inte gruppen.','permission-denied');
    const c=(await tx.get(configRef)).data()||DEFAULT_CONFIG,event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);
@@ -172,9 +174,13 @@ async function operation(req){
   g.updatedAt=now;g.retentionAt=now;requireThat(Buffer.byteLength(JSON.stringify(g),'utf8')<700000,'Rundan har nått lagringsgränsen. Kontakta tävlingsledningen.');tx.set(ref,g);
   if(g.state==='complete')writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
   if(['start','adminStart','adminApproveMarker'].includes(op))signalRound(tx,g,d.requestId,now,op);
-  if(op==='adjustScore'||op==='reviseScore'){
+  else if(g.postHoleReview&&g.mode!=='training'&&(g.hole!==previousHole||g.state!==previousState))signalRound(tx,g,d.requestId,now,'hole-advanced',new Set(g.members.filter(m=>m.uid!==uid).map(m=>m.uid)));
+  else if(g.postHoleReview&&g.mode!=='training'&&['check','lockPlayer'].includes(op)&&!wasPlayerLocked&&g.players?.[playerId]?.holes?.[previousHole-1]?.playerLocked){
+   const marker=markerAccount(g,playerId);
+   if(marker)signalRound(tx,g,d.requestId,now,'review-ready',new Set([marker]));
+  }else if(['adjustScore','reviseScore'].includes(op)||g.postHoleReview&&op==='approve'){
    const target=g.members.find(m=>m.uid===g.audit.at(-1)?.target);
-   if(target)signalRound(tx,g,d.requestId,now,'score-adjusted',new Set([target.uid,controller(target)]));
+   if(target)signalRound(tx,g,d.requestId,now,op==='approve'?'score-approved':'score-adjusted',new Set([target.uid,controller(target)]));
   }
   return projection(g,uid,admin,d.configVersion);
  });

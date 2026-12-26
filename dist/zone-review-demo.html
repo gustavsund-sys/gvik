@@ -18,10 +18,10 @@ function choices(stroke,original){return [...zones.filter(([id])=>group.par>=4||
 function calc(rows){const fairway=Math.max(0,...rows.map(r=>r.fairwayPoints||0)),approach=Math.max(0,...rows.map(r=>(r.points||0)-(r.fairwayPoints||0)));return {fairway,approach,total:fairway+approach}}
 function init(){
  const [par,count,missing]=$('scenario').value.split('-').map(Number);group={mode:'competition',hole:par===4?7:par===3?2:5,par,parScoring:true,fairwayScoring:true};finished=false;revisionRow=null;revision=0;plan={changes:[],insertions:[],fills:[]};
- tree=Array.from({length:count},(_,i)=>{const stroke=i+1;if(stroke===missing)return {stroke,kind:'stroke',checkId:null,zone:null,points:null};const zoneId=stroke===count?'green':par===3?null:i===0?'long':'near',opts=choices(stroke,zoneId);return {stroke,kind:'stroke',checkId:'check'+stroke,...opts.find(z=>z.zoneId===zoneId),choices:opts}});
+ tree=Array.from({length:count},(_,i)=>{const stroke=i+1;if(stroke===missing)return null;const zoneId=stroke===count?'green':par===3?null:i===0?'long':'near',opts=choices(stroke,zoneId);return {stroke,kind:'stroke',checkId:'check'+stroke,...opts.find(z=>z.zoneId===zoneId),choices:opts}}).filter(Boolean).map((r,i)=>({...r,stroke:i+1,...choices(i+1,r.zoneId).find(z=>z.zoneId===r.zoneId),choices:choices(i+1,r.zoneId)}));
  const best=tree.reduce((a,b)=>(b.points||0)-(b.fairwayPoints||0)>(a.points||0)-(a.fairwayPoints||0)?b:a);
  const reviewRules={multipliers:multi,zones:zones.filter(([id])=>par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>({zoneId,zone,base,zoneType:zoneId==='green'?'green':zoneId==='fore'?'foregreen':'fairway'}))};
- initialRules=reviewRules;row={uid:'johan',alias:'Johan',status:'verify',canAdjust:true,canApprove:true,reviewRules,finalScore:null,summary:{strokes:count,checkins:count+1-(missing?1:0),best,skipped:missing?1:0,ambiguous:false,...calc(tree)},scoreTree:tree,flags:[],history:[]};render()
+ initialRules=reviewRules;row={uid:'johan',alias:'Johan',status:'verify',canAdjust:true,canApprove:true,reviewRules,finalScore:null,summary:{postHoleReview:true,strokes:tree.length,checkins:tree.length+1,best,skipped:0,ambiguous:false,...calc(tree)},scoreTree:tree,flags:[],history:[]};render()
 }
 function action(op,data){
  if(finished&&!revisionRow||!['adjustScore','approve','reviseScore'].includes(op))return;
@@ -39,7 +39,7 @@ function action(op,data){
 function top(box,marker){const hd=h('div',null,'round-head');hd.append(h('h2','Hål '+group.hole+' av 9 · Par '+group.par),h('span',finished?row.finalScore+' p':'0 p','tag'));box.append(hd);const tabs=h('div',null,'game-tabs');tabs.append(h('button','Mitt spel',marker?'':'selected'),h('button','Markör',marker?'selected':''));for(const b of tabs.children)b.disabled=true;box.append(tabs);const name=h('div',null,'name');name.append(h('small',marker?'MARKÖR ÅT':'GPS-POSITION REGISTRERAS FÖR'),h('strong','Johan'));box.append(name)}
 function render(){const p=$('player'),m=$('marker');p.replaceChildren();m.replaceChildren();top(p,false);top(m,true);
 if(finished){const note=h('div',null,'simnotice');note.append(h('strong',row.adjustment?'Markören har justerat och godkänt poängen':'Markören har godkänt dina poäng'));note.append(h('p',row.adjustment?(row.adjustment.previousScore??row.adjustment.original)+' → '+row.finalScore+' p':row.finalScore+' p'));p.append(note);m.append(h('div','✓ Godkänt · '+row.finalScore+' p','simnotice'))}
-else{p.append(h('p','Registrering låst. Väntar på markörens godkännande.','muted'));m.append(h('p',row.summary.strokes+' slag · Slagräkning låst','muted'))}
+else{p.append(h('p','Registrering låst. Väntar på markörens godkännande.','muted'));m.append(h('p','Redo för granskning vid nästa tee','muted'))}
 summary(p,{...row,scoreTree:row.scoreTree.map(({choices,...r})=>r)},'mine');
  if(revisionRow){m.append(button('← Tillbaka utan att spara',()=>{revisionRow=null;render()},'outline'));summary(m,revisionRow,'marker')}
  else{summary(m,row,'marker');if(finished)m.append(button('Redigera godkänt hål '+group.hole,()=>{revisionRow={...row,revision:true,reviewHole:group.hole,reviewPar:group.par,expectedVerifiedAt:revision,previousScore:row.finalScore,status:'verify',canAdjust:true,canApprove:true,reviewRules:initialRules,reviewPlan:plan,scoreTree:tree,finalScore:null,adjustment:null};render()},'outline'))}
@@ -169,7 +169,7 @@ function summary(box,r,target){
   if(!rows.length)treeBox.append(h('p','Inga kopplade bollpositioner.','muted'));
  }
  renderTree();
- review.append(h('p',s.strokes+' markörslag · '+s.checkins+' incheckningar'+(r.adjustment&&tree.some(x=>x.source==='manual-added')?' · '+tree.filter(x=>x.stroke!=null).length+' slag efter korrigering':'')),h('p',s.skipped?'Saknade incheckningar: '+s.skipped:'Alla registreringar jämförda'));
+ review.append(h('p',s.strokes+' registrerade bollpositioner'+(r.adjustment&&tree.some(x=>x.source==='manual-added')?' · '+tree.filter(x=>x.stroke!=null).length+' slag efter korrigering':'')),h('p','Kontrollera hela slagföljden, även eventuella missade slag.'));
  if(s.ambiguous)review.append(h('p','Osäker koppling mellan slag och position. Tävlingsledning behöver granska.'));
  for(const flag of [...new Set(r.flags||[])])review.append(h('p',flag,'muted'));
  for(const item of (r.history||[]).filter(item=>item.hole==null||item.hole===holeNumber))review.append(h('small',['adjustScore','reviseScore'].includes(item.action)?'Markören justerade '+item.previousScore+' → '+item.score+' p':item.reason||item.action));

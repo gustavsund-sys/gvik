@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole,reviewApproved} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
-function fixture(legacy=false,par=null){
+function fixture(legacy=false,par=null,postHoleReview=false){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
  c.courses[COURSE].holes.forEach(h=>{h.tee={lat:0,lon:0,radius:20};h.zones=[{id:'short',name:'Kort',lat:40/111195,lon:0,radius:12,points:100,color:'#65a857',active:true,terminal:false,type:'target'},{id:'green',name:'Green',lat:150/111195,lon:0,radius:15,points:500,color:'#ae8de4',active:true,terminal:true,type:'green'}]});
  c.competitions=[{id:'event',name:'Event',mode:'competition',className:'Öppen',active:true,allowPair:false,start:1,end:9999999999}];
  if(par)c.courses[COURSE].holes[0].par=par;
  if(par)c.courses[COURSE].holes[0].zones.splice(1,0,{id:'foregreen',name:'Foregreen',lat:120/111195,lon:0,radius:8,points:450,color:'#f29a4a',active:true,terminal:false,type:'foregreen'},{id:'near',name:'Nära green',lat:90/111195,lon:0,radius:8,points:400,color:'#68afdb',active:true,terminal:false,type:'target'});
- const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
+ const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);g.postHoleReview=postHoleReview;if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
  let t=1000,id=0;const step=(uid,op,position,data={})=>{t+=3000;return apply(g,uid,op,{...data,...(position!==undefined?{position:pos(position,t)}:{})},t,String(++id))};
  return {g,cfg,step};
 }
@@ -114,7 +114,7 @@ test('shared devices: separate authorized GPS targets, independent marker accoun
  assert.equal(projection(g,'child').mine,null);
  assert.equal(projection(g,'child').spectator.uid,'child');
  for(let hole=1;hole<=9;hole++){
-  for(const m of g.members){const holder=m.controller||m.uid,marker=g.markerByTarget[m.uid];step(holder,'tee',{playerId:m.uid,position:pos(0,t+3000)});step(marker,'stroke',{markerTarget:m.uid});step(holder,'check',{playerId:m.uid,position:pos(150,t+3000)});step(marker,'lockMarker',{markerTarget:m.uid});assert.equal(g.players[m.uid].holes[hole-1].status,'verify');step(marker,'approve',{markerTarget:m.uid,confirmPosition:true})}
+  for(const m of g.members){const holder=m.controller||m.uid,marker=g.markerByTarget[m.uid];step(holder,'tee',{playerId:m.uid,position:pos(0,t+3000)});step(holder,'check',{playerId:m.uid,position:pos(150,t+3000)});assert.equal(g.players[m.uid].holes[hole-1].status,'verify');step(marker,'approve',{markerTarget:m.uid,confirmPosition:true})}
  }
  assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,3);assert.ok(leaderboardRows(g).every(r=>r.uid!=='guest-x'));
 });
@@ -395,4 +395,44 @@ test('last-hole correction window allows only verifying marker and updates the c
  apply(g,'d','reviseScore',{markerTarget:'a',reviewHole:1,expectedVerifiedAt:view.expectedVerifiedAt,changes:[{checkId:h.checks[1].id,zoneId:'foregreen'}],insertions:[],fills:[],confirmPosition:true},now+1000,'rev1');
  assert.equal(g.state,'complete');assert.equal(g.completedAt,now);assert.equal(leaderboardRows(g).find(r=>r.uid==='a').score,450);
  g.mode='championship';assert.throws(()=>reviewApproved(g,'d','a',1,now+1000),/verifierande markören/);
+});
+
+test('post-hole review: 36 holes, 180 actions, marker sees no position before player closes',()=>{
+ const {g,step}=fixture(false,null,true);let moves=0;const play=(...a)=>{step(...a);moves++};
+ for(let hole=1;hole<=9;hole++){
+  for(const uid of ['a','b','c','d']){
+   const marker=Object.keys(g.markers).find(m=>g.markers[m]===uid);
+   play(uid,'tee',0);play(uid,'check',40);play(uid,'check',90);
+   assert.equal(projection(g,marker).marker.summary,null);
+   assert.equal(projection(g,marker).marker.scoreTree.length,0);
+   assert.throws(()=>step(marker,'stroke'),/efter spelarens avslut/);
+   assert.throws(()=>step(marker,'approve',undefined,{confirmPosition:true}));
+   play(uid,'check',150);
+   const p=projection(g,marker).marker;
+   assert.equal(p.status,'verify');assert.equal(p.summary.strokes,3);
+   assert.equal(p.scoreTree.length,3);assert.equal(p.canApprove,true);
+   assert.equal(g.players[uid].holes[hole-1].strokes.length,0);
+   assert.throws(()=>step(uid,'approve',undefined,{markerTarget:uid,confirmPosition:true}));
+   play(marker,'approve',undefined,{confirmPosition:true});
+  }
+  if(hole<9)assert.equal(leaderboardRows(g).length,0);
+ }
+ assert.equal(moves,180);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);
+});
+test('post-hole review: missed GPS shot inserted by independent marker, original checks immutable and approval can be revised',()=>{
+ const {g,step}=fixture(false,5,true);
+ step('a','tee',0);step('a','check',40);step('a','check',150);
+ const h=g.players.a.holes[0],original=clone(h.checks),p=projection(g,'d').marker;
+ assert.equal(p.canAdjust,true);assert.equal(p.scoreTree.length,2);
+ step('d','adjustScore',undefined,{changes:[],insertions:[{afterStroke:1,zoneId:null}],fills:[],confirmPosition:true});
+ assert.equal(h.manualAdjustment.reviewRows.length,3);assert.equal(h.manualAdjustment.reviewRows[1].source,'manual-added');assert.deepEqual(h.checks,original);
+ const view=reviewApproved(g,'d','a',1,20000);
+ assert.equal(view.reviewPlan.insertions.length,1);
+ step('d','reviseScore',undefined,{markerTarget:'a',reviewHole:1,expectedVerifiedAt:view.expectedVerifiedAt,changes:[],insertions:[],fills:[],confirmPosition:true});
+ assert.equal(h.manualAdjustment.reviewRows.length,2);assert.deepEqual(h.checks,original);
+});
+test('post-hole review: manual finish opens marker review without a lock request',()=>{
+ const {g,step}=fixture(false,null,true);step('a','tee',0);step('a','check',40);step('a','lockPlayer');
+ assert.equal(projection(g,'d').marker.canApprove,true);
+ step('d','approve',undefined,{confirmPosition:true});assert.equal(g.players.a.holes[0].status,'approved');
 });
