@@ -157,7 +157,7 @@
     @media(max-width:780px){.showcase .zone-slide{grid-template-columns:1fr;text-align:center;gap:18px;padding:16px 6% 72px;justify-items:center;align-content:center}.zone-slide-art{grid-row:1;width:min(100%,400px);max-height:220px}.zone-slide-copy .place{justify-content:center}.zone-slide h2{font-size:clamp(42px,11vw,65px);margin:7px 0 12px}.zone-slide-links{justify-content:center;margin-top:18px}.zone-slide-links a{padding:10px 13px}.home-event-link{padding:10px}.competition-content h3{margin-bottom:3px}}
     @media(max-width:520px){.upcoming{grid-template-columns:1fr}.feature{display:flex;gap:12px;align-items:flex-start}.feature svg{margin-bottom:0}.feature .lines{margin:0}}
   </style>
-</head>
+<!-- tee-notifications-start --><link rel="stylesheet" href="notifications.css?v=1"><!-- tee-notifications-end --></head>
 <body>
   <svg style="position:absolute;width:0;height:0" aria-hidden="true">
     <defs>
@@ -175,7 +175,7 @@
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#103d31" stroke="none"/><path d="M21 33V9l15 5-15 6" stroke="#e2f5a3" fill="#e2f5a3"/><path stroke="#e2f5a3" d="M15 27c-13 5-4 12 11 10 16-2 17-11 0-11M9 35q4 6 18 5"/></svg>
       The Tee Club
     </div>
-    <!-- member-start --><a class="member-link" href="konto.html" aria-label="Mitt konto">Mitt konto</a><!-- member-end -->
+    <!-- member-start --><div class="tee-account-actions"><a class="member-link" href="konto.html" aria-label="Mitt konto">Mitt konto</a><span data-tee-notifications hidden></span></div><!-- member-end -->
     <div class="shortcuts">
     <button id="find" type="button" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6" stroke-linecap="round"/></svg>Hitta bana</button>
     <button id="rounds" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h3m4 0h1m-8 4h3m4 0h1"/></svg>Mina ronder</button>
@@ -539,5 +539,5 @@
       historyPanel.showModal();
     };
   </script>
-</body>
+<!-- tee-notifications-start --><script type="module" src="notifications.js?v=1"></script><!-- tee-notifications-end --></body>
 </html>

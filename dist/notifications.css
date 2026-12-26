@@ -1,0 +1,32 @@
+/* Shared, deliberately compact control on all production pages. */
+[data-tee-notifications][hidden],.tee-notify-count[hidden]{display:none!important}
+[data-tee-notifications]{display:inline-flex!important;align-items:center;position:relative;flex:0 0 auto;pointer-events:auto;color:inherit}
+.tee-account-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto}
+.tee-account-actions .member-link{margin:0}
+.tee-notify-button{color:inherit!important;position:relative;display:grid!important;place-items:center;box-sizing:border-box;width:40px!important;height:40px!important;min-height:0!important;min-width:0!important;padding:0!important;border-radius:12px!important;background:transparent!important;border:1px solid currentColor!important;box-shadow:none!important;cursor:pointer;line-height:1!important;opacity:.95}
+.tee-notify-button svg{width:21px;height:21px;display:block}
+.tee-notify-count{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;border-radius:20px;display:grid;place-items:center;padding:0 4px;background:#d8ef95;color:#103d31;font:800 11px/1 system-ui,sans-serif;box-shadow:0 0 0 2px #103d31;white-space:nowrap;pointer-events:none}
+.tee-notify-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+dialog.tee-notifications-panel{position:fixed;inset:auto;margin:0;padding:16px;box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-width:none;overflow:auto;overscroll-behavior:contain;background:#f7f7ef;color:#103d31;border:1px solid #c8d6c9;border-radius:18px;box-shadow:0 16px 50px #08251f40;font:14px/1.45 system-ui,sans-serif;text-align:left;color-scheme:light}
+dialog.tee-notifications-panel::backdrop{background:#071d1940}
+.tee-notify-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:10px}
+.tee-notify-head h2{margin:0;font:700 23px/1.15 system-ui,sans-serif}
+.tee-notify-close{display:grid!important;place-items:center;padding:0!important;min-height:0!important;width:36px;height:36px;border:0!important;background:#e4ebdf!important;color:#103d31!important;border-radius:10px;font:26px/1 system-ui,sans-serif!important;cursor:pointer}
+.tee-notify-content{display:grid;gap:12px}
+.tee-notify-section{display:grid;gap:8px;padding:12px;border:1px solid #d5dfd1;background:white;border-radius:12px;margin:0}
+.tee-notify-section-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tee-notify-section h3{margin:0;font:700 14px/1.3 system-ui,sans-serif}
+.tee-notify-pill{background:#d8ef95;color:#103d31;font-weight:800;border-radius:18px;padding:2px 9px}
+.tee-notify-row{display:flex;flex-direction:column;gap:2px;border-top:1px solid #e6ebe2;padding-top:8px;overflow-wrap:anywhere}
+.tee-notify-row strong{font-weight:700}
+.tee-notify-row small,.tee-notify-status{font-size:12px;color:#527065}
+.tee-notify-section p,.tee-notify-content p{margin:0}
+.tee-notify-link,.tee-notify-all{display:block;color:#103d31!important;font:700 13px/1.4 system-ui,sans-serif;text-decoration:none;padding:9px 10px;background:#d8ef95;border-radius:8px;text-align:center}
+.tee-notify-all{background:#e5ebe1}
+.tee-notify-empty{padding:10px;color:#527065}
+.app-header [data-tee-notifications]{margin-left:8px}
+.user-mode.header-collapsed .app-header [data-tee-notifications]{margin:12px 0 0 7px}
+.user-mode.header-collapsed .app-header .tee-notify-button{border-color:#ffffff26!important;background:#102f28f5!important;width:48px!important;height:48px!important}
+@media(max-width:900px){.app-header .tee-notify-button{width:38px!important;height:38px!important}.user-mode.header-collapsed .app-header [data-tee-notifications]{margin:8px 0 0 6px}.user-mode.header-collapsed .app-header .tee-notify-button{width:44px!important;height:44px!important}.user-mode.header-collapsed.tee-notifications-active #status{left:108px;max-width:calc(100% - 120px)}}
+@media(max-width:680px){.tee-account-actions{gap:6px;margin:0;justify-self:end}.tee-account-actions .tee-notify-button{width:36px!important;height:36px!important}.tee-account-actions .member-link{font-size:12px;padding:8px 9px}}
+@media(max-width:365px){.tee-account-actions{gap:4px}.tee-account-actions .member-link{padding:7px}.tee-account-actions .tee-notify-button{width:32px!important;height:34px!important}}

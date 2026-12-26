@@ -19,6 +19,7 @@ def section(s,start,end,new):
 
 # Keep external assets shared. Scripts using location.href need explicit parent URLs.
 html = read('index.html')
+html = re.sub(r'<!-- tee-notifications-start -->.*?<!-- tee-notifications-end -->','',html,flags=re.S)
 html = re.sub(r'<!-- zone-admin-start -->.*?<!-- zone-admin-end -->','',html,flags=re.S)
 html = re.sub(r'<script type="module">if\(!new URLSearchParams.*?member-bridge.*?</script>', '', html)
 html = replace(html,"!url.searchParams.has('test')&&","")
@@ -36,6 +37,7 @@ if len(versions)!=2 or versions[0]!=versions[1]:
 for page,version in [('baseline.html','1.133.0'),('index.html','1.148.1')]:
     write(page,html.replace('cesium@'+versions[0]+'/', 'cesium@'+version+'/'))
 chooser = replace(read('valj-bana.html'),'src="assets/','src="../assets/')
+chooser = re.sub(r'<!-- tee-notifications-start -->.*?<!-- tee-notifications-end -->','',chooser,flags=re.S)
 chooser = replace(chooser,'const labMode=false;', 'const labMode=true;')
 chooser = replace(chooser,'src="score-engine.js','src="../score-engine.js')
 chooser = replace(chooser,'<head>', '<head><meta name="robots" content="noindex">')

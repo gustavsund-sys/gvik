@@ -92,6 +92,15 @@ service cloud.firestore {
         allow create, update: if owner() && validReference();
       }
     }
+    // tee_social/{uid}: server-maintained code, friends, incoming/outgoing
+    // request maps and round invitation map. A verified owner may listen to
+    // their own document only. All mutations and code lookups stay server-only.
+    match /tee_social/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+      allow list, create, update, delete: if false;
+    }
+    match /tee_friend_codes/{code} { allow read, write: if false; }
     // ZoneGolf state and leaderboard are accessed only through authenticated Cloud Functions.
     // These explicit denies document the server-only boundary; catch-all remains deny.
     match /zonegolf_config/{document=**} { allow read, write: if false; }

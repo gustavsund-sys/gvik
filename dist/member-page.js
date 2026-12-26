@@ -27,7 +27,7 @@ const listRounds=list;
 function clubFields(){const other=$('home-club').value==='other';$('other-club-row').hidden=!other;$('other-club').required=other;tees(savedTees)}
 function setClub(p){savedTees=p?.tees||{};const club=p?.homeClub||'';$('home-club').value=!club?'':club===OREBRO?'orebro':club===NO_CLUB?'none':'other';$('other-club').value=$('home-club').value==='other'?club:'';clubFields()}
 async function render(u){const id=++viewId;for(const name of ['auth','verify','profile','cloud','session','friends'])$(name+'-box').hidden=true;say('');if(!u){$('auth-box').hidden=false;changeMode('login');return}$('session-box').hidden=false;$('email-label').textContent=u.email||'';if(!u.emailVerified){$('verify-box').hidden=false;return}
- $('profile-box').hidden=false;$('cloud-box').hidden=false;$('friends-box').hidden=false;$('friend-content').replaceChildren(friendButton('Visa mina vänner och inbjudningar',socialLoad));let p;try{p=await M.profile()}catch(e){say(error(e));return}if(id!==viewId)return;$('profile-name').value=p?.name||u.displayName||'';$('hcp').value=p?E.formatHcp(p.h):'';$('gender').value=p?.g||'m';setClub(p);if(p?.name&&(location.hash==='#friends-box'))void socialLoad();try{await list()}catch(e){say(error(e))}}
+ $('profile-box').hidden=false;$('cloud-box').hidden=false;$('friends-box').hidden=false;$('friend-content').replaceChildren(friendButton('Visa mina vänner och inbjudningar',socialLoad));let p;try{p=await M.profile()}catch(e){say(error(e));return}if(id!==viewId)return;$('profile-name').value=p?.name||u.displayName||'';$('hcp').value=p?E.formatHcp(p.h):'';$('gender').value=p?.g||'m';setClub(p);if(p?.name&&isSocialHash())void socialLoad(true);else if(isSocialHash())say('Spara golfprofilen först för att använda vänner och spelinbjudningar.');try{await list()}catch(e){say(error(e))}}
 try{M=await import('./member-data.js?v=2');M.watch(u=>render(u).catch(e=>say(error(e))))}catch{say('Kontot kunde inte ansluta till Firebase. Försök igen senare.')}
 $('switch').onclick=()=>changeMode(mode==='login'?'register':'login');$('forgot').onclick=()=>changeMode('reset');$('auth-form').onsubmit=e=>{e.preventDefault();run(async()=>{const email=$('email').value.trim(),password=$('password').value;if(mode==='reset'){try{await M.reset(email)}catch(err){if(err.code!=='auth/user-not-found')throw err}say('Om adressen är registrerad skickas ett återställningsmejl.');return}if(mode==='register'){await M.register(email,password,$('name').value.trim());say('Verifieringsmejl skickat.')}else await M.login(email,password);$('password').value=''})};
 $('checked').onclick=()=>run(async()=>{const u=await M.check();await render(u);if(!u?.emailVerified)say('E-postadressen är ännu inte verifierad.')});$('resend').onclick=()=>run(async()=>{await M.verify();say('Verifieringsmejl skickat.')});$('logout').onclick=()=>run(async()=>{await M.logout();say('Du är utloggad. Gästronder finns kvar på enheten.')});
@@ -39,11 +39,16 @@ $('refresh').onclick=()=>run(listRounds);$('code-form').onsubmit=e=>{e.preventDe
 
 function node(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n}
 function friendButton(label,fn){const b=node('button',label);b.type='button';b.className='secondary';b.onclick=fn;return b}
-async function socialLoad(){await socialRun('socialList')}
-async function socialRun(op,data={}){
+function isSocialHash(){return ['#friends-box','#friend-requests','#round-invites'].includes(location.hash)}
+function scrollSocial(){if(isSocialHash())document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'start',behavior:'smooth'})}
+async function socialLoad(scroll=false){await socialRun('socialList',{},scroll===true)}
+window.addEventListener('hashchange',()=>{if(isSocialHash()&&M?.user()?.emailVerified){if(!$('friend-requests'))void socialLoad(true);else scrollSocial()}});
+window.addEventListener('tee-notification-open',()=>{if(isSocialHash()&&M?.user()?.emailVerified)void socialLoad(true);else if(location.hash==='#verify-box')$('verify-box').scrollIntoView({block:'start',behavior:'smooth'})});
+
+async function socialRun(op,data={},scroll=false){
  const uid=M.user()?.uid,root=$('friend-content');if(!uid)return;
  if(root.dataset.busy==='1')return;root.dataset.busy='1';const bs=[...root.querySelectorAll('button')];bs.forEach(b=>b.disabled=true);
- try{socialApi??=await import('./zone-api.js?v=3');const result=await socialApi.call(op,data);if(M.user()?.uid!==uid)return;socialRender(result);if(op==='acceptRoundInvite')say('Inbjudan godkänd. Öppna ZoneGolf för att fortsätta rundan.')}
+ try{socialApi??=await import('./zone-api.js?v=3');const result=await socialApi.call(op,data);if(M.user()?.uid!==uid)return;socialRender(result);if(scroll)scrollSocial();if(op==='acceptRoundInvite')say('Inbjudan godkänd. Öppna ZoneGolf för att fortsätta rundan.')}
  catch(e){say(e.message||'Kunde inte hämta vänner. Försök igen.')}finally{delete root.dataset.busy;bs.forEach(b=>b.disabled=false)}
 }
 function socialRender(s){
@@ -51,14 +56,14 @@ function socialRender(s){
  const code=node('strong',s.code||'Uppdatera för att få vänkod');code.style.letterSpacing='.11em';
  root.append(node('small','Din vänkod'),code,friendButton('Kopiera vänkod',async()=>{try{await navigator.clipboard.writeText(s.code);say('Vänkoden kopierad.')}catch{say('Din vänkod: '+s.code)}}));
  const form=node('form'),label=node('label','Lägg till vän med vänkod'),input=node('input');input.placeholder='Vänkod (6 tecken)';input.maxLength=15;input.required=true;input.autocomplete='off';label.append(input);const send=node('button','Skicka vänförfrågan');form.append(label,send);form.onsubmit=e=>{e.preventDefault();socialRun('sendFriend',{friendCode:input.value})};root.append(form);
- root.append(node('h3','Förfrågningar'));
+ const requests=node('h3','Förfrågningar');requests.id='friend-requests';root.append(requests);
  if(!s.incoming.length&&!s.outgoing.length)root.append(node('p','Inga väntande förfrågningar.'));
  for(const f of s.incoming){const row=node('div');row.className='round';row.append(node('strong',f.alias),friendButton('Godkänn',()=>socialRun('acceptFriend',{uid:f.uid})),friendButton('Avböj',()=>socialRun('declineFriend',{uid:f.uid})));root.append(row)}
  for(const f of s.outgoing)root.append(node('p',f.alias+' · Väntar på svar'));
  root.append(node('h3','Mina vänner'));
  if(!s.friends.length)root.append(node('p','Inga vänner ännu.'));
  for(const f of s.friends){const row=node('div');row.className='round';row.append(node('strong',f.alias),friendButton('Ta bort',()=>{if(confirm('Ta bort '+f.alias+' som vän?'))socialRun('removeFriend',{uid:f.uid})}));root.append(row)}
- root.append(node('h3','Spelinbjudningar'));
+ const invites=node('h3','Spelinbjudningar');invites.id='round-invites';root.append(invites);
  if(!s.invites.length)root.append(node('p','Inga väntande spelinbjudningar.'));
  for(const i of s.invites){const row=node('div');row.style.cssText='border:1px solid #6c907c;border-radius:12px;padding:12px;margin:10px 0';row.append(node('strong',i.alias+' bjuder in dig till ZoneGolf'),node('p',(i.tee==='knatte'?'Knattetee':'Seniortee')+' · '+i.code),node('p',i.shared?'Delad mobil: '+i.alias+' kommer att registrera din GPS-position. Du godkänner detta för just den här rundan.':'Du registrerar din egen GPS-position.'));
  row.append(friendButton(i.shared?'Godkänn delad mobil':'Gå med',()=>{if(!i.shared||confirm('Ge '+i.alias+' rätt att registrera dina GPS-positioner i denna runda?'))socialRun('acceptRoundInvite',{code:i.code,consent:i.shared})}),friendButton('Avböj',()=>socialRun('declineRoundInvite',{code:i.code})));root.append(row)}
