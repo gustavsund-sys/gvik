@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
-function fixture(){
+function fixture(legacy=false,par=null){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
  c.courses[COURSE].holes.forEach(h=>{h.tee={lat:0,lon:0,radius:20};h.zones=[{id:'short',name:'Kort',lat:40/111195,lon:0,radius:12,points:100,color:'#65a857',active:true,terminal:false,type:'target'},{id:'green',name:'Green',lat:150/111195,lon:0,radius:15,points:500,color:'#ae8de4',active:true,terminal:true,type:'green'}]});
  c.competitions=[{id:'event',name:'Event',mode:'competition',className:'Öppen',active:true,allowPair:false,start:1,end:9999999999}];
- const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);
+ if(par)c.courses[COURSE].holes[0].par=par;
+ if(par)c.courses[COURSE].holes[0].zones.splice(1,0,{id:'foregreen',name:'Foregreen',lat:120/111195,lon:0,radius:8,points:450,color:'#f29a4a',active:true,terminal:false,type:'foregreen'},{id:'near',name:'Nära green',lat:90/111195,lon:0,radius:8,points:400,color:'#68afdb',active:true,terminal:false,type:'target'});
+ const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
  let t=1000,id=0;const step=(uid,op,position,data={})=>{t+=3000;return apply(g,uid,op,{...data,...(position!==undefined?{position:pos(position,t)}:{})},t,String(++id))};
  return {g,cfg,step};
 }
@@ -22,7 +24,7 @@ test('all 36 holes in fourball: server verifies 3 strokes, caches rules, final l
   }
   if(hole<9)assert.equal(leaderboardRows(g).length,0);
  }
- assert.equal(moves,324);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);assert.equal(leaderboardRows(g)[0].score,2500);assert.equal(new Set(leaderboardRows(g)[0].partitions).size,32);assert.ok(leaderboardRows(g)[0].partitions.includes(boardPartition(calendarPeriods(g.completedAt).week,'Öppen','event','a')));
+ assert.equal(moves,324);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);assert.equal(leaderboardRows(g)[0].score,2600);assert.equal(new Set(leaderboardRows(g)[0].partitions).size,32);assert.ok(leaderboardRows(g)[0].partitions.includes(boardPartition(calendarPeriods(g.completedAt).week,'Öppen','event','a')));
  assert.equal(projection(g,'a',false,1).courseConfig,undefined);assert.equal(projection(g,'a').courseConfig.holes.length,9);assert.equal(cfg.version,1);
 });
 test('skipped GPS check does not increase official score; role data hidden before lock',()=>{
@@ -214,8 +216,8 @@ test('withdrawal on last hole does not erase finished scores of remaining player
  assert.equal(leaderboardRows(g).length,3);
 });
 
-test('ordinary marker reviews the complete tree and only chooses configured zones',()=>{
- const {g,step}=fixture();
+test('legacy marker reviews the complete tree and only chooses configured zones',()=>{
+ const {g,step}=fixture(true);
  step('a','tee',0);step('d','stroke');step('a','check',40);
  step('d','stroke');step('a','check',150);step('d','lockMarker');
  const h=g.players.a.holes[0],tree=projection(g,'d').marker.scoreTree;
@@ -253,7 +255,7 @@ test('marker may raise the highest position, but cannot edit ambiguous or unlock
  assert.equal(h.score,500);
 });
 test('par scoring: regulation green is full value, earlier par 4/5 green earns 250 extra, late greens step down',()=>{
- const {g}=fixture(),cfg=g.config,h=cfg.courses[COURSE].holes[0],green=h.zones[1],short=h.zones[0];
+ const {g}=fixture(true),cfg=g.config,h=cfg.courses[COURSE].holes[0],green=h.zones[1],short=h.zones[0];
  for(const [par,expected] of [[3,[500,375,250,150]],[4,[750,500,375,250]],[5,[750,750,500,375]]]){
   h.par=par;
   assert.deepEqual([1,2,3,4].map(n=>zoneScore(cfg,h,green,n).points),expected);
@@ -265,7 +267,7 @@ test('par scoring: regulation green is full value, earlier par 4/5 green earns 2
  assert.deepEqual(cfg.courses[COURSE].holes.slice(6).map(h=>h.par),[4,4,3]);
 });
 test('par 5 early green is scored by independent stroke number and marker correction recalculates bonus',()=>{
- const {g,step}=fixture();g.config.courses[COURSE].holes[0].par=5;
+ const {g,step}=fixture(true);g.config.courses[COURSE].holes[0].par=5;
  step('a','tee',0);step('d','stroke');step('a','check',40);step('d','stroke');step('a','check',150);step('d','lockMarker');
  const h=g.players.a.holes[0],tree=projection(g,'d').marker.scoreTree;
  assert.equal(h.summary.best.points,750);assert.equal(tree[1].bonus,250);
@@ -282,4 +284,44 @@ test('championship requires administrator for all manual score changes',()=>{
  step('d','dispute',undefined,{target:'a',reason:'GPS'});
  apply(g,'admin','adminResolve',{target:'a',hole:1,score:400,reason:'Kontrollerat'},100000,'admin1',true);
  assert.equal(g.players.a.holes[0].score,400);
+});
+
+test('new zone scheme preserves geometry and suppresses fairway on par 3',()=>{
+ const holes=DEFAULT_CONFIG.courses[COURSE].holes;
+ const par3=normalizeScoringHole(holes[0],true),par4=normalizeScoringHole(holes[6],true);
+ assert.deepEqual(par3.zones.map(z=>z.type),['foregreen','green']);
+ assert.deepEqual(par4.zones.map(z=>z.points),[50,100,200,300,450,500]);
+ assert.deepEqual(par4.zones.map(z=>z.name),['Fairwayzon 4','Fairwayzon 3','Fairwayzon 2','Fairwayzon 1','Foregreen','Green']);
+ assert.deepEqual(par4.zones[0].parts,holes[6].zones[0].parts);
+ const cfg={...DEFAULT_CONFIG,parScoring:true,fairwayScoring:true};
+ assert.equal(maxHole(par4,cfg),800);
+ assert.equal(maxHole({...par4,par:5},cfg),1050);
+});
+test('new fairway bonus only at first stroke; marker can change fairway and foregreen independently',()=>{
+ const {g,step}=fixture(false,5);
+ step('a','tee',0);step('d','stroke');step('a','check',90);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ const h=g.players.a.holes[0],tree=projection(g,'d').marker.scoreTree;
+ assert.equal(h.summary.fairway,300);assert.equal(h.summary.approach,750);assert.equal(h.summary.total,1050);
+ assert.equal(tree[1].choices.find(z=>z.zoneId==='near').points,0);
+ assert.equal(tree[1].choices.find(z=>z.zoneId==='foregreen').points,450);
+ assert.equal(projection(g,'a').mine.preliminary,1050);
+ step('d','adjustScore',undefined,{changes:[{checkId:tree[0].checkId,zoneId:'short'},{checkId:tree[1].checkId,zoneId:'foregreen'}],confirmPosition:true});
+ assert.equal(h.score,500);assert.equal(h.manualAdjustment.original,1050);
+ assert.equal(h.checks[1].points,300);assert.equal(h.checks[2].points,750);
+});
+test('approving a par 4 adds the independent fairway bonus; subsequent fairway never adds points',()=>{
+ const {g,step}=fixture(false,4);
+ step('a','tee',0);step('d','stroke');step('a','check',40);step('d','stroke');step('a','check',90);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ const h=g.players.a.holes[0];
+ assert.equal(h.summary.fairway,50);assert.equal(h.summary.approach,375);assert.equal(h.summary.total,425);
+ assert.equal(h.checks[2].points,0);
+ step('d','approve',undefined,{confirmPosition:true});assert.equal(h.score,425);
+});
+test('first shot fairway cannot be awarded after a penalty; par 3 has only approach scoring',()=>{
+ const {g,step}=fixture(false,4);
+ step('a','tee',0);step('d','penalty');step('d','stroke');step('a','check',90);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ assert.equal(g.players.a.holes[0].summary.fairway,0);
+ const t=fixture(false,3);t.step('a','tee',0);t.step('d','stroke');t.step('a','check',90);t.step('d','stroke');t.step('a','check',150);t.step('d','lockMarker');
+ assert.equal(t.g.players.a.holes[0].summary.total,375);
+ assert.deepEqual(projection(t.g,'d').marker.scoreTree[0].choices.map(z=>z.zoneId).sort(),['foregreen','green',null].sort());
 });

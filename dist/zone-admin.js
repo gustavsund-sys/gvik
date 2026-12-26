@@ -10,14 +10,15 @@ function field(label,value,change,type='text',extra={}){const l=el('label',label
 function select(label,values,value,change){const l=el('label',label),i=el('select');for(const [v,t] of values)i.add(new Option(t,v));i.value=value;i.onchange=()=>change(i.value);l.append(i);return l}
 const coursePars=[3,3,3,3,3,3,4,4,3];
 const hole=()=>config.courses['pay-and-play'].holes[number-1];
+const shownZones=()=>hole().zones.filter(z=>(hole().par??coursePars[number-1])>=4||z.type==='green'||z.type==='foregreen'||/foregreen/i.test(z.name));
 const isTee=id=>id==='tee'||id==='knatte-tee';
 const teeField=id=>id==='knatte-tee'?'knatteTee':'tee';
 const teeName=id=>id==='knatte-tee'?'Knattetee':'Seniortee';
 function chosen(){return isTee(selected)?hole()[teeField(selected)]:hole().zones.find(z=>z.id===selected)}
 let cameraMap=null,cameraReady=false,cameraPending=null;
 const cameraStatus=t=>$('camera-status').textContent=t;
-function postCamera(){if(cameraMap&&config&&cameraReady){cameraMap.contentWindow.postMessage({type:'zone-map-set',hole:number,tee:$('camera-tee').value==='knatte'?hole().knatteTee:hole().tee,teeLabel:$('camera-tee').value==='knatte'?'Knattetee':'Seniortee',zones:hole().zones},location.origin);$('camera-save').disabled=$('camera-reset').disabled=$('camera-preview').hidden||!!cameraPending}}
-function post(){if(map&&config)map.contentWindow?.postMessage({type:'zone-map-set',hole:number,tee:hole().tee,knatteTee:hole().knatteTee,zones:hole().zones,edit:true,selected,vertex,mode},location.origin);postCamera()}
+function postCamera(){if(cameraMap&&config&&cameraReady){cameraMap.contentWindow.postMessage({type:'zone-map-set',hole:number,tee:$('camera-tee').value==='knatte'?hole().knatteTee:hole().tee,teeLabel:$('camera-tee').value==='knatte'?'Knattetee':'Seniortee',zones:shownZones()},location.origin);$('camera-save').disabled=$('camera-reset').disabled=$('camera-preview').hidden||!!cameraPending}}
+function post(){if(map&&config)map.contentWindow?.postMessage({type:'zone-map-set',hole:number,tee:hole().tee,knatteTee:hole().knatteTee,zones:shownZones(),edit:true,selected,vertex,mode},location.origin);postCamera()}
 $('camera-toggle').onclick=()=>{
  const holder=$('camera-preview');
  if(!cameraMap){cameraMap=el('iframe',null,'map-frame');cameraMap.title='ZoneGolf kameraförhandsvisning';cameraMap.src='./?course=pay-and-play&zone-map=1&zone-play=1&zone-camera=1';holder.append(cameraMap);holder.hidden=false;cameraStatus('Laddar karta…')}
@@ -95,10 +96,10 @@ function polygonFields(root,z){
 }
 function drawZones(){
  const root=$('zones');root.replaceChildren();
- root.append(select('Hålets par',[[3,'Par 3'],[4,'Par 4'],[5,'Par 5']],String(hole().par??coursePars[number-1]),v=>{hole().par=Number(v)}));
- if(!isTee(selected)&&!chosen()){selected='tee';vertex=null;mode='select'}
+ root.append(select('Hålets par',[[3,'Par 3'],[4,'Par 4'],[5,'Par 5']],String(hole().par??coursePars[number-1]),v=>{hole().par=Number(v);drawZones();post()}));
+ if(!isTee(selected)&&!shownZones().some(z=>z.id===selected)){selected='tee';vertex=null;mode='select'}
  const picker=el('div',null,'map-toolbar zone-picker');
- for(const [id,label,color] of [['tee','Senior','#f8e394'],['knatte-tee','Knatte','#75c9e6'],...hole().zones.map(z=>[z.id,z.points+' p',z.color])]){
+ for(const [id,label,color] of [['tee','Senior','#f8e394'],['knatte-tee','Knatte','#75c9e6'],...shownZones().map(z=>[z.id,z.name+' · '+z.points+' p',z.color])]){
   const b=btn(label,()=>selectZone(id),selected===id?'secondary':'outline');b.setAttribute('aria-pressed',String(selected===id));b.style.borderBottom='3px solid '+color;picker.append(b)
  }root.append(picker);
  if(isTee(selected)){
@@ -106,7 +107,7 @@ function drawZones(){
  }else{
  const z=chosen(),item=el('div',null,'panel');item.append(el('h3',z.name+' · '+z.points+' p'));
  if(z.shape!=='polygon')item.append(btn('Placera på kartan',()=>startPlace(z.id),'secondary'));
- item.append(field('Namn',z.name,v=>{z.name=v}),field('Grundpoäng',z.points,v=>{z.points=v;post()},'number',{min:0,max:5000}),field('Färg',z.color,v=>{z.color=v;post()},'color'),field('Zontyp',z.type,v=>z.type=v),field('Aktiv',z.active,v=>{z.active=v;post()},'checkbox'),field('Avslutar GPS-utmaningen',z.terminal,v=>z.terminal=v,'checkbox'));if(z.shape==='polygon')polygonFields(item,z);else circleFields(item,z);item.append(btn('Ta bort zon',()=>{if(confirm('Ta bort målzonen?')){hole().zones=hole().zones.filter(x=>x.id!==z.id);selected='tee';vertex=null;mode='select';undo=null;drawZones();post()}},'danger'));root.append(item)
+ item.append(field('Namn',z.name,v=>{z.name=v}),field('Grundpoäng',z.points,v=>{z.points=v;post()},'number',{min:0,max:5000,disabled:z.type==='fairway'}),field('Färg',z.color,v=>{z.color=v;post()},'color'),field('Zontyp',z.type,v=>z.type=v),field('Aktiv',z.active,v=>{z.active=v;post()},'checkbox'),field('Avslutar GPS-utmaningen',z.terminal,v=>z.terminal=v,'checkbox'));if(z.shape==='polygon')polygonFields(item,z);else circleFields(item,z);item.append(btn('Ta bort zon',()=>{if(confirm('Ta bort målzonen?')){hole().zones=hole().zones.filter(x=>x.id!==z.id);selected='tee';vertex=null;mode='select';undo=null;drawZones();post()}},'danger'));root.append(item)
  }
  $('tee-progress').textContent='Knattetee: '+config.courses['pay-and-play'].holes.filter(h=>h.knatteTee&&[h.knatteTee.lat,h.knatteTee.lon,h.knatteTee.radius].every(Number.isFinite)&&h.knatteTee.radius>=1&&h.knatteTee.radius<=100).length+'/9 hål markerade';
  $('undo-point').disabled=!undo;$('cancel-place').hidden=mode==='select';pick(selected,true)
