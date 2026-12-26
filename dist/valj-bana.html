@@ -140,7 +140,9 @@
       #results a{font-size:15px}
     }
     .member-link{font-size:14px;font-weight:650;padding:8px 12px;border:1px solid #b7c5b7;border-radius:32px;white-space:nowrap;margin-left:auto;margin-right:12px}
-    @media(max-width:680px){header>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.brand{justify-self:start}.member-link{margin:0;font-size:12px;padding:8px 10px}.shortcuts{grid-column:1/-1}}
+    header>div>.shortcuts{margin-left:auto}
+    header>div>.tee-account-actions{margin-left:12px}
+    @media(max-width:680px){header>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.brand{grid-column:1;grid-row:1;justify-self:start}.member-link{margin:0;font-size:12px;padding:8px 10px}header>div>.tee-account-actions{grid-column:2;grid-row:1;justify-self:end;margin-left:0}header>div>.shortcuts{grid-column:1/-1;grid-row:2;justify-self:end;margin-left:0}}
 
     .showcase .zone-slide{position:relative;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-content:center;align-items:center;gap:clamp(12px,3vw,45px);background:radial-gradient(ellipse at 82% 50%,#36734b 0,#103d31 55%);padding:30px 6% 65px}
     .zone-slide h2{font:900 clamp(42px,8vw,82px)/1 system-ui;letter-spacing:-.08em;margin:10px 0 18px}.zone-slide h2 span,.zone-slide .place{color:#d8ee9a}
@@ -175,11 +177,11 @@
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#103d31" stroke="none"/><path d="M21 33V9l15 5-15 6" stroke="#e2f5a3" fill="#e2f5a3"/><path stroke="#e2f5a3" d="M15 27c-13 5-4 12 11 10 16-2 17-11 0-11M9 35q4 6 18 5"/></svg>
       The Tee Club
     </div>
-    <!-- member-start --><div class="tee-account-actions"><a class="member-link" href="konto.html" aria-label="Mitt konto">Mitt konto</a><span data-tee-notifications hidden></span></div><!-- member-end -->
     <div class="shortcuts">
     <button id="find" type="button" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6" stroke-linecap="round"/></svg>Hitta bana</button>
     <button id="rounds" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h3m4 0h1m-8 4h3m4 0h1"/></svg>Mina ronder</button>
     </div>
+    <!-- member-start --><div class="tee-account-actions"><a class="member-link" href="konto.html" aria-label="Mitt konto">Mitt konto</a><span data-tee-notifications hidden></span></div><!-- member-end -->
   </div></header>
   <main>
     <section class="clubs" aria-label="Golfklubbar">
