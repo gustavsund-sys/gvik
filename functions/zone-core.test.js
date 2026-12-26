@@ -147,6 +147,8 @@ test('ordinary competition discard deletes own records, preserves others, and re
  assert.equal(projection(g,'a').discarded,true);assert.equal(projection(g,'a').mine,null);
  assert.equal(hasActiveRound(g,'a'),false);assert.equal(hasActiveRound(g,'b'),true);
  const marker=markerAccount(g,'b');assert.notEqual(marker,'a');assert.notEqual(marker,'b');
+ assert.deepEqual(projection(g,marker).newMarkerAssignments.map(x=>x.target),['b']);
+ assert.deepEqual(projection(g,'a').newMarkerAssignments,undefined);
  const h=g.players.b.holes[0];assert.equal(h.status,'active');assert.deepEqual(h.strokes,old);
  assert.equal(h.handover.confirmed,false);
  assert.throws(()=>step('a','stroke'),/avslutat/);
@@ -188,6 +190,7 @@ test('championship withdrawal retains records and attempts; only admin can activ
  assert.throws(()=>step(next,'adminApproveMarker',undefined,{target:'b',reason:'OK'}));
  apply(g,'admin','adminApproveMarker',{target:'b',reason:'Kontrollerat'},21000,'admin1',true);
  assert.equal(markerAccount(g,'b'),next);
+ assert.deepEqual(projection(g,next).newMarkerAssignments.map(x=>x.target),['b']);
  assert.equal(g.pendingMarkers.b,undefined);
 });
 test('old abandoned competition can be discarded without erasing others or a completed ranked round',()=>{

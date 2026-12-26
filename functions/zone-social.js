@@ -1,7 +1,7 @@
 import {requireThat,profilePlayerName,addPlayer,controller,projection,validateTee,DEFAULT_CONFIG,hasActiveRound} from './zone-core.js';
 import {validCode,groupCode} from './zone-invites.js';
 const day=86400000;
-const clean=(s={})=>({code:s.code||'',friends:s.friends||{},incoming:s.incoming||{},outgoing:s.outgoing||{},invites:s.invites||{}});
+const clean=(s={})=>({code:s.code||'',friends:s.friends||{},incoming:s.incoming||{},outgoing:s.outgoing||{},invites:s.invites||{},...(s.zoneUpdate?{zoneUpdate:s.zoneUpdate}:{})});
 const count=x=>Object.keys(x).length;
 const safeId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const publicSocial=(s,now)=>({code:s.code,friends:Object.values(s.friends),incoming:Object.values(s.incoming),outgoing:Object.values(s.outgoing),invites:Object.values(s.invites).filter(i=>i.expiresAt>now)});

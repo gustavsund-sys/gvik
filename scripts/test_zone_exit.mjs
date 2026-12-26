@@ -6,14 +6,14 @@ const page=read('dist/zone-page.js'),html=read('dist/zonegolf.html'),server=read
 assert.ok(html.indexOf('id="round-exit"')<html.indexOf('id="play"'),'exit available on all tabs');
 assert.ok(html.includes('id="round-exit-button"'));
 assert.match(page,/\['complete','expired','abandoned'\]\.includes\(group.state\)/);
-assert.match(server,/if\(op==='withdraw'\)\{\s*const exit=exitRound/);
+assert.match(server,/if\(op==='withdraw'\)\{\s*const wasActive=.*exit=exitRound/);
 assert.ok(server.indexOf("if(op==='withdraw')")<server.indexOf("d.hole===g.hole"));
 assert.match(apiSource,/measureGps\(\{maxAccuracy,onProgress,signal\}\)/);
 const notices=[],calls=[],confirmations=[],requests=[];
 const button={disabled:false},elements={'round-exit-button':button,notice:{prepend(){}}};
 const initial={code:'ABC234',state:'active',mode:'training',hole:1,members:[{uid:'a',alias:'Anna',controller:'a'}]};
 const api={user:()=>({uid:'a'}),reqid:()=>String(requests.push('id')),call:async(op,data)=>{calls.push({op,data});return {...initial,state:'abandoned'}},gps:({signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('GPS avbruten')),{once:true})),renderGpsProgress(){}};
-const env=vm.createContext({api,group:structuredClone(initial),busy:false,gpsAbort:null,queuedExit:null,pending:{op:'check',uid:'a',code:'ABC234',hole:1,target:'a',requestId:'old'},selectedPlayer:null,selectedMarker:null,profileName:'Anna',controlled:()=>[{uid:'a',alias:'Anna'}],marking:()=>[],selected:list=>list[0],playerName:p=>p?.alias||'',persistPending:p=>env.pending=p,notice:t=>notices.push(t),error:e=>e.message,syncEventSelection(){},render(){},useGroup:g=>g,cachedVersion:()=>1,confirm:t=>{confirmations.push(t);return true},$:id=>elements[id],document:{querySelectorAll:()=>[button],createTextNode:t=>t},AbortController,Math,Date});
+const env=vm.createContext({api,group:structuredClone(initial),busy:false,gpsAbort:null,queuedExit:null,pending:{op:'check',uid:'a',code:'ABC234',hole:1,target:'a',requestId:'old'},selectedPlayer:null,selectedMarker:null,profileName:'Anna',controlled:()=>[{uid:'a',alias:'Anna'}],marking:()=>[],selected:list=>list[0],playerName:p=>p?.alias||'',persistPending:p=>env.pending=p,notice:t=>notices.push(t),error:e=>e.message,syncEventSelection(){},drainPush(){},render(){},useGroup:g=>g,cachedVersion:()=>1,confirm:t=>{confirmations.push(t);return true},$:id=>elements[id],document:{querySelectorAll:()=>[button],createTextNode:t=>t},AbortController,Math,Date});
 const run=page.slice(page.indexOf('async function run('),page.indexOf('function options('));
 const exitCode=page.slice(page.indexOf('async function measureRoundGps('),page.indexOf('function requestReason('));
 vm.runInContext(run+exitCode,env);

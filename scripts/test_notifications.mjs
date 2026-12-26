@@ -21,7 +21,7 @@ const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 for(const page of ['index.html','valj-bana.html','konto.html','zonegolf.html','zone-admin.html','zone-preview.html']){
  const html=read('dist/'+page);
  assert.equal((html.match(/data-tee-notifications hidden/g)||[]).length,1,page);
- assert.equal((html.match(/src="notifications.js\?v=1"/g)||[]).length,1,page);
+ assert.equal((html.match(/src="notifications.js\?v=[12]"/g)||[]).length,1,page);
  assert.ok(html.includes('notifications.css?v=1'),page);
 }
 for(const page of ['index.html','valj-bana.html','baseline.html'])assert.ok(!read('dist/test/'+page).includes('notifications.js'));

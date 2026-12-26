@@ -51,6 +51,7 @@ if(host&&window.top===window.self&&!params.has('test')&&!params.has('zone-map')&
    unsubscribe=onSnapshot(doc(getFirestore(memberApp),'tee_social',uid),{includeMetadataChanges:true},snap=>{
     if(epoch!==watchEpoch||currentUser?.uid!==uid)return;
     social=snap.data()||{};ready=true;fromCache=snap.metadata.fromCache;failed=false;render();
+    if(!fromCache&&social.zoneUpdate&&location.pathname.endsWith('/zonegolf.html'))window.dispatchEvent(new CustomEvent('tee-zone-update',{detail:{uid,...social.zoneUpdate}}));
    },()=>{if(epoch!==watchEpoch)return;failed=true;fromCache=ready;subUid=null;render()});
   }catch{if(epoch===watchEpoch){failed=true;subUid=null;render()}}
  }

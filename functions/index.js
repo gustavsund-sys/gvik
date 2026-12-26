@@ -33,6 +33,12 @@ async function chargeJoin(uid,now){
   tx.set(ref,next);
  });
 }
+// Reuse the private social-document subscription. One small update per
+// affected account, never for ordinary GPS or stroke registrations.
+function signalRound(tx,g,requestId,now,reason,only=null){
+ const accounts=new Set(g.members.filter(m=>!m.guest&&(!g.withdrawals?.[m.uid]||g.withdrawals[m.uid].at===now)).map(m=>m.uid));
+ for(const uid of accounts)if(!only||only.has(uid))tx.set(db.collection('tee_social').doc(uid),{zoneUpdate:{code:g.code,id:requestId,at:now,reason}},{merge:true});
+}
 const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
@@ -117,7 +123,7 @@ async function operation(req){
   // Withdrawal is idempotent by player/account, not by a pending GPS receipt.
   // It is intentionally not tied to the currently displayed hole.
   if(op==='withdraw'){
-   const exit=exitRound(g,uid,now);
+   const wasActive=g.state==='active',exit=exitRound(g,uid,now);
    if(!exit.changed)return projection(g,uid,false,d.configVersion);
    // A previous group may be retried after a network interruption; never
    // delete an attempt that belongs to a newer group.
@@ -125,6 +131,7 @@ async function operation(req){
    const snaps=await Promise.all(refs.map(r=>tx.get(r)));
    snaps.forEach((s,i)=>{if(s.exists&&s.data().code===g.code)tx.delete(refs[i])});
    g.retentionAt=now;tx.set(ref,g);if(g.state==='complete')writeBoard(tx,g);
+   if(wasActive)signalRound(tx,g,d.requestId,now,'withdraw');
    return projection(g,uid,false,d.configVersion);
   }
   const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null]);
@@ -161,6 +168,7 @@ async function operation(req){
   }
   g.updatedAt=now;g.retentionAt=now;requireThat(Buffer.byteLength(JSON.stringify(g),'utf8')<700000,'Rundan har nått lagringsgränsen. Kontakta tävlingsledningen.');tx.set(ref,g);
   if(g.state==='complete')writeBoard(tx,g);
+  if(['start','adminStart','adminApproveMarker'].includes(op))signalRound(tx,g,d.requestId,now,op);
   return projection(g,uid,admin,d.configVersion);
  });
 }

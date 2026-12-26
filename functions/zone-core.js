@@ -364,7 +364,12 @@ export function projection(g,uid,admin=false,configVersion=null){
  if(admin)return clone(g);
  requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
  const {code,mode,state,hole,maximum,event,members,owner}=g;
- const viewerWithdrawn=withdrawn(g,uid);const out={code,mode,discarded:!!g.withdrawals?.[uid]?.discardedAt,canDiscard:(mode==='competition'||!!g.convertedFromCompetition)&&(viewerWithdrawn||state==='abandoned')&&!g.withdrawals?.[uid]?.discardedAt,convertedFromCompetition:!!g.convertedFromCompetition,pendingMarkerTargets:Object.keys(g.pendingMarkers||{}),state:viewerWithdrawn?'abandoned':state,groupState:state,withdrawn:viewerWithdrawn,abandonedReason:g.abandonedReason||null,hole,maximum,courseId:event?.course||COURSE,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias,tee:teeKey(m.tee),guest:!!m.guest,controller:controller(m),withdrawn:withdrawn(g,m.uid),discarded:!!g.withdrawals?.[m.uid]?.discardedAt})),host:owner===uid};
+ const viewerWithdrawn=withdrawn(g,uid);const out={code,mode,updatedAt:g.updatedAt,discarded:!!g.withdrawals?.[uid]?.discardedAt,canDiscard:(mode==='competition'||!!g.convertedFromCompetition)&&(viewerWithdrawn||state==='abandoned')&&!g.withdrawals?.[uid]?.discardedAt,convertedFromCompetition:!!g.convertedFromCompetition,pendingMarkerTargets:Object.keys(g.pendingMarkers||{}),state:viewerWithdrawn?'abandoned':state,groupState:state,withdrawn:viewerWithdrawn,abandonedReason:g.abandonedReason||null,hole,maximum,courseId:event?.course||COURSE,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias,tee:teeKey(m.tee),guest:!!m.guest,controller:controller(m),withdrawn:withdrawn(g,m.uid),discarded:!!g.withdrawals?.[m.uid]?.discardedAt})),host:owner===uid};
+ if(out.state==='active'){
+  const changes=new Map();
+  for(const c of g.markerChanges||[])if(c.to===uid)changes.set(c.target,c);
+  out.newMarkerAssignments=[...changes.values()].filter(c=>markerAccount(g,c.target)===uid&&activeMembers(g).some(m=>m.uid===c.target)).map(c=>({id:c.target+':'+c.at,target:c.target,alias:members.find(m=>m.uid===c.target).alias,hole:c.hole}));
+ }
  if(!g.config)return out;
  out.configVersion=g.config.version;if(configVersion!==g.config.version)out.courseConfig=g.config.courses[COURSE];out.maxAccuracy=g.config.maxAccuracy;
  const publicAudit=t=>g.audit.filter(a=>a.target===t&&['dispute','propose','acceptProposal','adminResolve'].includes(a.action)).map(a=>({action:a.action,reason:a.reason,at:a.at}));

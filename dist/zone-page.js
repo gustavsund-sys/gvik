@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 let api,info=null,group=null,busy=false,tab='mine',pending=null,refreshing=false,page='play',generation=0,profileName=null;
 let selectedPlayer=null,selectedMarker=null,gpsAbort=null,queuedExit=null;
+let pushedUpdate=null,lastPushId=null;
 const controlled=()=>group?.controlled??(group?.mine?[{uid:api.user().uid,alias:profileName,...group.mine}]:[]);
 const marking=()=>group?.marking??(group?.marker?[group.marker]:[]);
 const selected=(list,id)=>list.find(p=>p.uid===id)||list[0];
@@ -18,7 +19,7 @@ function notice(text){$('notice').textContent=text||'';$('notice').hidden=!text}
 function pageSelect(p){page=p;for(const x of document.querySelectorAll('.page'))x.hidden=x.id!==p;for(const b of document.querySelectorAll('[data-page]'))b.classList.toggle('selected',b.dataset.page===p);if(p==='board')void rankings()}
 for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>pageSelect(b.dataset.page);
 function error(e){return e.code==='functions/unavailable'||!navigator.onLine?'Ingen kontakt med servern. Inga officiella registreringar görs offline.':e.message||'Åtgärden misslyckades.'}
-async function run(fn){if(busy)return;busy=true;const buttons=[...document.querySelectorAll('button:not(:disabled)')];buttons.forEach(b=>b.disabled=true);try{notice('');await fn()}catch(e){notice(error(e))}finally{busy=false;buttons.forEach(b=>b.disabled=false);syncEventSelection();const exit=queuedExit;queuedExit=null;if(exit&&api.user()?.uid===exit.uid&&group?.code===exit.code)void action(exit.op)}}
+async function run(fn){if(busy)return;busy=true;const buttons=[...document.querySelectorAll('button:not(:disabled)')];buttons.forEach(b=>b.disabled=true);try{notice('');await fn()}catch(e){notice(error(e))}finally{busy=false;buttons.forEach(b=>b.disabled=false);syncEventSelection();const exit=queuedExit;queuedExit=null;if(exit&&api.user()?.uid===exit.uid&&group?.code===exit.code)void action(exit.op);else drainPush()}}
 function options(sel,values){sel.replaceChildren(...values.map(([value,label])=>new Option(label,value)))}
 let selectedCourse='';
 function venueFor(id){return info?.courses?.find(c=>c.id===id)}
@@ -229,8 +230,21 @@ function addCompanions(card){
  card.append(panel);
 }
 let renderKey='';
+function renderMarkerNotice(){
+ const root=$('marker-notice'),uid=api?.user()?.uid;
+ const unread=(group?.newMarkerAssignments||[]).filter(c=>{try{return !localStorage.getItem('zone-marker-seen:'+uid+':'+group.code+':'+c.id)}catch{return !seenMarkers.has(c.id)}});
+ root.hidden=group?.state!=='active'||!unread.length;root.replaceChildren();
+ if(root.hidden)return;
+ const copy=h('div');copy.append(h('strong','Ny markörtilldelning'),h('p','Du är nu markör åt '+unread.map(c=>c.alias).join(', ')+'.'));
+ const actions=h('div',null,'marker-notice-actions');
+ const acknowledge=items=>{for(const c of items){seenMarkers.add(c.id);try{localStorage.setItem('zone-marker-seen:'+uid+':'+group.code+':'+c.id,'1')}catch{}}};
+ actions.append(button('Öppna markör',()=>{if(busy)return;acknowledge([unread[0]]);selectedMarker=unread[0].target;tab='marker';pageSelect('play');render()},'secondary'),button('OK',()=>{acknowledge(unread);renderMarkerNotice()},'outline'));
+ root.append(copy,actions);
+}
+const seenMarkers=new Set();
 function render(){
- showVenue();const box=$('group');
+ document.body.classList.toggle('zone-playing',group?.state==='active');
+ renderMarkerNotice();showVenue();const box=$('group');
  const canExit=!!group&&(['active','lobby'].includes(group.state)||group.canDiscard);
  $('round-exit').hidden=!canExit;
  if(canExit){$('round-exit-button').textContent=group.state==='lobby'?'Lämna spelgruppen':group.canDiscard?'Stryk tävlingsrundan':'Avsluta spel';$('round-exit-label').textContent=group.state==='lobby'?'Spelgrupp':group.canDiscard?'Avbruten tävling':'Pågående spel';}
@@ -298,7 +312,9 @@ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hi
  card.append(h('p',group.mode==='training'?'Träning · ingen officiell topplista':'FairPlay · Slag och position verifieras på servern','muted'));
  card.append(button('Uppdatera',()=>refresh(),'outline'),button('Avsluta spel',requestExit,'outline'));
 }
-async function refresh(){if(refreshing||busy||!api?.user())return;refreshing=true;const old=group?.code,epoch=generation;try{const updated=old?await api.call('view',{code:old,configVersion:cachedVersion()}):await api.call('resume');if(epoch!==generation||busy||old!==group?.code)return;group=useGroup(updated);if(pending&&(!group||pending.code!==group.code||pending.hole!==group.hole||!['active','lobby'].includes(group.state)))persistPending(null);render()}catch(e){notice(error(e))}finally{refreshing=false}}
+function drainPush(){if(!pushedUpdate||busy||refreshing||!api?.user())return;const update=pushedUpdate;pushedUpdate=null;if(group?.code===update.code&&!(group.updatedAt>=update.at))void refresh();}
+window.addEventListener('tee-zone-update',e=>{const update=e.detail;if(!update||update.uid!==api?.user()?.uid||update.id===lastPushId||(group&&group.code!==update.code))return;lastPushId=update.id;pushedUpdate=update;drainPush()});
+async function refresh(){if(refreshing||busy||!api?.user())return;refreshing=true;const old=group?.code,epoch=generation;try{const updated=old?await api.call('view',{code:old,configVersion:cachedVersion()}):await api.call('resume');if(epoch!==generation||busy||old!==group?.code)return;group=useGroup(updated);if(pending&&(!group||pending.code!==group.code||pending.hole!==group.hole||!['active','lobby'].includes(group.state)))persistPending(null);render()}catch(e){notice(error(e))}finally{refreshing=false;drainPush()}}
 async function rankings(){if(!api)return;if(!$('board-course').value){$('rankings').textContent='Välj bana för att visa topplistan.';return}try{const data=await api.call('leaderboard',{period:$('period').value,className:$('class').value,competition:$('board-event').value,course:$('board-course').value,personal:$('personal').checked});const rows=$('rankings');rows.replaceChildren();data.rows.forEach((r,i)=>{const row=h('div',null,'list-row');row.append(h('span',(i+1)+'. '+r.alias+' · '+teeName(r.tee)+' · '+r.award),h('b',r.score+' p'));rows.append(row)});if(!data.rows.length)rows.textContent='Inga verifierade resultat än.';if(data.limited)rows.append(h('small','Visar de 100 bästa matchande resultaten.'))}catch(e){$('rankings').textContent='Topplistan är inte tillgänglig ännu.'}}
 $('load-board').onclick=rankings;
 $('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{course:selectedCourse,mode:$('mode').value,eventId:$('event').value,tee:$('create-tee').value}));render()});
@@ -308,7 +324,7 @@ try{
  api=await import('./zone-api.js?v=4');await api.ready();info=await api.call('public');
  options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);initCourses();
  api.watch(async u=>{
-  const epoch=++generation;group=null;renderKey='';selectedPlayer=null;selectedMarker=null;profileName=null;$('alias').textContent='';
+  const epoch=++generation;pushedUpdate=null;lastPushId=null;seenMarkers.clear();group=null;renderKey='';selectedPlayer=null;selectedMarker=null;profileName=null;$('alias').textContent='';
   const availability=$('availability');
   $('admin-link').hidden=u?.uid!=='hJkbDc8jPkRD8xPmwQgzEJSlBwa2';
   if(!u?.emailVerified){
@@ -334,7 +350,7 @@ try{
  });
 
 }catch(e){$('availability').textContent='Kommer snart – servern eller målzonerna är ännu inte tillgängliga.'}
-// Manual refresh only: every scoring action returns the current authoritative state.
-// No timer, real-time database listener or background GPS sampling.
+// Gameplay state is pushed only on structural changes using the existing
+// social-notification subscription. No scoring poll or background GPS.
 window.addEventListener('online',()=>refresh());
 if(new URL(location.href).searchParams.get('view')==='help')pageSelect('help');if(new URL(location.href).searchParams.get('view')==='board')pageSelect('board');

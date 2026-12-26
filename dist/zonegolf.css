@@ -11,3 +11,23 @@
 
 /* Exit stays reachable in GPS, marker, review, help and ranking views. */
 .round-exit[hidden]{display:none!important}.round-exit{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:12;padding:5px 0;margin:6px 0 12px;background:#f7f7ef}.round-exit span{font-size:13px;font-weight:650;color:#527065}.round-exit button{min-height:36px;padding:6px 12px;font-size:13px;white-space:nowrap;border-color:#ac6b50;color:#8d3c25}
+
+/* Keep the identity, account and notification bell in a single slim row. */
+.compact-game-title{display:none}
+body.zone-playing header{padding:5px max(12px,calc((100% - 860px)/2));gap:8px;min-height:44px}
+body.zone-playing header .brand{font-size:15px;white-space:nowrap}
+body.zone-playing header .tee-account-actions{gap:7px}
+body.zone-playing header .tee-notify-button{width:34px!important;height:34px!important;border-radius:9px!important}
+body.zone-playing .compact-game-title{display:block;font-weight:850;font-size:14px;letter-spacing:-.03em}
+body.zone-playing main{padding-top:5px}
+body.zone-playing .hero{display:none}
+body.zone-playing .nav{margin:5px 0}
+body.zone-playing .nav button{min-height:34px;padding:5px 8px}
+body.zone-playing #venue-current{padding:7px 12px;margin:6px 0;font-size:13px;border-radius:10px}
+body.zone-playing #venue-current small{font-size:11px}
+body.zone-playing .round-exit{margin:4px 0 6px}
+.marker-notice{display:flex;align-items:center;gap:10px;justify-content:space-between;background:#d8ef95;border:1px solid #96b565;border-left:5px solid #43855d;padding:12px;border-radius:12px;margin:8px 0;color:#153a2c;flex-wrap:wrap}
+.marker-notice p{margin:2px 0;line-height:1.3}
+.marker-notice button{min-height:36px;font-size:13px;padding:6px 10px}
+.marker-notice .marker-notice-actions{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:365px){body.zone-playing header .brand{font-size:13px}body.zone-playing header a{font-size:12px}}
