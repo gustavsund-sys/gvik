@@ -95,3 +95,30 @@ test('individual tees: only configured and event-allowed tees, locked GPS start 
  assert.equal(g.players.a.holes[0].startedAt,3000);assert.equal(g.players.b.holes[0].startedAt,3000);
  const old=clone(g);delete old.members[0].tee;assert.equal(projection(old,'a').mine.tee,'senior');
 });
+
+test('shared devices: separate authorized GPS targets, independent marker accounts, guests never ranked',()=>{
+ const {cfg}=fixture(),g=newGroup('ABC234','a','Anna','competition','event',1000);
+ g.members.push({uid:'child',alias:'Barn',tee:'senior',controller:'a'},{uid:'guest-x',alias:'Gäst',tee:'senior',guest:true,controller:'b'},{uid:'b',alias:'Bo',tee:'senior'});
+ startGroup(g,cfg,cfg.competitions[0],['a','b','child','guest-x'],1000);
+ assert.deepEqual(g.markerByTarget,{a:'b',b:'a',child:'b','guest-x':'a'});
+ let t=1000;const step=(uid,op,extra={})=>{t+=3000;apply(g,uid,op,extra,t,String(t))};
+ assert.throws(()=>step('child','tee',{playerId:'child',position:pos(0,t+3000)}));
+ assert.throws(()=>step('a','tee',{playerId:'b',position:pos(0,t+3000)}));
+ assert.throws(()=>step('a','stroke',{markerTarget:'child'}));
+ assert.throws(()=>step('b','stroke',{markerTarget:'guest-x'}));
+ assert.throws(()=>step('a','stroke'));
+ assert.equal(projection(g,'a').controlled.length,2);
+ assert.equal(projection(g,'a').marking.length,2);
+ assert.equal(projection(g,'child').mine,null);
+ assert.equal(projection(g,'child').spectator.uid,'child');
+ for(let hole=1;hole<=9;hole++){
+  for(const m of g.members){const holder=m.controller||m.uid,marker=g.markerByTarget[m.uid];step(holder,'tee',{playerId:m.uid,position:pos(0,t+3000)});step(marker,'stroke',{markerTarget:m.uid});step(holder,'check',{playerId:m.uid,position:pos(150,t+3000)});step(marker,'lockMarker',{markerTarget:m.uid});assert.equal(g.players[m.uid].holes[hole-1].status,'verify');step(marker,'approve',{markerTarget:m.uid,confirmPosition:true})}
+ }
+ assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,3);assert.ok(leaderboardRows(g).every(r=>r.uid!=='guest-x'));
+});
+test('all players on one account cannot start a competition, but may train',()=>{
+ const {cfg}=fixture(),g=newGroup('ABC234','a','Anna','competition','event',1000);
+ for(const uid of ['b','c'])g.members.push({uid,alias:uid,tee:'senior',guest:true,controller:'a'});
+ assert.throws(()=>startGroup(g,cfg,cfg.competitions[0],['a','b','c'],1000),/oberoende/);
+ g.mode='training';startGroup(g,cfg,null,[],1000);assert.equal(projection(g,'a').controlled.length,3);assert.equal(projection(g,'a').marking.length,0);
+});

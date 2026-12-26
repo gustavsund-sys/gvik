@@ -1,0 +1,67 @@
+import {randomBytes,randomUUID} from 'node:crypto';
+import {requireThat,profilePlayerName,addPlayer,controller,projection,validateTee,DEFAULT_CONFIG} from './zone-core.js';
+import {validCode} from './zone-invites.js';
+const day=86400000;
+const clean=(s={})=>({code:s.code||'',friends:s.friends||{},incoming:s.incoming||{},outgoing:s.outgoing||{},invites:s.invites||{}});
+const count=x=>Object.keys(x).length;
+const safeId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
+const publicSocial=(s,now)=>({code:s.code,friends:Object.values(s.friends),incoming:Object.values(s.incoming),outgoing:Object.values(s.outgoing),invites:Object.values(s.invites).filter(i=>i.expiresAt>now)});
+export function socialService(db,{groups,members,configRef,openEvent,chargeJoin}){
+ const social=db.collection('tee_social'),codes=db.collection('tee_friend_codes'),profiles=db.collection('members');
+ const ops=new Set(['socialList','sendFriend','acceptFriend','declineFriend','removeFriend','inviteFriend','acceptRoundInvite','declineRoundInvite']);
+ async function handle(uid,d,now){
+  const op=d.op;
+  if(op==='sendFriend')await chargeJoin('friend:'+uid,now);
+  return db.runTransaction(async tx=>{
+   const selfRef=social.doc(uid),self=clean((await tx.get(selfRef)).data());
+   const alias=profilePlayerName((await tx.get(profiles.doc(uid))).data());
+   if(op==='socialList'){
+    if(!self.code){const code=randomBytes(6).toString('hex').toUpperCase(),ref=codes.doc(code);requireThat(!(await tx.get(ref)).exists,'Försök uppdatera en gång till.');self.code=code;tx.create(ref,{uid});tx.set(selfRef,self)}
+    return publicSocial(self,now);
+   }
+   if(op==='declineRoundInvite'){requireThat(validCode(d.code),'Ogiltig kod.');delete self.invites[d.code];tx.set(selfRef,self);return publicSocial(self,now)}
+   if(op==='acceptRoundInvite'){
+    requireThat(validCode(d.code),'Ogiltig gruppkod.');const invite=self.invites[d.code];requireThat(invite&&invite.expiresAt>now,'Inbjudan har upphört.');
+    requireThat(!invite.shared||d.consent===true,'Godkänn uttryckligen vem som får registrera åt dig.');
+    const ref=groups.doc(d.code),g=(await tx.get(ref)).data(),ptr=(await tx.get(members.doc(uid))).data(),c=(await tx.get(configRef)).data()||DEFAULT_CONFIG;
+    const previous=ptr&&ptr.code!==d.code?(await tx.get(groups.doc(ptr.code))).data():null;
+    requireThat(!previous||!['lobby','active'].includes(previous.state),'Du är redan i en aktiv spelgrupp.');
+    requireThat(g?.state==='lobby'&&g.members.some(m=>m.uid===invite.from&&controller(m)===invite.from)&&self.friends[invite.from],'Spelgruppen eller vänskapen är inte längre tillgänglig.');
+    const event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
+    if(!g.members.some(m=>m.uid===uid))addPlayer(g,{uid,alias,tee:validateTee(c,event,invite.tee),controller:invite.shared?invite.from:uid});
+    delete self.invites[d.code];g.updatedAt=now;g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code:g.code});tx.set(selfRef,self);return publicSocial(self,now);
+   }
+   let other=d.uid;
+   if(op==='sendFriend'){
+    const code=String(d.friendCode||'').trim().toUpperCase().replace(/[- ]/g,'');requireThat(/^[0-9A-F]{12}$/.test(code),'Ange en giltig vänkod.');
+    other=(await tx.get(codes.doc(code))).data()?.uid;requireThat(other&&other!==uid,'Vänkoden hittades inte eller är din egen.');
+   }
+   requireThat(safeId(other)&&other!==uid,'Ogiltig vän.');
+   const otherRef=social.doc(other),peer=clean((await tx.get(otherRef)).data());
+   if(op==='sendFriend'){
+    requireThat(count(self.outgoing)<20&&count(peer.incoming)<20&&count(self.friends)<100,'För många väntande förfrågningar eller vänner.');
+    requireThat(!self.friends[other]&&!self.incoming[other]&&!self.outgoing[other],'Ni är redan vänner eller har en väntande förfrågan.');
+    const name=profilePlayerName((await tx.get(profiles.doc(other))).data());
+    self.outgoing[other]={uid:other,alias:name};peer.incoming[uid]={uid,alias};
+   }else if(op==='acceptFriend'||op==='declineFriend'){
+    requireThat(self.incoming[other]&&peer.outgoing[uid],'Förfrågan finns inte längre.');
+    if(op==='acceptFriend'){requireThat(count(self.friends)<100&&count(peer.friends)<100,'Vänlistan är full.');const name=profilePlayerName((await tx.get(profiles.doc(other))).data());self.friends[other]={uid:other,alias:name};peer.friends[uid]={uid,alias}}
+    delete self.incoming[other];delete peer.outgoing[uid];
+   }else if(op==='removeFriend'){
+    delete self.friends[other];delete peer.friends[uid];
+   }else if(op==='inviteFriend'){
+    requireThat(self.friends[other]&&peer.friends[uid],'Ni måste vara vänner först.');
+    requireThat(validCode(d.code),'Ogiltig gruppkod.');
+    const g=(await tx.get(groups.doc(d.code))).data(),c=(await tx.get(configRef)).data()||DEFAULT_CONFIG;
+    requireThat(g?.state==='lobby'&&g.members.some(m=>m.uid===uid&&controller(m)===uid)&&g.members.length<4&&!g.members.some(m=>m.uid===other),'Spelgruppen är full eller låst.');
+    const event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
+    for(const k of Object.keys(peer.invites))if(peer.invites[k].expiresAt<=now)delete peer.invites[k];
+    requireThat(count(peer.invites)<20||peer.invites[g.code],'Vännen har för många väntande inbjudningar.');
+    peer.invites[g.code]={code:g.code,from:uid,alias,shared:d.shared===true,tee:validateTee(c,event,d.tee),expiresAt:now+day};
+    tx.set(otherRef,peer);return publicSocial(self,now);
+   }else requireThat(false,'Okänd åtgärd.');
+   tx.set(selfRef,self);tx.set(otherRef,peer);return publicSocial(self,now);
+  });
+ }
+ return {ops,handle};
+}

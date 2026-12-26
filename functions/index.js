@@ -2,9 +2,10 @@ import {initializeApp} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
-import {randomInt,createHash} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {randomInt,createHash,randomUUID} from 'node:crypto';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
+import {socialService} from './zone-social.js';
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
 
 initializeApp();const db=getFirestore(),configRef=db.doc('zonegolf_config/current');
@@ -19,7 +20,7 @@ function openEvent(c,id,mode,now){return c.competitions.find(e=>e.id===id&&e.mod
 function shuffle(values){const a=[...values];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 function writeBoard(tx,g){
  // Rows exist only for full approved/corrected rounds; edits replace/remove rows.
- const rows=leaderboardRows(g);for(const m of g.members){const ref=board.doc(key(g.code,m.uid)),row=rows.find(x=>x.uid===m.uid);
+ const rows=leaderboardRows(g);for(const m of g.members.filter(m=>!m.guest)){const ref=board.doc(key(g.code,m.uid)),row=rows.find(x=>x.uid===m.uid);
   if(row)tx.set(ref,row);else tx.delete(ref)}
 }
 // Keep failed join attempts outside the membership transaction, so a failed
@@ -32,10 +33,11 @@ async function chargeJoin(uid,now){
   tx.set(ref,next);
  });
 }
+const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -64,6 +66,7 @@ async function operation(req){
  }
  const admin=op==='adminStart'||op==='adminResolve';
  const uid=auth(req,admin);
+ if(social.ops.has(op))return social.handle(uid,d,now);
  if(op==='resume'){
   const ptr=(await members.doc(uid).get()).data();if(!ptr)return null;const g=(await groups.doc(ptr.code).get()).data();return g?projection(g,uid):null;
  }
@@ -93,8 +96,8 @@ async function operation(req){
     const event=d.mode==='training'?null:openEvent(c,d.eventId,d.mode,now);
     if(d.mode!=='training')requireThat(event&&(event.course||COURSE)===(d.course??COURSE),'Välj en öppen tävling på den valda banan.');
     g=newGroup(code,uid,alias,d.mode,d.eventId,now,validateTee(c,event,d.tee));
-   }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();requireThat(g.mode!=='training','Träning spelas individuellt.');
-    const event=openEvent(c,g.eventId,g.mode,now);requireThat(event,'Tävlingen är inte öppen.');
+   }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();
+    const event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
     joinGroup(g,uid,alias,validateTee(c,event,d.tee));}
    g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code});return projection(g,uid,false,d.configVersion);
    });}catch(e){if(op!=='create'||!(e instanceof ZoneError)||e.code!=='already-exists')throw e}
@@ -111,24 +114,31 @@ async function operation(req){
  return db.runTransaction(async tx=>{
   const snapshot=await tx.get(ref);
   requireThat(snapshot.exists,'Gruppen finns inte.','not-found');const g=snapshot.data();
-  const prior=g.receipts?.[receiptKey];
-  if(prior){requireThat(prior===op,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
+  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null]);
+  if(prior){requireThat(prior===op||prior===receipt,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
   g.receipts??={};
   requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
-  g.receipts[receiptKey]=op;
-  if(op==='leave'){
+  g.receipts[receiptKey]=receipt;
+  if(op==='addGuest'){
+   requireThat(g.members.some(m=>m.uid===uid&&controller(m)===uid),'Du tillhör inte gruppen.','permission-denied');
+   const c=(await tx.get(configRef)).data()||DEFAULT_CONFIG,event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);
+   requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
+   const alias=typeof d.alias==='string'?d.alias.trim():'';
+   addPlayer(g,{uid:'guest-'+randomUUID(),alias,tee:validateTee(c,event,d.tee),guest:true,controller:uid});
+  }else if(op==='leave'){
+   requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
    requireThat(g.state==='lobby','Du kan inte lämna en påbörjad tävlingsrunda.');
-   g.members=g.members.filter(m=>m.uid!==uid);g.owner=g.members[0]?.uid||'';g.state=g.members.length?'lobby':'cancelled';g.updatedAt=now;
-   g.retentionAt=now;tx.set(ref,g);tx.delete(members.doc(uid));return null;
+   const removed=g.members.filter(m=>m.uid===uid||controller(m)===uid);g.members=g.members.filter(m=>!removed.includes(m));if(g.owner===uid)g.owner=g.members.map(controller)[0]||'';g.state=g.members.length?'lobby':'cancelled';g.updatedAt=now;
+   g.retentionAt=now;tx.set(ref,g);for(const m of removed)if(!m.guest)tx.delete(members.doc(m.uid));return null;
   }else if(op==='start'||op==='adminStart'){
    requireThat(g.state==='lobby'&&(admin||g.owner===uid),'Endast gruppskaparen eller administratören kan starta.','permission-denied');
    requireThat(g.mode!=='championship'||admin,'Tävlingsledningen startar mästerskapet.');
    const c=(await tx.get(configRef)).data()||DEFAULT_CONFIG,event=openEvent(c,g.eventId,g.mode,now);
    if(g.mode!=='training'){
-    const refs=g.members.map(m=>attempts.doc(key(g.eventId,m.uid))),snaps=await Promise.all(refs.map(r=>tx.get(r)));
+    const registered=g.members.filter(m=>!m.guest),refs=registered.map(m=>attempts.doc(key(g.eventId,m.uid))),snaps=await Promise.all(refs.map(r=>tx.get(r)));
     requireThat(snaps.every(s=>!s.exists),'En spelare har redan påbörjat den här tävlingen.');
     // One irreversible attempt per event/UID, created atomically with the round.
-    refs.forEach((r,i)=>tx.create(r,{code:g.code,uid:g.members[i].uid,eventId:g.eventId,at:now}));
+    refs.forEach((r,i)=>tx.create(r,{code:g.code,uid:registered[i].uid,eventId:g.eventId,at:now}));
    }
    const order=admin&&Array.isArray(d.order)?d.order:shuffle(g.members.map(m=>m.uid));startGroup(g,c,event,order,now);
   }else {
