@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash,randomUUID} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,scoringConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,hasActiveRound,exitRound,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,scoringConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,hasActiveRound,exitRound,apply,projection,reviewApproved,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 import {socialService} from './zone-social.js';
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
@@ -18,9 +18,9 @@ function auth(req,admin=false){const uid=req.auth?.uid;requireThat(uid&&(admin?u
 async function config(){return (await configRef.get()).data()||clone(DEFAULT_CONFIG)}
 function openEvent(c,id,mode,now){return c.competitions.find(e=>e.id===id&&e.mode===mode&&e.active&&now>=e.start&&now<=e.end)}
 function shuffle(values){const a=[...values];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
-function writeBoard(tx,g){
+function writeBoard(tx,g,only=null){
  // Rows exist only for full approved/corrected rounds; edits replace/remove rows.
- const rows=leaderboardRows(g);for(const m of g.members.filter(m=>!m.guest)){const ref=board.doc(key(g.code,m.uid)),row=rows.find(x=>x.uid===m.uid);
+ const rows=leaderboardRows(g);for(const m of g.members.filter(m=>!m.guest&&(!only||m.uid===only))){const ref=board.doc(key(g.code,m.uid)),row=rows.find(x=>x.uid===m.uid);
   if(row)tx.set(ref,row);else tx.delete(ref)}
 }
 // Keep failed join attempts outside the membership transaction, so a failed
@@ -43,7 +43,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -112,6 +112,9 @@ async function operation(req){
  }
  requireThat(validCode(d.code),'Ogiltig gruppkod.','invalid-argument');
  const ref=groups.doc(d.code);
+ if(op==='reviewHole'){
+  const g=(await ref.get()).data();requireThat(g,'Gruppen finns inte.','not-found');return reviewApproved(g,uid,d.markerTarget,d.reviewHole,now);
+ }
  if(op==='view'){
   const g=(await ref.get()).data();requireThat(g,'Gruppen finns inte.','not-found');return projection(g,uid,false,d.configVersion);
  }
@@ -134,7 +137,7 @@ async function operation(req){
    if(wasActive)signalRound(tx,g,d.requestId,now,'withdraw');
    return projection(g,uid,false,d.configVersion);
   }
-  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null]);
+  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:[])]);
   if(prior){requireThat(prior===op||prior===receipt,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
   g.receipts??={};
   requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
@@ -163,13 +166,13 @@ async function operation(req){
    const order=admin&&Array.isArray(d.order)?d.order:shuffle(g.members.map(m=>m.uid));startGroup(g,c,event,order,now);
   }else {
    // Stale double clicks from the last hole must never mutate the next one.
-   if(!admin)requireThat(d.hole===g.hole,'Hålet har ändrats. Uppdatera sidan.');
+   if(!admin&&op!=='reviseScore')requireThat(d.hole===g.hole,'Hålet har ändrats. Uppdatera sidan.');
    apply(g,uid,op,d,now,d.requestId,admin);
   }
   g.updatedAt=now;g.retentionAt=now;requireThat(Buffer.byteLength(JSON.stringify(g),'utf8')<700000,'Rundan har nått lagringsgränsen. Kontakta tävlingsledningen.');tx.set(ref,g);
-  if(g.state==='complete')writeBoard(tx,g);
+  if(g.state==='complete')writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
   if(['start','adminStart','adminApproveMarker'].includes(op))signalRound(tx,g,d.requestId,now,op);
-  if(op==='adjustScore'){
+  if(op==='adjustScore'||op==='reviseScore'){
    const target=g.members.find(m=>m.uid===g.audit.at(-1)?.target);
    if(target)signalRound(tx,g,d.requestId,now,'score-adjusted',new Set([target.uid,controller(target)]));
   }

@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 const page=read('dist/zone-page.js'),server=read('functions/index.js'),html=read('dist/zonegolf.html');
-assert.match(server,/if\(op==='adjustScore'\)\{[\s\S]*?signalRound\(tx,g,d.requestId,now,'score-adjusted',new Set\(\[target.uid,controller\(target\)\]\)\)/);
+assert.match(server,/if\(op==='adjustScore'\|\|op==='reviseScore'\)\{[\s\S]*?signalRound\(tx,g,d.requestId,now,'score-adjusted',new Set\(\[target.uid,controller\(target\)\]\)\)/);
 assert.match(html,/id="score-adjustment-notice".*aria-live="polite"/);
 const node=(tag,text,cls)=>({tag,textContent:text,cls,children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},setAttribute(){},focus(){},hidden:false});
 const actions=[];

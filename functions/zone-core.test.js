@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole,reviewApproved} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
 function fixture(legacy=false,par=null){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
@@ -358,4 +358,41 @@ test('championship cannot manually insert strokes even with both locks',()=>{
  step('a','tee',0);step('d','stroke');step('a','check',150);step('d','lockMarker');
  assert.equal(projection(g,'d').marker.reviewRules,null);
  assert.throws(()=>step('d','adjustScore',undefined,{changes:[],insertions:[{afterStroke:0,zoneId:'near'}],confirmPosition:true}),/mästerskap/);
+});
+test('approved earlier hole can be revised atomically without rewinding the next hole; previous manual plan is restored',()=>{
+ const {g,step}=fixture(false,5);
+ step('a','tee',0);step('d','stroke');step('a','check',90);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ const h=g.players.a.holes[0];
+ step('d','adjustScore',undefined,{changes:[],insertions:[{afterStroke:1,zoneId:'near'}],confirmPosition:true});
+ assert.equal(h.score,800);
+ for(const id of ['b','c','d']){g.players[id].holes[0].status='approved';g.players[id].holes[0].score=0}
+ g.hole=2;step('a','tee',0);const next=JSON.stringify(g.players.a.holes[1]);
+ assert.ok(projection(g,'d').reviewable.some(r=>r.uid==='a'&&r.hole===1));
+ assert.equal(projection(g,'a').reviewable.some(r=>r.uid==='a'),false);
+ const view=reviewApproved(g,'d','a',1,50000);
+ assert.equal(view.reviewPar,5);assert.equal(view.previousScore,800);assert.equal(view.scoreTree.length,2);
+ assert.deepEqual(view.reviewPlan.insertions,[{afterStroke:1,zoneId:'near'}]);
+ const data={markerTarget:'a',reviewHole:1,expectedVerifiedAt:view.expectedVerifiedAt,changes:[],insertions:[],fills:[],confirmPosition:true};
+ assert.throws(()=>step('a','reviseScore',undefined,data),/verifierande markören/);
+ assert.throws(()=>step('d','reviseScore',undefined,{...data,expectedVerifiedAt:0}),/ändrats/);
+ step('d','reviseScore',undefined,data);
+ assert.equal(h.score,1050);assert.equal(h.revisionHistory[0].previousScore,800);
+ assert.equal(h.manualAdjustment.previousScore,800);assert.equal(h.manualAdjustment.reviewRows.length,2);
+ assert.equal(g.hole,2);assert.equal(JSON.stringify(g.players.a.holes[1]),next);
+ assert.throws(()=>step('d','reviseScore',undefined,data),/ändrats/);
+ assert.equal(projection(g,'a').mine.results[0].adjustment.previousScore,800);
+ assert.equal(g.audit.at(-1).resultHole,1);
+});
+test('last-hole correction window allows only verifying marker and updates the completed round ranking',()=>{
+ const {g,step}=fixture(false,4);
+ step('a','tee',0);step('d','stroke');step('a','check',150);step('d','lockMarker');step('d','approve',undefined,{confirmPosition:true});
+ const h=g.players.a.holes[0];for(const p of Object.values(g.players))for(const x of p.holes){x.status='approved';x.score=x.score??0;}
+ g.state='complete';g.hole=9;g.completedAt=Date.now();
+ const now=g.completedAt,view=reviewApproved(g,'d','a',1,now);
+ assert.equal(view.previousScore,750);
+ assert.throws(()=>reviewApproved(g,'b','a',1,now),/verifierande markören/);
+ assert.throws(()=>reviewApproved(g,'d','a',1,now+15*60*1000+1),/korrigeringstiden/);
+ apply(g,'d','reviseScore',{markerTarget:'a',reviewHole:1,expectedVerifiedAt:view.expectedVerifiedAt,changes:[{checkId:h.checks[1].id,zoneId:'foregreen'}],insertions:[],fills:[],confirmPosition:true},now+1000,'rev1');
+ assert.equal(g.state,'complete');assert.equal(g.completedAt,now);assert.equal(leaderboardRows(g).find(r=>r.uid==='a').score,450);
+ g.mode='championship';assert.throws(()=>reviewApproved(g,'d','a',1,now+1000),/verifierande markören/);
 });
