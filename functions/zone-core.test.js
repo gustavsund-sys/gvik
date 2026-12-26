@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
 function fixture(){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
@@ -121,4 +121,58 @@ test('all players on one account cannot start a competition, but may train',()=>
  for(const uid of ['b','c'])g.members.push({uid,alias:uid,tee:'senior',guest:true,controller:'a'});
  assert.throws(()=>startGroup(g,cfg,cfg.competitions[0],['a','b','c'],1000),/oberoende/);
  g.mode='training';startGroup(g,cfg,null,[],1000);assert.equal(projection(g,'a').controlled.length,3);assert.equal(projection(g,'a').marking.length,0);
+});
+
+test('solo training can exit before tee without requesting GPS; repeated exit is safe',()=>{
+ const {cfg}=fixture(),g=newGroup('EXIT23','a','A','training','',1000);
+ startGroup(g,cfg,null,[],1000);
+ assert.throws(()=>apply(g,'a','tee',{position:pos(100,3000)},3000,'outside'),/utanför/);
+ assert.equal(g.players.a.holes[0].startedAt,null);
+ assert.throws(()=>withdrawRound(g,'stranger',3100),/gruppen/);
+ assert.equal(withdrawRound(g,'a',4000),true);
+ assert.equal(g.state,'abandoned');assert.equal(projection(g,'a').state,'abandoned');
+ assert.equal(hasActiveRound(g,'a'),false);assert.equal(withdrawRound(g,'a',5000),false);
+ assert.throws(()=>apply(g,'a','tee',{position:pos(0,6000)},6000,'after'),/avslutat/);
+ assert.deepEqual(leaderboardRows(g),[]);
+});
+test('withdrawal preserves completed holes and raw records; reassigns only independent markers',()=>{
+ const {g,step}=fixture();
+ // A is markör åt B. B has already checked in; C has not.
+ step('b','tee',0);step('a','stroke');
+ const old=clone(g.players.b.holes[0].strokes);
+ assert.equal(withdrawRound(g,'a',20000),true);
+ assert.equal(g.state,'active');assert.equal(projection(g,'a').state,'abandoned');
+ assert.equal(hasActiveRound(g,'a'),false);assert.equal(hasActiveRound(g,'b'),true);
+ assert.notEqual(markerAccount(g,'b'),'a');assert.notEqual(markerAccount(g,'b'),'b');
+ assert.equal(g.players.b.holes[0].status,'rejected');assert.deepEqual(g.players.b.holes[0].strokes,old);
+ assert.ok(g.players.b.holes[0].flags.some(x=>x.includes('Markören lämnade')));
+ assert.equal(g.players.b.holes[0].score,0);assert.equal(g.players.c.holes[0].status,'not-started');
+ assert.throws(()=>step('a','stroke'),/avslutat/);
+ assert.throws(()=>step('a','tee',0),/avslutat/);
+ // The marker change may not mutate the already rejected hole.
+ assert.throws(()=>step(markerAccount(g,'b'),'stroke',undefined,{markerTarget:'b'}),/inte öppen/);
+ assert.equal(g.withdrawals.a.by,'a');assert.ok(g.markerChanges.length>0);
+});
+test('shared controller withdrawal frees dependent members and stops when independent markers are insufficient',()=>{
+ const {cfg}=fixture(),g=newGroup('EXIT23','a','A','competition','event',1000);
+ g.members.push({uid:'child',alias:'Barn',tee:'senior',controller:'a'},{uid:'b',alias:'B',tee:'senior'});
+ startGroup(g,cfg,cfg.competitions[0],['a','b','child'],1000);
+ assert.equal(withdrawRound(g,'a',2000),true);
+ assert.equal(g.state,'abandoned');assert.equal(g.abandonedReason,'insufficient-markers');
+ for(const uid of ['a','b','child'])assert.equal(hasActiveRound(g,uid),false);
+ assert.equal(projection(g,'child').state,'abandoned');
+ assert.equal(g.withdrawals.child.by,'a');assert.deepEqual(leaderboardRows(g),[]);
+});
+test('withdrawal on last hole does not erase finished scores of remaining players or rank a withdrawn player',()=>{
+ const {g}=fixture();g.hole=9;
+ for(const p of Object.values(g.players))for(const h of p.holes){h.status='approved';h.score=250;h.playerLocked=true;h.markerLocked=true}
+ // A hasn't finished the last hole, other three already have official verified results.
+ g.players.a.holes[8].status='not-started';g.players.a.holes[8].score=null;
+ assert.equal(withdrawRound(g,'a',10000),true);
+ assert.equal(g.state,'complete');assert.equal(projection(g,'a').state,'abandoned');
+ assert.equal(projection(g,'a').mine.total,2000);
+ assert.equal(projection(g,'b').state,'complete');
+ assert.deepEqual(leaderboardRows(g).map(e=>e.uid).sort(),['b','c','d']);
+ assert.equal(withdrawRound(g,'b',11000),false);
+ assert.equal(leaderboardRows(g).length,3);
 });

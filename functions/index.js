@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash,randomUUID} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,hasActiveRound,withdrawRound,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 import {socialService} from './zone-social.js';
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
@@ -37,7 +37,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -82,7 +82,7 @@ async function operation(req){
    try{return await db.runTransaction(async tx=>{
    const pointer=await tx.get(members.doc(uid));
    const previous=pointer.exists?(await tx.get(groups.doc(pointer.data().code))).data():null;
-   if(previous&&['lobby','active'].includes(previous.state)) {
+   if(hasActiveRound(previous,uid)) {
     if(op==='create'||previous.code===code)return projection(previous,uid);
     throw new ZoneError('failed-precondition','Du är redan i en aktiv spelgrupp.');
    }
@@ -114,6 +114,13 @@ async function operation(req){
  return db.runTransaction(async tx=>{
   const snapshot=await tx.get(ref);
   requireThat(snapshot.exists,'Gruppen finns inte.','not-found');const g=snapshot.data();
+  // Withdrawal is idempotent by player/account, not by a pending GPS receipt.
+  // It is intentionally not tied to the currently displayed hole.
+  if(op==='withdraw'){
+   if(!withdrawRound(g,uid,now))return projection(g,uid,false,d.configVersion);
+   g.retentionAt=now;tx.set(ref,g);if(g.state==='complete')writeBoard(tx,g);
+   return projection(g,uid,false,d.configVersion);
+  }
   const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null]);
   if(prior){requireThat(prior===op||prior===receipt,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
   g.receipts??={};

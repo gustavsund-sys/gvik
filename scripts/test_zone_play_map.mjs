@@ -47,7 +47,7 @@ console.log('Dedicated map isolation, view framing, fixed hole, and ordinary sco
 const pageCss=read('zonegolf.css');
 assert.match(pageCss,/#map-holder\s*\{[^}]*width:100%;max-width:480px;[^}]*\}/);
 assert.match(pageCss,/#map-holder \.map-frame\s*\{[^}]*width:100%;height:auto;aspect-ratio:9 \/ 16;[^}]*\}/);
-assert.match(read('zonegolf.html'),/zonegolf\.css\?v=5/);
+assert.match(read('zonegolf.html'),/zonegolf\.css\?v=6/);
 console.log('Responsive 9:16 game map, scoped styling and cache version passed');
 
 const camera={lon:15.2,lat:59.2,height:130,heading:1,pitch:-1,roll:0};

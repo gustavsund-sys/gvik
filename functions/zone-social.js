@@ -1,4 +1,4 @@
-import {requireThat,profilePlayerName,addPlayer,controller,projection,validateTee,DEFAULT_CONFIG} from './zone-core.js';
+import {requireThat,profilePlayerName,addPlayer,controller,projection,validateTee,DEFAULT_CONFIG,hasActiveRound} from './zone-core.js';
 import {validCode,groupCode} from './zone-invites.js';
 const day=86400000;
 const clean=(s={})=>({code:s.code||'',friends:s.friends||{},incoming:s.incoming||{},outgoing:s.outgoing||{},invites:s.invites||{}});
@@ -35,7 +35,7 @@ export function socialService(db,{groups,members,configRef,openEvent,chargeJoin,
     requireThat(!invite.shared||d.consent===true,'Godkänn uttryckligen vem som får registrera åt dig.');
     const ref=groups.doc(d.code),g=(await tx.get(ref)).data(),ptr=(await tx.get(members.doc(uid))).data(),c=(await tx.get(configRef)).data()||DEFAULT_CONFIG;
     const previous=ptr&&ptr.code!==d.code?(await tx.get(groups.doc(ptr.code))).data():null;
-    requireThat(!previous||!['lobby','active'].includes(previous.state),'Du är redan i en aktiv spelgrupp.');
+    requireThat(!hasActiveRound(previous,uid),'Du är redan i en aktiv spelgrupp.');
     requireThat(g?.state==='lobby'&&g.members.some(m=>m.uid===invite.from&&controller(m)===invite.from)&&self.friends[invite.from],'Spelgruppen eller vänskapen är inte längre tillgänglig.');
     const event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
     if(!g.members.some(m=>m.uid===uid))addPlayer(g,{uid,alias,tee:validateTee(c,event,invite.tee),controller:invite.shared?invite.from:uid});

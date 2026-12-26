@@ -9,7 +9,7 @@ export {user,ready,watch,profile};
 export async function call(op,data={}){return (await invoke({op,...data})).data}
 export const reqid=()=>crypto.randomUUID();
 export {renderGpsProgress};
-export async function gps({maxAccuracy=10,onProgress}={}){
- const {lat,lon,accuracy,capturedAt}=await measureGps({maxAccuracy,onProgress});
+export async function gps({maxAccuracy=10,onProgress,signal}={}){
+ const {lat,lon,accuracy,capturedAt}=await measureGps({maxAccuracy,onProgress,signal});
  return {lat,lon,accuracy,capturedAt};
 }
