@@ -53,3 +53,23 @@ body.zone-playing .round-exit{margin:4px 0 6px}
 .zone-choice.selected{background:#d8ef95;border:1px solid #43855d}
 
 .score-insert-gap{display:flex;align-items:center;justify-content:center;gap:8px;margin:-3px 4px}.score-insert-gap:before,.score-insert-gap:after{content:"";height:1px;background:#daddcf;flex:1}.score-insert-button{border:1px solid #c3d0c0;background:#f7f9f2;border-radius:50%;min-height:44px;width:44px;padding:0;line-height:1;font-size:23px;font-weight:650;color:#41644c;flex:none}.score-insert-panel{padding:10px;border:1px solid #c3d0c0;border-radius:12px;background:#f6f9ee}.score-tree-manual{border-left:3px solid #ac8d42!important}.score-remove-manual{font-size:11px!important;min-height:34px!important;padding:4px 8px!important}
+
+.progress span.pending{background:#e8bc66}
+
+/* Active play prioritizes a single tap target, with secondary help out of the way. */
+body.zone-playing .nav,body.zone-playing #venue-current{display:none!important}
+body.zone-playing .round-exit span{font-size:0}
+body.zone-playing .round-exit span:after{content:'ZoneGolf';font-size:13px}
+body.zone-playing #group>.panel{padding:14px}
+body.zone-playing .player-picker{padding:10px 12px;gap:4px;margin:9px 0}
+body.zone-playing .player-picker>small:first-child{letter-spacing:0;text-transform:none;font-size:12px}
+body.zone-playing .current-player{font-size:clamp(23px,6vw,32px)}
+body.zone-playing .point-card{margin:8px 0;padding:12px}
+body.zone-playing .action-large{min-height:64px;font-size:19px}
+body.zone-playing .game-tabs button{min-height:46px}
+.game-tools{display:flex;align-items:flex-start;gap:8px;margin-top:12px;flex-wrap:wrap}
+.game-tools>button{width:auto;min-height:40px;font-size:13px}
+.game-help{flex:1;min-width:100px;padding:10px;font-size:13px}
+.game-help summary{cursor:pointer;font-weight:650}
+.legacy-board{display:flex;align-items:center;gap:8px}
+.legacy-board input{width:auto}

@@ -43,7 +43,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,flowV2:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -52,7 +52,7 @@ async function operation(req){
   const dates=calendarPeriods(now),period=dates[d.period]||dates.all;
   const className=String(d.className||'').slice(0,32),event=String(d.competition||'').slice(0,48);
   if(d.course&&d.course!==COURSE)return {rows:[],limited:false};
-  const partition=boardPartition(period,className,event,uid||'');
+  const partition=boardPartition(period,className,event,uid||'',d.legacy===true?'':'gps-bonus-v1');
   const records=await board.where('partitions','array-contains',partition).orderBy('score','desc').limit(100).get();
   return {rows:records.docs.map(x=>{const {uid,partitions,...safe}=x.data();return safe}),limited:records.size===100};
  }
@@ -115,6 +115,11 @@ async function operation(req){
  if(op==='reviewHole'){
   const g=(await ref.get()).data();requireThat(g,'Gruppen finns inte.','not-found');return reviewApproved(g,uid,d.markerTarget,d.reviewHole,now);
  }
+ if(op==='receiptStatus'){
+  requireThat(validReq(d.requestId),'Ogiltigt anrops-ID.','invalid-argument');
+  const g=(await ref.get()).data();requireThat(g&&g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
+  return {saved:!!g.receipts?.[key(uid,d.requestId)],group:projection(g,uid,false,d.configVersion)};
+ }
  if(op==='view'){
   const g=(await ref.get()).data();requireThat(g,'Gruppen finns inte.','not-found');return projection(g,uid,false,d.configVersion);
  }
@@ -137,7 +142,7 @@ async function operation(req){
    if(wasActive)signalRound(tx,g,d.requestId,now,'withdraw');
    return projection(g,uid,false,d.configVersion);
   }
-  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:[])]);
+  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:g.flowV2?[d.hole??null,d.reviewHole??null]:[])]);
   if(prior){requireThat(prior===op||prior===receipt,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
   g.receipts??={};
   requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
@@ -168,17 +173,17 @@ async function operation(req){
    const order=admin&&Array.isArray(d.order)?d.order:shuffle(g.members.map(m=>m.uid));startGroup(g,c,event,order,now);
   }else {
    // Stale double clicks from the last hole must never mutate the next one.
-   if(!admin&&op!=='reviseScore')requireThat(d.hole===g.hole,'Hålet har ändrats. Uppdatera sidan.');
+   if(!admin&&op!=='reviseScore'&&!(g.flowV2&&['approve','adjustScore','confirmHandover','dispute','propose'].includes(op)))requireThat(d.hole===g.hole,'Hålet har ändrats. Uppdatera sidan.');
    apply(g,uid,op,d,now,d.requestId,admin);
   }
   g.updatedAt=now;g.retentionAt=now;requireThat(Buffer.byteLength(JSON.stringify(g),'utf8')<700000,'Rundan har nått lagringsgränsen. Kontakta tävlingsledningen.');tx.set(ref,g);
   if(g.state==='complete')writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
   if(['start','adminStart','adminApproveMarker'].includes(op))signalRound(tx,g,d.requestId,now,op);
   else if(g.postHoleReview&&g.mode!=='training'&&(g.hole!==previousHole||g.state!==previousState))signalRound(tx,g,d.requestId,now,'hole-advanced',new Set(g.members.filter(m=>m.uid!==uid).map(m=>m.uid)));
-  else if(g.postHoleReview&&g.mode!=='training'&&['check','lockPlayer'].includes(op)&&!wasPlayerLocked&&g.players?.[playerId]?.holes?.[previousHole-1]?.playerLocked){
+  else if(g.postHoleReview&&g.mode!=='training'&&['check','lockPlayer','remeasureGreen'].includes(op)&&!wasPlayerLocked&&g.players?.[playerId]?.holes?.[previousHole-1]?.playerLocked){
    const marker=markerAccount(g,playerId);
    if(marker)signalRound(tx,g,d.requestId,now,'review-ready',new Set([marker]));
-  }else if(['adjustScore','reviseScore'].includes(op)||g.postHoleReview&&op==='approve'){
+  }else if(['adjustScore','reviseScore','adminResolve'].includes(op)||g.postHoleReview&&op==='approve'){
    const target=g.members.find(m=>m.uid===g.audit.at(-1)?.target);
    if(target)signalRound(tx,g,d.requestId,now,op==='approve'?'score-approved':'score-adjusted',new Set([target.uid,controller(target)]));
   }
@@ -194,7 +199,7 @@ export const zoneGolfRetention=onSchedule({region,schedule:'every day 03:00',tim
  for(const doc of snap.docs)await db.runTransaction(async tx=>{
   const g=(await tx.get(doc.ref)).data();if(!g||g.updatedAt>=cutoff||g.purgedAt)return;
   for(const p of Object.values(g.players||{}))for(const h of p.holes){
-   h.checks=h.checks.map(({id,seq,stroke,zone,base,multiplier,points})=>({id,seq,stroke,zone,base,multiplier,points}));
+   delete h.gpsRevisions;delete h.pendingGreen;h.checks=h.checks.map(({id,seq,stroke,zone,base,multiplier,points})=>({id,seq,stroke,zone,base,multiplier,points}));
    h.strokes=h.strokes.map(({id,seq,kind,voided})=>({id,seq,kind,voided}));
    h.startedAt=h.startedAt?1:null;
   }

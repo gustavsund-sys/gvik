@@ -30,19 +30,20 @@ Antaganden: fyra separata konton/enheter, ny grupp, tre GPS-bollpositioner per h
 | Lobbykontroller, klientprofil och initial social lyssnare | 12 | 0 |
 | Tee-incheckning | 36 | 36 |
 | Bollpositioner | 108 | 108 |
+| Bekräfta greenträff eller avsluta hålet | 36 | 36 |
 | Godkännande vid nästa tee | 36 | 36 |
-| Signaler: start (4), granskningsklar (36), godkänt (27), hålbyte/slut (27) | 94 | 94 |
-| Extra grupphämtning efter signal, högst tre vid start och en per senare mottagare | 93 | 0 |
+| Signaler: start (4), granskningsklar (27), godkänt (35), hålbyte (27), slut (3) | 96 | 96 |
+| Extra grupphämtning efter signal, högst tre vid start och en per senare mottagare | 95 | 0 |
 | Officiell topplista | 0 | 4 |
-| **Beräknat totalt före kartan** | **412** | **294** |
+| **Beräknat totalt före kartan** | **452** | **332** |
 
-Kärnflödet har 180 spelåtgärder (tidigare 324), alltså 144 färre grupptransaktioner. Statusuppdateringarna använder befintlig social lyssnare och ger extra läsningar/skrivningar; inga nya periodiska läsningar. Tabellen räknar konservativt varje signal som en serveruppdatering, mottagarläsning och efterföljande grupphämtning om mottagaren inte redan har nytt tillstånd. Fyra kartläsningar, manuella avvikelser, transaktionsomförsök, extra kontohämtningar och övrigt tillkommer. Detta är beräkning, inte faktureringsmätning; läsmålet cirka 400 är därför ännu inte verifierat. HTTPS callable genom Admin SDK använder IAM; inga direkta klientoperationer för privata speldata. Vid manuellt avslut istället för green tillkommer en grupptransaktion men samma signal. 
+Kärnflödet har 216 spelåtgärder (tidigare 180 respektive 324). En slutlig bekräftelse per hål innebär 36 extra grupptransaktioner. Statusuppdateringarna använder befintlig social lyssnare och ger extra läsningar/skrivningar; inga nya periodiska läsningar. Tabellen räknar konservativt varje signal som en serveruppdatering, mottagarläsning och efterföljande grupphämtning om mottagaren inte redan har nytt tillstånd. Fyra kartläsningar, manuella avvikelser, transaktionsomförsök, extra kontohämtningar och övrigt tillkommer. Detta är beräkning, inte faktureringsmätning; läsmålet cirka 400 är därför ännu inte verifierat. HTTPS callable genom Admin SDK använder IAM; inga direkta klientoperationer för privata speldata. Manuellt avslut ersätter greenbekräftelsen. GPS-bonus beräknas i samma ordinarie transaktion som godkännandet; inga extra dokument. 
 
 Topplistan använder ett sammansatt index med förberäknade period-, klass-, tävlings- och personfilter. Varje uttrycklig fråga läser högst 100 matchande resultatrader (minst en debiterad läsning om tomt). Inga periodvisa aggregeringsskrivningar behövs: samtliga filter lagras i samma slutliga resultatrad. De fyra skrivningarna i rundbudgeten förblir oförändrade. Topplista, administration och retention är separat från rundbudgeten.
 
 ## Test
 
-`cd functions && npm test` testar både det äldre protokollets 324 och det nya protokollets 180 spelåtgärder över 36 spelarhål, skippad incheckning, oberoende rollprojektion, GPS-validering och spårbara korrigeringar. Enhetsproven använder syntetiska koordinater och ingen produktionsdatabas. En faktisk mobiltestrunda med fyra verifierade testkonton behövs före publik öppning. Mobil GPS kan manipuleras och markörer kan samarbeta; varken GPS eller serverlogik är ett absolut bevis för bollposition.
+`cd functions && npm test` testar både det äldre protokollets 324 och de senare protokollens 180 respektive 216 spelåtgärder över 36 spelarhål, skippad incheckning, oberoende rollprojektion, GPS-validering och spårbara korrigeringar. Enhetsproven använder syntetiska koordinater och ingen produktionsdatabas. En faktisk mobiltestrunda med fyra verifierade testkonton behövs före publik öppning. Mobil GPS kan manipuleras och markörer kan samarbeta; varken GPS eller serverlogik är ett absolut bevis för bollposition.
 
 ## Zonförslaget från banans markeringar
 
@@ -66,3 +67,10 @@ ZoneGolf har inget separat redigerbart visningsnamn. Klienten hämtar det sparad
 
 ### En fairwayzon (nya ronder)
 Fairwaydelarna förenas med en faktisk geometrisk union per hål; gemensamma innergränser försvinner, men separata ytor, hålrum och bunkrar som redan exkluderats bevaras. Enbart par 4/5: första slagets fairwayträff ger 200 p; senare fairwayträffar 0 p. Par 3 har bara green och foregreen. Servern normaliserar äldre sparade zonkonfigurationer inför nya ronder och adminredigering. Påbörjade ronder behåller sin befintliga poäng- och geometrisnapshot.
+
+
+## GPS-bonus och granskning i efterhand
+
+Nya grupper har protokollmarkören flowV2. Vid oberoende godkänd komplett GPS-slagföljd tillkommer 50 poäng per hål (max 450 per nio hål); en korrigerad zon ändrar inte i sig bonusen, men ett manuellt tillagt eller kompletterat slag tar bort den. Ingen bonus i träning. Enbart GPS-mätning kan inte bevisa komplett slagföljd: markörens intyg krävs. Om en GPS-mätning inte når servern kan markören komplettera ordinarie poäng. Gamla ronder behåller sina regler och topplistor; separata topplistefilter för regelversionerna.
+
+Green kräver explicit bekräftelse. Spelaren kan mäta samma boll igen; den första råa GPS-posten arkiveras, inte kastas. När samtliga aktiva spelare låst hålet går gruppen vidare, och markörens ännu ej godkända tidigare hål ligger kvar som en granskningskö. Officiell slutpoäng visas först efter alla nödvändiga granskningar. Korrigeringar kräver skäl och sparas med historik. Vid nätfel sparas enbart kvitto-ID i sessionen; klienten kontrollerar först serverns kvitto innan nytt försök. Offline läggs inga påstådda GPS-koordinater i tävlingsresultatet. Enstaka uppdateringar vid återgång till aktiv flik eller återställd anslutning kan medföra extra läsningar.

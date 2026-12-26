@@ -9,23 +9,23 @@ body{background:#edf0e7}main{max-width:1000px} .demo-top{display:flex;align-item
 const $=id=>document.getElementById(id);
 const h=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
 const button=(text,fn,cls='primary')=>{const b=h('button',text,cls);b.type='button';b.onclick=fn;return b};
-const playerName=p=>p.alias,requestReason=()=>null;
+const playerName=p=>p.alias,requestReason=()=> 'Korrigerat efter hålet';
 let group={mode:'competition',hole:7,par:5},tree=[],row,finished=false,revisionRow=null,initialRules=null,plan={changes:[],insertions:[],fills:[]},revision=0;
 const confirm=()=>true;
 const zones=[['fairway','Fairway',200],['fore','Foregreen',450],['green','Green',500]];
 const multi=[0,100,75,50,30,20,10];
 function choices(stroke,original){return [...zones.filter(([id])=>group.par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>{const fairway=!['green','fore'].includes(zoneId),effective=Math.max(1,stroke-(group.par-3)),bonus=zoneId==='green'&&group.par>=4&&stroke<group.par-2?250:0,fairwayPoints=fairway&&stroke===1?base:0;return {zoneId,zone,points:fairway?fairwayPoints:Math.round(base*multi[Math.min(effective,6)]/100)+bonus,bonus,fairwayPoints,distance:zoneId===original?0:Math.abs(zones.findIndex(z=>z[0]===original)-zones.findIndex(z=>z[0]===zoneId))*7}}).sort((a,b)=>a.distance-b.distance),{zoneId:null,zone:'Utanför zon',points:0,bonus:0,fairwayPoints:0,distance:null}]}
 function calc(rows){const fairway=Math.max(0,...rows.map(r=>r.fairwayPoints||0)),approach=Math.max(0,...rows.map(r=>(r.points||0)-(r.fairwayPoints||0)));return {fairway,approach,total:fairway+approach}}
-function init(){
- const [par,count,missing]=$('scenario').value.split('-').map(Number);group={mode:'competition',hole:par===4?7:par===3?2:5,par,parScoring:true,fairwayScoring:true};finished=false;revisionRow=null;revision=0;plan={changes:[],insertions:[],fills:[]};
+function init(){holeReviewDrafts.clear();
+ const [par,count,missing]=$('scenario').value.split('-').map(Number);group={mode:'competition',hole:par===4?7:par===3?2:5,par,parScoring:true,fairwayScoring:true,flowV2:true};finished=false;revisionRow=null;revision=0;plan={changes:[],insertions:[],fills:[]};
  tree=Array.from({length:count},(_,i)=>{const stroke=i+1;if(stroke===missing)return null;const zoneId=stroke===count?'green':par===3?null:'fairway',opts=choices(stroke,zoneId);return {stroke,kind:'stroke',checkId:'check'+stroke,...opts.find(z=>z.zoneId===zoneId),choices:opts}}).filter(Boolean).map((r,i)=>({...r,stroke:i+1,...choices(i+1,r.zoneId).find(z=>z.zoneId===r.zoneId),choices:choices(i+1,r.zoneId)}));
  const best=tree.reduce((a,b)=>(b.points||0)-(b.fairwayPoints||0)>(a.points||0)-(a.fairwayPoints||0)?b:a);
  const reviewRules={multipliers:multi,zones:zones.filter(([id])=>par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>({zoneId,zone,base,zoneType:zoneId==='green'?'green':zoneId==='fore'?'foregreen':'fairway'}))};
- initialRules=reviewRules;row={uid:'johan',alias:'Johan',status:'verify',canAdjust:true,canApprove:true,reviewRules,finalScore:null,summary:{postHoleReview:true,strokes:tree.length,checkins:tree.length+1,best,skipped:0,ambiguous:false,...calc(tree)},scoreTree:tree,flags:[],history:[]};render()
+ initialRules=reviewRules;row={uid:'johan',alias:'Johan',status:'verify',canAdjust:true,canApprove:true,reviewRules,finalScore:null,summary:{postHoleReview:true,gpsBonusEligible:true,strokes:tree.length,checkins:tree.length+1,best,skipped:0,ambiguous:false,...calc(tree)},scoreTree:tree,flags:[],history:[]};render()
 }
 function action(op,data){
  if(finished&&!revisionRow||!['adjustScore','approve','reviseScore'].includes(op))return;
- const previous=finished?row.finalScore:row.summary.total;
+ const previous=finished?row.finalScore:row.summary.total+50;
  const inserts=data.insertions||[],fills=new Map((data.fills||[]).map(x=>[x.stroke,x.zoneId])),changes=new Map((data.changes||[]).map(x=>[x.checkId,x.zoneId])),rows=[],items=[];
  function append(r,zoneId,source){
   const stroke=rows.length+1,choice=source==='missing'?{zone:null,zoneId:null,points:null}:choices(stroke,zoneId).find(z=>z.zoneId===zoneId);
@@ -34,7 +34,7 @@ function action(op,data){
  }
  const add=anchor=>inserts.filter(x=>x.afterStroke===anchor).forEach(x=>append({},x.zoneId,'manual-added'));add(0);
  for(const r of tree){if(r.checkId)append(r,changes.has(r.checkId)?changes.get(r.checkId):r.zoneId,changes.has(r.checkId)?'manual-zone':'gps');else if(fills.has(r.stroke))append(r,fills.get(r.stroke),'manual-filled');else append(r,null,'missing');add(r.stroke)}
- const score=calc(rows).total;plan={changes:data.changes||[],insertions:data.insertions||[],fills:data.fills||[]};row={...row,status:op==='approve'?'approved':'corrected',canAdjust:false,canApprove:false,reviewRules:null,finalScore:score,adjustment:op==='approve'?null:{original:row.summary.total,previousScore:previous,score,items},scoreTree:rows};finished=true;revisionRow=null;revision++;render()
+ const gpsBonus=inserts.length||fills.size?0:50,score=calc(rows).total+gpsBonus;plan={changes:data.changes||[],insertions:data.insertions||[],fills:data.fills||[]};row={...row,status:op==='approve'?'approved':'corrected',canAdjust:false,canApprove:false,reviewRules:null,finalScore:score,gpsBonus,adjustment:op==='approve'?null:{original:row.summary.total,previousScore:previous,score,items},scoreTree:rows};finished=true;revisionRow=null;revision++;render()
 }
 function top(box,marker){const hd=h('div',null,'round-head');hd.append(h('h2','Hål '+group.hole+' av 9 · Par '+group.par),h('span',finished?row.finalScore+' p':'0 p','tag'));box.append(hd);const tabs=h('div',null,'game-tabs');tabs.append(h('button','Mitt spel',marker?'':'selected'),h('button','Markör',marker?'selected':''));for(const b of tabs.children)b.disabled=true;box.append(tabs);const name=h('div',null,'name');name.append(h('small',marker?'MARKÖR ÅT':'GPS-POSITION REGISTRERAS FÖR'),h('strong','Johan'));box.append(name)}
 function render(){const p=$('player'),m=$('marker');p.replaceChildren();m.replaceChildren();top(p,false);top(m,true);
@@ -44,21 +44,25 @@ summary(p,{...row,scoreTree:row.scoreTree.map(({choices,...r})=>r)},'mine');
  if(revisionRow){m.append(button('← Tillbaka utan att spara',()=>{revisionRow=null;render()},'outline'));summary(m,revisionRow,'marker')}
  else{summary(m,row,'marker');if(finished)m.append(button('Redigera godkänt hål '+group.hole,()=>{revisionRow={...row,revision:true,reviewHole:group.hole,reviewPar:group.par,expectedVerifiedAt:revision,previousScore:row.finalScore,status:'verify',canAdjust:true,canApprove:true,reviewRules:initialRules,reviewPlan:plan,scoreTree:tree,finalScore:null,adjustment:null};render()},'outline'))}
 }
+const holeReviewDrafts=new Map();
 function summary(box,r,target){
  if(!r?.summary)return;
  const s=r.summary,review=h('div',null,'review'),isMarker=target!=='mine',original=s.total??s.best?.points??0,canReview=['verify','dispute'].includes(r.status);
  const holeNumber=r.reviewHole??group.hole,par=r.reviewPar??group.par;
- const tree=r.scoreTree||[],draft=new Map((r.reviewPlan?.changes||[]).map(x=>[x.checkId,x])),fills=new Map((r.reviewPlan?.fills||[]).map(x=>[x.stroke,x.zoneId])),insertions=(r.reviewPlan?.insertions||[]).map((x,i)=>({...x,id:'manual'+(i+1)}));
+ const tree=r.scoreTree||[],key=group.code+':'+r.uid+':'+holeNumber;
+ const keep=isMarker&&canReview&&!r.revision,stored=keep?holeReviewDrafts.get(key):null;
+ const draft=stored?.draft||new Map((r.reviewPlan?.changes||[]).map(x=>[x.checkId,x])),fills=stored?.fills||new Map((r.reviewPlan?.fills||[]).map(x=>[x.stroke,x.zoneId])),insertions=stored?.insertions||(r.reviewPlan?.insertions||[]).map((x,i)=>({...x,id:'manual'+(i+1)}));
+ if(keep)holeReviewDrafts.set(key,{draft,fills,insertions});
  const rules=r.reviewRules,mayEdit=isMarker&&canReview&&group.mode==='competition'&&r.canAdjust&&(!r.handover||r.handover.confirmed);
  const mayManual=mayEdit&&!!rules;
  const mayApprove=isMarker&&canReview&&(r.canApprove??r.status==='verify')&&(!r.handover||r.handover.confirmed);
- if(isMarker)review.append(h('small',r.revision?'REDIGERA GODKÄNT HÅL':'VERIFIERA VID NÄSTA TEE'),h('h3',playerName(r)+' · Hål '+holeNumber+(par?' · Par '+par:'')));
+ if(isMarker)review.append(h('small',r.revision?'Redigera hål':'Granska vid nästa tee'),h('h3',playerName(r)+' · Hål '+holeNumber+(par?' · Par '+par:'')));
  else review.append(h('h3','Hålets poäng'));
  const scoreCard=h('div',null,'point-card'),total=h('div',String(r.finalScore??r.adjustment?.score??original)+' p','big-number'),scoreLabel=h('small',r.revision?'Ny hålpoäng':r.finalScore!=null?'Godkänd hålpoäng':group.fairwayScoring?'Hålets totalpoäng':'Hålets högsta slagpoäng');
  const scoreDetail=h('small',r.adjustment?'GPS-beräknad hålpoäng: '+r.adjustment.original+' p':'');
  const breakdown=h('small','','score-breakdown');scoreCard.append(scoreLabel,total,breakdown,scoreDetail);review.append(scoreCard);
  const treeBox=h('div',null,'score-tree');review.append(treeBox);
- let expanded=null,addPicker=null,approveButton=null,nextId=insertions.length;
+ let expanded=null,addPicker=null,approveButton=null,nextId=Math.max(0,...insertions.map(x=>Number(x.id.replace('manual',''))||0));
  const changed=()=>draft.size||fills.size||insertions.length;
  const noZone={zoneId:null,zone:'Utanför zon',base:0,zoneType:null};
  const zoneById=id=>rules?.zones.find(z=>z.zoneId===id)||noZone;
@@ -95,7 +99,8 @@ function summary(box,r,target){
  function totals(rows=displayRows()){
   const values=rows.map(row=>row.value),fairway=group.fairwayScoring?Math.max(0,...values.map(v=>v.fairwayPoints||0)):0;
   const approach=rows.length?Math.max(0,...values.map(v=>(v.points||0)-(group.fairwayScoring?v.fairwayPoints||0:0))):original;
-  return {fairway,approach,total:fairway+approach};
+  const gpsBonus=group.flowV2&&group.mode!=='training'&&s.gpsBonusEligible&&!insertions.length&&!fills.size?50:0;
+  return {fairway,approach,gpsBonus,total:fairway+approach+gpsBonus};
  }
  const computed=()=>totals().total;
  function pickOptions(container,options,current,choose,question,captionFor=()=>null){
@@ -135,8 +140,8 @@ function summary(box,r,target){
  }
  function renderTree(){
   treeBox.replaceChildren();const rows=displayRows(),split=totals(rows);
-  breakdown.textContent=group.fairwayScoring&&par>=4?'Fairway '+split.fairway+' p + green/foregreen '+split.approach+' p':'';
-  total.textContent=String(r.finalScore??(r.revision||changed()?split.total:r.adjustment?.score??original))+' p';
+  breakdown.textContent=(group.fairwayScoring&&par>=4?'Fairway '+split.fairway+' p + green/foregreen '+split.approach+' p':'')+(group.flowV2?' · GPS-bonus '+(r.finalScore!=null?(r.gpsBonus||0):split.gpsBonus)+' p':'');
+  total.textContent=String(r.finalScore??(r.revision||changed()?split.total:r.adjustment?.score??(original+split.gpsBonus)))+' p';
   scoreDetail.textContent=r.revision?'Tidigare godkänt: '+r.previousScore+' p':changed()?'GPS-beräknad hålpoäng: '+original+' p':r.adjustment?'GPS-beräknad hålpoäng: '+r.adjustment.original+' p':'';
   if(approveButton)approveButton.textContent=(r.revision?'Spara ':'Godkänn ')+split.total+' poäng för '+playerName(r);
   gap(0,null,rows[0],1);
@@ -169,10 +174,10 @@ function summary(box,r,target){
   if(!rows.length)treeBox.append(h('p','Inga kopplade bollpositioner.','muted'));
  }
  renderTree();
- review.append(h('p',s.strokes+' registrerade bollpositioner'+(r.adjustment&&tree.some(x=>x.source==='manual-added')?' · '+tree.filter(x=>x.stroke!=null).length+' slag efter korrigering':'')),h('p','Kontrollera hela slagföljden, även eventuella missade slag.'));
+ review.append(h('p',s.strokes+(s.postHoleReview?' registrerade bollpositioner':' markörslag · '+s.checkins+' incheckningar')+(r.adjustment&&tree.some(x=>x.source==='manual-added')?' · '+tree.filter(x=>x.stroke!=null).length+' slag efter korrigering':'')),h('p',s.postHoleReview?'Kontrollera slagen. Lägg till missade slag med +.':s.skipped?'Saknade incheckningar: '+s.skipped:'Alla registreringar jämförda'));
  if(s.ambiguous)review.append(h('p','Osäker koppling mellan slag och position. Tävlingsledning behöver granska.'));
  for(const flag of [...new Set(r.flags||[])])review.append(h('p',flag,'muted'));
- for(const item of (r.history||[]).filter(item=>item.hole==null||item.hole===holeNumber))review.append(h('small',['adjustScore','reviseScore'].includes(item.action)?'Markören justerade '+item.previousScore+' → '+item.score+' p':item.reason||item.action));
+ for(const item of (r.history||[]).filter(item=>item.hole==null||item.hole===holeNumber))review.append(h('small',['adjustScore','reviseScore'].includes(item.action)?'Markören justerade '+item.previousScore+' → '+item.score+' p'+(item.reason?' · '+item.reason:''):item.reason||item.action));
  if(r.handover&&!r.handover.confirmed){
   review.append(h('p','Markörbyte: hela hålet, inklusive tidigare slag, måste kunna bekräftas. Om det inte går kan spelaren stryka rundan.','muted'));
   if(isMarker)review.append(button('Bekräfta hela hålet',()=>{if(confirm('Har du kunnat verifiera samtliga tidigare slag och bollpositioner på hålet, även före markörbytet?'))action('confirmHandover',{confirmHistory:true})},'secondary'));
@@ -182,19 +187,21 @@ function summary(box,r,target){
   approveButton=button((r.revision?'Spara ':'Godkänn ')+computed()+' poäng för '+playerName(r),()=>{
    const value=computed(),changes=[...draft].map(([checkId,z])=>({checkId,zoneId:z.zoneId}));
    const manual=insertions.length||fills.size;
-   if(confirm((r.revision?'Spara korrigerat hål ':'Godkänn hål ')+holeNumber+' för '+playerName(r)+' ('+value+' p)?'+(manual?' Du intygar de manuellt registrerade slagen.':''))){
-    if(r.revision)action('reviseScore',{markerTarget:r.uid,reviewHole:holeNumber,expectedVerifiedAt:r.expectedVerifiedAt,changes,insertions:insertions.map(({afterStroke,zoneId})=>({afterStroke,zoneId})),fills:[...fills].map(([stroke,zoneId])=>({stroke,zoneId})),confirmPosition:true});
-    else if(manual)action('adjustScore',{changes,insertions:insertions.map(({afterStroke,zoneId})=>({afterStroke,zoneId})),fills:[...fills].map(([stroke,zoneId])=>({stroke,zoneId})),confirmPosition:true});
-    else if(changes.length)action('adjustScore',{changes,confirmPosition:true});else action('approve',{confirmPosition:true});
+   if(confirm((r.revision?'Spara korrigerat hål ':'Godkänn hål ')+holeNumber+' för '+playerName(r)+' ('+value+' p)?'+(s.postHoleReview?' Du intygar hela slagföljden och bollpositionerna.':manual?' Du intygar de manuellt registrerade slagen.':''))){
+    const reason=group.flowV2&&(r.revision||manual||changes.length)?requestReason('Varför korrigeras slagföljden eller bollzonen?'):null;
+    if(group.flowV2&&(r.revision||manual||changes.length)&&!reason)return;
+    if(r.revision)action('reviseScore',{markerTarget:r.uid,reviewHole:holeNumber,expectedVerifiedAt:r.expectedVerifiedAt,reason,changes,insertions:insertions.map(({afterStroke,zoneId})=>({afterStroke,zoneId})),fills:[...fills].map(([stroke,zoneId])=>({stroke,zoneId})),confirmPosition:true});
+    else if(manual)action('adjustScore',{reason,changes,insertions:insertions.map(({afterStroke,zoneId})=>({afterStroke,zoneId})),fills:[...fills].map(([stroke,zoneId])=>({stroke,zoneId})),confirmPosition:true});
+    else if(changes.length)action('adjustScore',{reason,changes,confirmPosition:true});else action('approve',{confirmPosition:true});
    }
   },'primary');
   review.append(approveButton);
  }
  if(canReview&&!mayApprove){
-  review.append(button('Rapportera avvikelse',()=>{const reason=requestReason();if(reason)action('dispute',{target:r.uid,reason})},'outline'));
+  review.append(button('Rapportera avvikelse',()=>{const reason=requestReason();if(reason)action('dispute',{target:r.uid,reviewHole:holeNumber,reason})},'outline'));
   if(group.mode==='championship')review.append(h('p','Poängändringar i mästerskap beslutas av tävlingsledningen.','muted'));
   else if(!isMarker)review.append(h('p','Markören verifierar hela hålet vid nästa tee.','muted'));
- }else if(canReview&&group.mode==='championship')review.append(button('Rapportera avvikelse',()=>{const reason=requestReason();if(reason)action('dispute',{target:r.uid,reason})},'outline'));
+ }else if(canReview&&group.mode==='championship')review.append(button('Rapportera avvikelse',()=>{const reason=requestReason();if(reason)action('dispute',{target:r.uid,reviewHole:holeNumber,reason})},'outline'));
  box.append(review);
 }
 $('scenario').onchange=init;$('reset').onclick=init;init();

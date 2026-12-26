@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole,scoringConfig,reviewApproved} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
-function fixture(legacy=false,par=null,postHoleReview=false){
+function fixture(legacy=false,par=null,postHoleReview=false,flowV2=false){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
  c.courses[COURSE].holes.forEach(h=>{h.tee={lat:0,lon:0,radius:20};h.zones=[{id:'short',name:'Kort',lat:40/111195,lon:0,radius:12,points:100,color:'#65a857',active:true,terminal:false,type:'target'},{id:'green',name:'Green',lat:150/111195,lon:0,radius:15,points:500,color:'#ae8de4',active:true,terminal:true,type:'green'}]});
  c.competitions=[{id:'event',name:'Event',mode:'competition',className:'Öppen',active:true,allowPair:false,start:1,end:9999999999}];
  if(par)c.courses[COURSE].holes[0].par=par;
  if(par)c.courses[COURSE].holes[0].zones.splice(1,0,{id:'foregreen',name:'Foregreen',lat:120/111195,lon:0,radius:8,points:450,color:'#f29a4a',active:true,terminal:false,type:'foregreen'},{id:'near',name:'Nära green',lat:90/111195,lon:0,radius:8,points:400,color:'#68afdb',active:true,terminal:false,type:'target'});
- const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);g.postHoleReview=postHoleReview;if(!postHoleReview){g.config=scoringConfig(cfg,true,false);g.config.parScoring=true;g.config.fairwayScoring=true;g.maximum=maximum(g.config)}if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
+ const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);g.postHoleReview=postHoleReview;g.flowV2=flowV2;if(!flowV2)g.maximum=maximum(g.config);if(!postHoleReview){g.config=scoringConfig(cfg,true,false);g.config.parScoring=true;g.config.fairwayScoring=true;g.maximum=maximum(g.config)}if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
  let t=1000,id=0;const step=(uid,op,position,data={})=>{t+=3000;return apply(g,uid,op,{...data,...(position!==undefined?{position:pos(position,t)}:{})},t,String(++id))};
  return {g,cfg,step};
 }
@@ -87,7 +87,7 @@ test('individual tees: only configured and event-allowed tees, locked GPS start 
  assert.throws(()=>cleanConfig(incomplete,2),/alla nio hål/);
  const g=newGroup('TEST','a','A','competition','event',1000,'senior');joinGroup(g,'b','B','knatte');
  assert.throws(()=>startGroup(clone(g),cfg,{...event,allowedTees:['senior']},['a','b'],2000),/inte tillåten/);
- startGroup(g,cfg,event,['a','b'],2000);
+ startGroup(g,cfg,event,['a','b'],2000);g.flowV2=false;g.maximum=maximum(g.config);
  assert.equal(projection(g,'a').mine.tee,'senior');assert.equal(projection(g,'a').marker.tee,'knatte');
  assert.equal(projection(g,'b').mine.tee,'knatte');
  assert.throws(()=>apply(g,'b','tee',{tee:'senior',position:pos(0,3000)},3000,'x'),/Knattetee/);
@@ -101,7 +101,7 @@ test('individual tees: only configured and event-allowed tees, locked GPS start 
 test('shared devices: separate authorized GPS targets, independent marker accounts, guests never ranked',()=>{
  const {cfg}=fixture(),g=newGroup('ABC234','a','Anna','competition','event',1000);
  g.members.push({uid:'child',alias:'Barn',tee:'senior',controller:'a'},{uid:'guest-x',alias:'Gäst',tee:'senior',guest:true,controller:'b'},{uid:'b',alias:'Bo',tee:'senior'});
- startGroup(g,cfg,cfg.competitions[0],['a','b','child','guest-x'],1000);
+ startGroup(g,cfg,cfg.competitions[0],['a','b','child','guest-x'],1000);g.flowV2=false;g.maximum=maximum(g.config);
  assert.deepEqual(g.markerByTarget,{a:'b',b:'a',child:'b','guest-x':'a'});
  let t=1000;const step=(uid,op,extra={})=>{t+=3000;apply(g,uid,op,extra,t,String(t))};
  assert.throws(()=>step('child','tee',{playerId:'child',position:pos(0,t+3000)}));
@@ -122,12 +122,12 @@ test('all players on one account cannot start a competition, but may train',()=>
  const {cfg}=fixture(),g=newGroup('ABC234','a','Anna','competition','event',1000);
  for(const uid of ['b','c'])g.members.push({uid,alias:uid,tee:'senior',guest:true,controller:'a'});
  assert.throws(()=>startGroup(g,cfg,cfg.competitions[0],['a','b','c'],1000),/oberoende/);
- g.mode='training';startGroup(g,cfg,null,[],1000);assert.equal(projection(g,'a').controlled.length,3);assert.equal(projection(g,'a').marking.length,0);
+ g.mode='training';startGroup(g,cfg,null,[],1000);g.flowV2=false;g.maximum=maximum(g.config);assert.equal(projection(g,'a').controlled.length,3);assert.equal(projection(g,'a').marking.length,0);
 });
 
 test('solo training can exit before tee without requesting GPS; repeated exit is safe',()=>{
  const {cfg}=fixture(),g=newGroup('EXIT23','a','A','training','',1000);
- startGroup(g,cfg,null,[],1000);
+ startGroup(g,cfg,null,[],1000);g.flowV2=false;g.maximum=maximum(g.config);
  assert.throws(()=>apply(g,'a','tee',{position:pos(100,3000)},3000,'outside'),/utanför/);
  assert.equal(g.players.a.holes[0].startedAt,null);
  assert.throws(()=>withdrawRound(g,'stranger',3100),/gruppen/);
@@ -168,7 +168,7 @@ test('ordinary competition discard deletes own records, preserves others, and re
 test('shared controller discard releases all unrankable attempts and remaining controller continues as training',()=>{
  const {cfg}=fixture(),g=newGroup('EXIT23','a','A','competition','event',1000);
  g.members.push({uid:'child',alias:'Barn',tee:'senior',controller:'a'},{uid:'b',alias:'B',tee:'senior'});
- startGroup(g,cfg,cfg.competitions[0],['a','b','child'],1000);
+ startGroup(g,cfg,cfg.competitions[0],['a','b','child'],1000);g.flowV2=false;g.maximum=maximum(g.config);
  apply(g,'b','tee',{position:pos(0,4000)},4000,'b1');
  const result=exitRound(g,'a',5000);
  assert.deepEqual(result.released.sort(),['a','b','child']);
@@ -455,4 +455,44 @@ test('new post-hole marker review offers one fairway zone and computes the unifi
  const p=projection(g,'d').marker;assert.equal(p.summary.fairway,200);assert.equal(p.summary.total,950);
  assert.equal(p.scoreTree[0].choices.filter(z=>z.zone==='Fairway').length,1);assert.ok(!p.scoreTree[0].choices.some(z=>z.zone.startsWith('Fairwayzon')));
  step('d','approve',undefined,{confirmPosition:true});assert.equal(g.players.a.holes[0].score,950);
+});
+
+test('GPS bonus, explicit green confirmation, same-ball retry and independent next hole',()=>{
+ const {g,step}=fixture(false,4,true,true);
+ for(const uid of ['a','b','c','d']){
+  step(uid,'tee',0);step(uid,'check',40);step(uid,'check',150);
+  const h=g.players[uid].holes[0];assert.ok(h.pendingGreen);assert.equal(h.playerLocked,false);
+  assert.throws(()=>step(uid,'check',150),/Bekräfta/);
+  if(uid==='a'){const id=h.checks.at(-1).id;step(uid,'remeasureGreen',150);assert.equal(h.checks.length,3);assert.equal(h.gpsRevisions[0].id,id)}
+  assert.throws(()=>step(uid,'lockPlayer'),/Bekräfta/);
+  step(uid,'lockPlayer',undefined,{confirmGreen:true});assert.equal(h.status,'verify');
+ }
+ assert.equal(g.hole,2);assert.equal(leaderboardRows(g).length,0);
+ assert.ok(projection(g,'d').marking.some(m=>m.uid==='a'&&m.reviewHole===1&&m.status==='verify'));
+ assert.throws(()=>step('a','approve',undefined,{markerTarget:'a',reviewHole:1,confirmPosition:true}));
+ step('d','approve',undefined,{reviewHole:1,confirmPosition:true});
+ assert.equal(g.players.a.holes[0].gpsBonus,50);assert.equal(g.players.a.holes[0].score,g.players.a.holes[0].summary.total+50);
+ const target='b',marker=markerAccount(g,target),h=g.players[target].holes[0];
+ const correction={markerTarget:target,reviewHole:1,changes:[],insertions:[{afterStroke:1,zoneId:null}],fills:[],confirmPosition:true};
+ assert.throws(()=>step(marker,'adjustScore',undefined,correction),/anledning/);
+ step(marker,'adjustScore',undefined,{...correction,reason:'Missat slag'});
+ assert.equal(h.gpsBonus,0);assert.equal(h.manualAdjustment.reason,'Missat slag');
+});
+
+test('new fourball: all nine holes advance before marker review, final board only after final verified hole',()=>{
+ const {g,step}=fixture(false,4,true,true);let operations=0;
+ const play=(...args)=>{step(...args);operations++};
+ for(let number=1;number<=9;number++){
+  for(const uid of ['a','b','c','d']){
+   play(uid,'tee',0);for(const position of [40,90,150])play(uid,'check',position);
+   play(uid,'lockPlayer',undefined,{confirmGreen:true});
+  }
+  assert.equal(g.hole,Math.min(9,number+1));assert.equal(g.state,'active');
+  for(const uid of ['a','b','c','d']){
+   play(markerAccount(g,uid),'approve',undefined,{markerTarget:uid,reviewHole:number,confirmPosition:true});
+  }
+  if(number<9)assert.equal(leaderboardRows(g).length,0);
+ }
+ assert.equal(operations,216);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);
+ assert.ok(leaderboardRows(g).every(r=>r.gpsComplete===9&&r.rulesVersion==='gps-bonus-v1'));
 });
