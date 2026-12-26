@@ -497,7 +497,7 @@ $('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{co
 $('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{course:selectedCourse,code:$('join-code').value,tee:$('join-tee').value}));render()});
 $('join-code').value=new URL(location.href).searchParams.get('join')||'';
 try{
- api=await import('./zone-api.js?v=4');await api.ready();info=await api.call('public');$('rules-version-notice').hidden=info.fairwayScoring===true&&info.postHoleReview===true;if(info.fairwayScoring===true&&!info.postHoleReview)$('rules-version-notice').textContent='Det nya markörsflödet aktiveras när servern uppdaterats. Befintligt spelflöde gäller tills dess.';
+ api=await import('./zone-api.js?v=4');await api.ready();info=await api.call('public');$('rules-version-notice').hidden=info.fairwayScoring===true&&info.postHoleReview===true&&info.unifiedFairway===true;if(!info.unifiedFairway)$('rules-version-notice').textContent='200-poängszonen för fairway aktiveras efter serveruppdateringen. Befintliga regler gäller tills dess.';
  options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);initCourses();
  api.watch(async u=>{
   const epoch=++generation;pushedUpdate=null;lastPushId=null;seenMarkers.clear();seenAdjustments.clear();group=null;reopened=null;renderKey='';selectedPlayer=null;selectedMarker=null;profileName=null;$('alias').textContent='';

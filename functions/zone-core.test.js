@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole,reviewApproved} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole,scoringConfig,reviewApproved} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
 function fixture(legacy=false,par=null,postHoleReview=false){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
@@ -8,7 +8,7 @@ function fixture(legacy=false,par=null,postHoleReview=false){
  c.competitions=[{id:'event',name:'Event',mode:'competition',className:'Öppen',active:true,allowPair:false,start:1,end:9999999999}];
  if(par)c.courses[COURSE].holes[0].par=par;
  if(par)c.courses[COURSE].holes[0].zones.splice(1,0,{id:'foregreen',name:'Foregreen',lat:120/111195,lon:0,radius:8,points:450,color:'#f29a4a',active:true,terminal:false,type:'foregreen'},{id:'near',name:'Nära green',lat:90/111195,lon:0,radius:8,points:400,color:'#68afdb',active:true,terminal:false,type:'target'});
- const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);g.postHoleReview=postHoleReview;if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
+ const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);g.postHoleReview=postHoleReview;if(!postHoleReview){g.config=scoringConfig(cfg,true,false);g.config.parScoring=true;g.config.fairwayScoring=true;g.maximum=maximum(g.config)}if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
  let t=1000,id=0;const step=(uid,op,position,data={})=>{t+=3000;return apply(g,uid,op,{...data,...(position!==undefined?{position:pos(position,t)}:{})},t,String(++id))};
  return {g,cfg,step};
 }
@@ -49,9 +49,9 @@ test('published course draft contains nine tees and all 54 targets, remains disa
  assert.equal(c.enabled,false);
  const holes=c.courses[COURSE].holes;
  assert.equal(holes.length,9);
- assert.equal(holes.reduce((n,h)=>n+h.zones.length,0),54);
- assert.equal(new Set(holes.flatMap(h=>h.zones.map(z=>z.id))).size,54);
- for(const h of holes){assert.ok(h.tee);assert.deepEqual(h.zones.map(z=>z.points),[100,200,300,400,450,500]);assert.equal(h.zones.filter(z=>z.terminal).length,1);assert.equal(h.zones.at(-1).terminal,true)}
+ assert.equal(holes.reduce((n,h)=>n+h.zones.length,0),20);
+ assert.equal(new Set(holes.flatMap(h=>h.zones.map(z=>z.id))).size,20);
+ for(const h of holes){assert.ok(h.tee);assert.deepEqual(h.zones.map(z=>z.points),(h.par>=4?[200,450,500]:[450,500]));assert.equal(h.zones.filter(z=>z.terminal).length,1);assert.equal(h.zones.at(-1).terminal,true)}
 });
 
 test('polygon scoring covers label points, foregreen hole excludes green, edge checks work',()=>{
@@ -290,12 +290,12 @@ test('new zone scheme preserves geometry and suppresses fairway on par 3',()=>{
  const holes=DEFAULT_CONFIG.courses[COURSE].holes;
  const par3=normalizeScoringHole(holes[0],true),par4=normalizeScoringHole(holes[6],true);
  assert.deepEqual(par3.zones.map(z=>z.type),['foregreen','green']);
- assert.deepEqual(par4.zones.map(z=>z.points),[50,100,200,300,450,500]);
- assert.deepEqual(par4.zones.map(z=>z.name),['Fairwayzon 4','Fairwayzon 3','Fairwayzon 2','Fairwayzon 1','Foregreen','Green']);
+ assert.deepEqual(par4.zones.map(z=>z.points),[200,450,500]);
+ assert.deepEqual(par4.zones.map(z=>z.name),['Fairway','Foregreen','Green']);
  assert.deepEqual(par4.zones[0].parts,holes[6].zones[0].parts);
  const cfg={...DEFAULT_CONFIG,parScoring:true,fairwayScoring:true};
- assert.equal(maxHole(par4,cfg),800);
- assert.equal(maxHole({...par4,par:5},cfg),1050);
+ assert.equal(maxHole(par4,cfg),750);
+ assert.equal(maxHole({...par4,par:5},cfg),950);
 });
 test('new fairway bonus only at first stroke; marker can change fairway and foregreen independently',()=>{
  const {g,step}=fixture(false,5);
@@ -435,4 +435,24 @@ test('post-hole review: manual finish opens marker review without a lock request
  const {g,step}=fixture(false,null,true);step('a','tee',0);step('a','check',40);step('a','lockPlayer');
  assert.equal(projection(g,'d').marker.canApprove,true);
  step('d','approve',undefined,{confirmPosition:true});assert.equal(g.players.a.holes[0].status,'approved');
+});
+
+test('fairway union removes interior borders, preserves gaps and inner holes, and awards exactly 200 on shot 1',()=>{
+ const q=(x,y)=>({lon:x/111195,lat:y/111195}),ring=(x1,y1,x2,y2)=>[q(x1,y1),q(x2,y1),q(x2,y2),q(x1,y2)];
+ const z=(id,points,holes=[])=>({id,name:'Fairwayzon '+id.slice(-1),type:'fairway',active:true,terminal:false,points:50,color:'#65a857',...points[0],shape:'polygon',parts:[{points,holes:holes.map(points=>({points}))}]});
+ const original={number:7,par:4,zones:[z('field1',ring(0,0,20,20),[ring(3,3,7,7)]),z('field2',ring(20,0,40,20)),z('field3',ring(50,0,60,20))]};
+ const merged=normalizeScoringHole(original,true).zones[0];
+ assert.equal(merged.name,'Fairway');assert.equal(merged.points,200);assert.equal(merged.parts.length,2);
+ assert.ok(zoneContains(merged,q(10,10)));assert.ok(zoneContains(merged,q(30,10)));assert.ok(zoneContains(merged,q(55,10)));
+ assert.equal(zoneContains(merged,q(5,5)),false);assert.equal(zoneContains(merged,q(45,10)),false);
+ assert.ok(zoneEdgeDistance(merged,q(20,10))>9); // former seam is no longer an edge
+ assert.equal(original.zones.length,3);
+ const cfg={...DEFAULT_CONFIG,fairwayScoring:true,parScoring:true};assert.equal(zoneScore(cfg,original,merged,1).points,200);assert.equal(zoneScore(cfg,original,merged,2).points,0);
+ assert.equal(normalizeScoringHole({...original,par:3},true).zones.length,0);
+});
+test('new post-hole marker review offers one fairway zone and computes the unified 200-point bonus',()=>{
+ const {g,step}=fixture(false,5,true);step('a','tee',0);step('a','check',40);step('a','check',150);
+ const p=projection(g,'d').marker;assert.equal(p.summary.fairway,200);assert.equal(p.summary.total,950);
+ assert.equal(p.scoreTree[0].choices.filter(z=>z.zone==='Fairway').length,1);assert.ok(!p.scoreTree[0].choices.some(z=>z.zone.startsWith('Fairwayzon')));
+ step('d','approve',undefined,{confirmPosition:true});assert.equal(g.players.a.holes[0].score,950);
 });
