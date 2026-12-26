@@ -325,3 +325,37 @@ test('first shot fairway cannot be awarded after a penalty; par 3 has only appro
  assert.equal(t.g.players.a.holes[0].summary.total,375);
  assert.deepEqual(projection(t.g,'d').marker.scoreTree[0].choices.map(z=>z.zoneId).sort(),['foregreen','green',null].sort());
 });
+test('marker inserts a missing stroke between recorded strokes; moves green from early to regulation and preserves raw events',()=>{
+ const {g,step}=fixture(false,5);
+ step('a','tee',0);step('d','stroke');step('a','check',90);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ const h=g.players.a.holes[0],raw=JSON.stringify({checks:h.checks,strokes:h.strokes});
+ assert.equal(h.summary.total,1050);
+ const payload={markerTarget:'a',changes:[],insertions:[{afterStroke:1,zoneId:'near'}],confirmPosition:true};
+ assert.throws(()=>step('a','adjustScore',undefined,payload),/oberoende markör/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,insertions:[{afterStroke:99,zoneId:'near'}]}),/giltig plats/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,insertions:[{afterStroke:1,zoneId:'fake'}]}),/giltig plats/);
+ step('d','adjustScore',undefined,payload);
+ assert.equal(h.score,800);assert.equal(JSON.stringify({checks:h.checks,strokes:h.strokes}),raw);
+ assert.deepEqual(h.manualAdjustment.reviewRows.map(r=>[r.stroke,r.source,r.points]),[[1,'gps',300],[2,'manual-added',0],[3,'gps',500]]);
+ assert.equal(projection(g,'a').mine.scoreTree[1].source,'manual-added');
+ assert.equal(h.manualAdjustment.by,'d');
+});
+test('missing GPS for an independently registered stroke is filled without adding a stroke',()=>{
+ const {g,step}=fixture(false,4);
+ step('a','tee',0);step('d','stroke');step('d','stroke');step('a','check',150);step('d','lockMarker');
+ const h=g.players.a.holes[0],raw=JSON.stringify({checks:h.checks,strokes:h.strokes});
+ assert.equal(h.summary.total,500);
+ assert.ok(projection(g,'d').marker.reviewRules);
+ assert.equal(projection(g,'a').mine.reviewRules,undefined);
+ assert.throws(()=>step('d','adjustScore',undefined,{changes:[],fills:[{stroke:2,zoneId:'near'}],confirmPosition:true}),/saknat slag/);
+ step('d','adjustScore',undefined,{changes:[],fills:[{stroke:1,zoneId:'near'}],confirmPosition:true});
+ assert.equal(h.score,800);assert.equal(h.manualAdjustment.reviewRows.length,2);
+ assert.equal(h.manualAdjustment.reviewRows[0].source,'manual-filled');
+ assert.equal(JSON.stringify({checks:h.checks,strokes:h.strokes}),raw);
+});
+test('championship cannot manually insert strokes even with both locks',()=>{
+ const {g,step}=fixture(false,4);g.mode='championship';g.event.mode='championship';
+ step('a','tee',0);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ assert.equal(projection(g,'d').marker.reviewRules,null);
+ assert.throws(()=>step('d','adjustScore',undefined,{changes:[],insertions:[{afterStroke:0,zoneId:'near'}],confirmPosition:true}),/mästerskap/);
+});

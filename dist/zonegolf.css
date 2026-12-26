@@ -51,3 +51,5 @@ body.zone-playing .round-exit{margin:4px 0 6px}
 .zone-choice span{font-size:20px;font-weight:800}
 .zone-choice small{font-size:11px}
 .zone-choice.selected{background:#d8ef95;border:1px solid #43855d}
+
+.score-insert-gap{display:flex;align-items:center;justify-content:center;gap:8px;margin:-3px 4px}.score-insert-gap:before,.score-insert-gap:after{content:"";height:1px;background:#daddcf;flex:1}.score-insert-button{border:1px solid #c3d0c0;background:#f7f9f2;border-radius:50%;min-height:44px;width:44px;padding:0;line-height:1;font-size:23px;font-weight:650;color:#41644c;flex:none}.score-insert-panel{padding:10px;border:1px solid #c3d0c0;border-radius:12px;background:#f6f9ee}.score-tree-manual{border-left:3px solid #ac8d42!important}.score-remove-manual{font-size:11px!important;min-height:34px!important;padding:4px 8px!important}

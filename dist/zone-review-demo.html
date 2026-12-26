@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZoneGolf – två telefoner</title><link rel="stylesheet" href="zonegolf.css?v=9">
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZoneGolf – två telefoner</title><link rel="stylesheet" href="zonegolf.css?v=10">
 <style>
 body{background:#edf0e7}main{max-width:1000px} .demo-top{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:15px 0 25px}.demo-top label{flex:1;min-width:210px;margin:0}.demo-top button{white-space:nowrap}.phones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;align-items:start;max-width:870px;margin:0 auto}.phone{max-width:420px;min-width:0;margin:auto;width:100%}.phone-label{display:flex;justify-content:space-between;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin:0 12px 10px}.device{border:6px solid #16362d;border-radius:32px;overflow:hidden;background:#f7f7ef;box-shadow:0 12px 30px #21372821;min-height:640px}.device-top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-size:12px;font-weight:700;color:white;background:#103d31}.device-body{padding:10px}.device .panel{padding:12px;margin:0}.device .game-tabs{margin:12px 0}.name{padding:10px 12px;background:#d8ef95;border-radius:12px;margin-bottom:12px}.name small{display:block;font-weight:800;font-size:10px;letter-spacing:.04em}.name strong{font-size:20px}.simnotice{background:#e5efdc;border-radius:10px;padding:12px;margin:10px 0;font-weight:650;font-size:13px}.device .review{margin-top:8px}.device .score-tree{gap:7px}.device .score-zone-options{grid-template-columns:repeat(2,minmax(0,1fr))}.device .point-card{margin-top:5px}.demo-note{font-size:14px;color:#557064;max-width:720px}.phone-label span:last-child{color:#557064}.approved{color:#256239}.device .brand{font-size:19px;color:white}.device .review>p{font-size:13px}.device .round-head h2{font-size:19px}@media(max-width:680px){.phones{grid-template-columns:1fr;gap:30px}.device{min-height:0}.demo-top{align-items:stretch}.demo-top button{width:100%}main{padding:16px 10px}}
-</style></head><body><header><span class="brand">The Tee Club</span><a href="./zonegolf.html">Till ZoneGolf</a></header><main><h1>ZoneGolf · två telefoner</h1><p class="demo-note">Simulering av granskning vid nästa tee. Byt zon på markörens telefon och godkänn – spelarens telefon visar nya poängen direkt. Inga riktiga resultat eller GPS-positioner sparas.</p>
-<div class="demo-top"><label>Testscenario<select id="scenario"><option value="5-2">Par 5 · fairway + green på två slag (+250 p)</option><option value="5-3">Par 5 · två fairwayträffar + green på tre slag</option><option value="4-1">Par 4 · green på ett slag (+250 p)</option><option value="4-2">Par 4 · fairway + green på två slag</option><option value="3-1">Par 3 · green på ett slag</option><option value="3-2">Par 3 · green på två slag</option></select></label><button class="outline" id="reset">Börja om</button></div>
+</style></head><body><header><span class="brand">The Tee Club</span><a href="./zonegolf.html">Till ZoneGolf</a></header><main><h1>ZoneGolf · två telefoner</h1><p class="demo-note">Simulering av granskning vid nästa tee. Tryck på plus mellan slagen eller byt zon på markörens telefon och godkänn – spelarens telefon visar nya poängen direkt. Inga riktiga resultat eller GPS-positioner sparas.</p>
+<div class="demo-top"><label>Testscenario<select id="scenario"><option value="5-2">Par 5 · fairway + green på två slag (+250 p)</option><option value="5-3-2">Par 5 · GPS-position saknas på slag 2</option><option value="5-3">Par 5 · två fairwayträffar + green på tre slag</option><option value="4-1">Par 4 · green på ett slag (+250 p)</option><option value="4-2">Par 4 · fairway + green på två slag</option><option value="3-1">Par 3 · green på ett slag</option><option value="3-2">Par 3 · green på två slag</option></select></label><button class="outline" id="reset">Börja om</button></div>
 <div class="phones"><section class="phone"><div class="phone-label"><span>Spelarens telefon</span><span>Johan</span></div><div class="device"><div class="device-top"><span class="brand">ZoneGolf</span><span>Spelare · Demo</span></div><div class="device-body"><div class="panel" id="player"></div></div></div></section><section class="phone"><div class="phone-label"><span>Markörens telefon</span><span>Anna</span></div><div class="device"><div class="device-top"><span class="brand">ZoneGolf</span><span>Markör · Demo</span></div><div class="device-body"><div class="panel" id="marker"></div></div></div></section></div></main>
 <script type="module">
 const $=id=>document.getElementById(id);
@@ -16,9 +16,25 @@ const zones=[['short','Fairwayzon 4',50],['middle','Fairwayzon 3',100],['long','
 const multi=[0,100,75,50,30,20,10];
 function choices(stroke,original){return [...zones.filter(([id])=>group.par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>{const fairway=!['green','fore'].includes(zoneId),effective=Math.max(1,stroke-(group.par-3)),bonus=zoneId==='green'&&group.par>=4&&stroke<group.par-2?250:0,fairwayPoints=fairway&&stroke===1?base:0;return {zoneId,zone,points:fairway?fairwayPoints:Math.round(base*multi[Math.min(effective,6)]/100)+bonus,bonus,fairwayPoints,distance:zoneId===original?0:Math.abs(zones.findIndex(z=>z[0]===original)-zones.findIndex(z=>z[0]===zoneId))*7}}).sort((a,b)=>a.distance-b.distance),{zoneId:null,zone:'Utanför zon',points:0,bonus:0,fairwayPoints:0,distance:null}]}
 function calc(rows){const fairway=Math.max(0,...rows.map(r=>r.fairwayPoints||0)),approach=Math.max(0,...rows.map(r=>(r.points||0)-(r.fairwayPoints||0)));return {fairway,approach,total:fairway+approach}}
-function init(){const [par,count]=$('scenario').value.split('-').map(Number);group={mode:'competition',hole:par===4?7:par===3?2:5,par,fairwayScoring:true};finished=false;tree=Array.from({length:count},(_,i)=>{const stroke=i+1,zoneId=stroke===count?'green':par===3?null:i===0?'long':'near',opts=choices(stroke,zoneId);return {stroke,kind:'stroke',checkId:'check'+stroke,...opts.find(z=>z.zoneId===zoneId),choices:opts}});const best=tree.reduce((a,b)=>b.points-(b.fairwayPoints||0)>a.points-(a.fairwayPoints||0)?b:a);row={uid:'johan',alias:'Johan',status:'verify',canAdjust:true,canApprove:true,finalScore:null,summary:{strokes:count,checkins:count+1,best,skipped:0,ambiguous:false,...calc(tree)},scoreTree:tree,flags:[],history:[]};render()}
-function action(op,data){if(finished)return;if(!['adjustScore','approve'].includes(op))return;const changes=data.changes||[];const items=changes.map(change=>{const original=tree.find(r=>r.checkId===change.checkId),choice=original.choices.find(z=>z.zoneId===change.zoneId);return {...choice,checkId:original.checkId,stroke:original.stroke,originalZone:original.zone,originalPoints:original.points}});
-const score=calc(tree.map(r=>items.find(x=>x.checkId===r.checkId)??r)).total;row={...row,status:items.length?'corrected':'approved',canAdjust:false,canApprove:false,finalScore:score,adjustment:items.length?{original:row.summary.total,score,items}:null,scoreTree:tree.map(r=>({...r,adjustment:items.find(x=>x.checkId===r.checkId)||null}))};finished=true;render()}
+function init(){
+ const [par,count,missing]=$('scenario').value.split('-').map(Number);group={mode:'competition',hole:par===4?7:par===3?2:5,par,parScoring:true,fairwayScoring:true};finished=false;
+ tree=Array.from({length:count},(_,i)=>{const stroke=i+1;if(stroke===missing)return {stroke,kind:'stroke',checkId:null,zone:null,points:null};const zoneId=stroke===count?'green':par===3?null:i===0?'long':'near',opts=choices(stroke,zoneId);return {stroke,kind:'stroke',checkId:'check'+stroke,...opts.find(z=>z.zoneId===zoneId),choices:opts}});
+ const best=tree.reduce((a,b)=>(b.points||0)-(b.fairwayPoints||0)>(a.points||0)-(a.fairwayPoints||0)?b:a);
+ const reviewRules={multipliers:multi,zones:zones.filter(([id])=>par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>({zoneId,zone,base,zoneType:zoneId==='green'?'green':zoneId==='fore'?'foregreen':'fairway'}))};
+ row={uid:'johan',alias:'Johan',status:'verify',canAdjust:true,canApprove:true,reviewRules,finalScore:null,summary:{strokes:count,checkins:count+1-(missing?1:0),best,skipped:missing?1:0,ambiguous:false,...calc(tree)},scoreTree:tree,flags:[],history:[]};render()
+}
+function action(op,data){
+ if(finished||!['adjustScore','approve'].includes(op))return;
+ const inserts=data.insertions||[],fills=new Map((data.fills||[]).map(x=>[x.stroke,x.zoneId])),changes=new Map((data.changes||[]).map(x=>[x.checkId,x.zoneId])),rows=[],items=[];
+ function append(r,zoneId,source){
+  const stroke=rows.length+1,choice=source==='missing'?{zone:null,zoneId:null,points:null}:choices(stroke,zoneId).find(z=>z.zoneId===zoneId);
+  const added={...choice,stroke,kind:'stroke',checkId:r.checkId??null,source};
+  rows.push(added);if(source.startsWith('manual')||r.points!==added.points)items.push({...added,originalZone:r.zone||'Ingen GPS-position',originalPoints:r.points??0})
+ }
+ const add=anchor=>inserts.filter(x=>x.afterStroke===anchor).forEach(x=>append({},x.zoneId,'manual-added'));add(0);
+ for(const r of tree){if(r.checkId)append(r,changes.has(r.checkId)?changes.get(r.checkId):r.zoneId,changes.has(r.checkId)?'manual-zone':'gps');else if(fills.has(r.stroke))append(r,fills.get(r.stroke),'manual-filled');else append(r,null,'missing');add(r.stroke)}
+ const score=calc(rows).total;row={...row,status:op==='adjustScore'?'corrected':'approved',canAdjust:false,canApprove:false,reviewRules:null,finalScore:score,adjustment:op==='adjustScore'?{original:row.summary.total,score,items}:null,scoreTree:rows};finished=true;render()
+}
 function top(box,marker){const hd=h('div',null,'round-head');hd.append(h('h2','Hål '+group.hole+' av 9 · Par '+group.par),h('span',finished?row.finalScore+' p':'0 p','tag'));box.append(hd);const tabs=h('div',null,'game-tabs');tabs.append(h('button','Mitt spel',marker?'':'selected'),h('button','Markör',marker?'selected':''));for(const b of tabs.children)b.disabled=true;box.append(tabs);const name=h('div',null,'name');name.append(h('small',marker?'MARKÖR ÅT':'GPS-POSITION REGISTRERAS FÖR'),h('strong','Johan'));box.append(name)}
 function render(){const p=$('player'),m=$('marker');p.replaceChildren();m.replaceChildren();top(p,false);top(m,true);
 if(finished){const note=h('div',null,'simnotice');note.append(h('strong',row.adjustment?'Markören har justerat och godkänt poängen':'Markören har godkänt dina poäng'));note.append(h('p',row.adjustment?row.adjustment.original+' → '+row.finalScore+' p':row.finalScore+' p'));p.append(note);m.append(h('div','✓ Godkänt · '+row.finalScore+' p','simnotice'))}
@@ -27,60 +43,128 @@ summary(p,{...row,scoreTree:row.scoreTree.map(({choices,...r})=>r)},'mine');summ
 function summary(box,r,target){
  if(!r?.summary)return;
  const s=r.summary,review=h('div',null,'review'),isMarker=target!=='mine',original=s.total??s.best?.points??0,canReview=['verify','dispute'].includes(r.status);
- const tree=r.scoreTree||[],draft=new Map();
+ const tree=r.scoreTree||[],draft=new Map(),fills=new Map(),insertions=[];
+ const rules=r.reviewRules,mayEdit=isMarker&&canReview&&group.mode==='competition'&&r.canAdjust&&(!r.handover||r.handover.confirmed);
+ const mayManual=mayEdit&&!!rules;
+ const mayApprove=isMarker&&canReview&&(r.canApprove??r.status==='verify')&&(!r.handover||r.handover.confirmed);
  if(isMarker)review.append(h('small','VERIFIERA VID NÄSTA TEE'),h('h3',playerName(r)+' · Hål '+group.hole+(group.par?' · Par '+group.par:'')));
  else review.append(h('h3','Hålets poäng'));
  const scoreCard=h('div',null,'point-card'),total=h('div',String(r.finalScore??r.adjustment?.score??original)+' p','big-number'),scoreLabel=h('small',r.finalScore!=null?'Godkänd hålpoäng':group.fairwayScoring?'Hålets totalpoäng':'Hålets högsta slagpoäng');
  const scoreDetail=h('small',r.adjustment?'GPS-beräknad hålpoäng: '+r.adjustment.original+' p':'');
  const breakdown=h('small','','score-breakdown');scoreCard.append(scoreLabel,total,breakdown,scoreDetail);review.append(scoreCard);
  const treeBox=h('div',null,'score-tree');review.append(treeBox);
- const mayEdit=isMarker&&canReview&&group.mode==='competition'&&r.canAdjust&&(!r.handover||r.handover.confirmed);
- const mayApprove=isMarker&&canReview&&(r.canApprove??r.status==='verify')&&(!r.handover||r.handover.confirmed);
- let expanded=null,approveButton=null;
- const choiceFor=row=>draft.get(row.checkId)||row.adjustment||row;
- const totals=()=>{
-  const values=tree.map(choiceFor);
-  const fairway=group.fairwayScoring?Math.max(0,...values.map(v=>v.fairwayPoints||0)):0;
-  const approach=tree.length?Math.max(0,...values.map(v=>(v.points||0)-(group.fairwayScoring?v.fairwayPoints||0:0))):original;
+ let expanded=null,addPicker=null,approveButton=null,nextId=0;
+ const changed=()=>draft.size||fills.size||insertions.length;
+ const noZone={zoneId:null,zone:'Utanför zon',base:0,zoneType:null};
+ const zoneById=id=>rules?.zones.find(z=>z.zoneId===id)||noZone;
+ const allZones=()=>[...(rules?.zones||[]),noZone];
+ function score(z,stroke,kind){
+  if(!rules)return z;
+  const par=group.par||3,green=group.parScoring!==false&&z.zoneType==='green',fairway=group.fairwayScoring&&z.zoneType==='fairway';
+  const fairwayPoints=fairway&&par>=4&&stroke===1&&kind==='stroke'?z.base:0;
+  if(fairway)return {...z,points:fairwayPoints,bonus:0,fairwayPoints};
+  const approach=green||group.fairwayScoring&&z.zoneType==='foregreen';
+  const effective=approach?Math.max(1,stroke-(par-3)):stroke,bonus=green&&par>=4&&stroke<par-2?250:0;
+  return {...z,points:Math.round((z.base||0)*rules.multipliers[Math.min(effective,6)]/100)+bonus,bonus,fairwayPoints:0};
+ }
+ function displayRows(){
+  if(!mayManual)return tree.map((row,i)=>({...row,key:'old'+i,value:draft.get(row.checkId)||row.adjustment||row}));
+  const rows=[];
+  const appendAdded=anchor=>{for(const entry of insertions.filter(x=>x.afterStroke===anchor)){
+   const stroke=rows.length+1;rows.push({key:entry.id,stroke,kind:'stroke',entry,source:'manual-added',value:score(zoneById(entry.zoneId),stroke,'stroke')});
+  }};
+  appendAdded(0);
+  for(const row of tree){
+   if(row.stroke==null){rows.push({...row,key:'unmatched'+row.checkId,value:row});continue}
+   const stroke=rows.filter(x=>x.stroke!=null).length+1,source= row.checkId?'gps':fills.has(row.stroke)?'manual-filled':'missing';
+   let value=row;
+   if(row.checkId||fills.has(row.stroke)){
+    const selected=row.checkId?(draft.has(row.checkId)?draft.get(row.checkId).zoneId:row.zoneId):fills.get(row.stroke);
+    value=score(zoneById(selected),stroke,row.kind);
+   }
+   rows.push({...row,key:'stroke'+row.stroke,originalStroke:row.stroke,stroke,source,value});
+   appendAdded(row.stroke);
+  }
+  return rows;
+ }
+ function totals(rows=displayRows()){
+  const values=rows.map(row=>row.value),fairway=group.fairwayScoring?Math.max(0,...values.map(v=>v.fairwayPoints||0)):0;
+  const approach=rows.length?Math.max(0,...values.map(v=>(v.points||0)-(group.fairwayScoring?v.fairwayPoints||0:0))):original;
   return {fairway,approach,total:fairway+approach};
- };
+ }
  const computed=()=>totals().total;
+ function pickOptions(container,options,current,choose,question,captionFor=()=>null){
+  container.append(h('p',question,'score-zone-question'));
+  const choices=h('div',null,'score-zone-options');
+  for(const z of options){
+   const b=button('',()=>{choose(z);expanded=null;addPicker=null;renderTree()},current===z.zoneId?'zone-choice selected':'zone-choice outline');
+   b.setAttribute('aria-pressed',String(current===z.zoneId));
+   b.append(h('strong',z.zone),h('span',z.points+' p'+(z.bonus?' (inkl. bonus)':z.fairwayPoints?' bonus':'')));
+   const caption=captionFor(z);if(caption)b.append(h('small',caption));
+   choices.append(b);
+  }
+  container.append(choices);
+ }
+ function gap(anchor,afterId,next,stroke){
+  if(!mayManual)return;
+  const key='gap'+anchor+':'+(afterId||'');
+  const wrap=h('div',null,'score-insert-gap'),isOpen=addPicker?.key===key;
+  const plus=button(isOpen?'×':'＋',()=>{
+   expanded=null;
+   if(isOpen)addPicker=null;
+   else if(next?.source==='missing'&&next.kind==='stroke'){addPicker=null;expanded=next.key}
+   else addPicker={key,anchor,afterId,stroke};
+   renderTree();
+  },'score-insert-button');
+  plus.setAttribute('aria-label','Lägg till slag '+stroke);plus.setAttribute('aria-expanded',String(isOpen));wrap.append(plus);treeBox.append(wrap);
+  if(isOpen){
+   const panel=h('div',null,'score-insert-panel');
+   pickOptions(panel,allZones().map(z=>score(z,stroke,'stroke')),undefined,z=>{
+    const entry={id:'manual'+(++nextId),afterStroke:anchor,zoneId:z.zoneId};
+    if(afterId){const i=insertions.findIndex(x=>x.id===afterId);insertions.splice(i+1,0,entry)}
+    else {const i=insertions.findIndex(x=>x.afterStroke===anchor);if(i<0)insertions.push(entry);else insertions.splice(i,0,entry)}
+   },'Lägg till slag '+stroke+' · välj bollens zon');
+   panel.append(h('small','Registreras manuellt av markören, utan GPS-position.','muted'));
+   treeBox.append(panel);
+  }
+ }
  function renderTree(){
-  treeBox.replaceChildren();
-  const split=totals();breakdown.textContent=group.fairwayScoring&&group.par>=4?'Fairway '+split.fairway+' p + green/foregreen '+split.approach+' p':'';
-  total.textContent=String(r.finalScore??(draft.size?computed():r.adjustment?.score??original))+' p';
-  scoreDetail.textContent=draft.size?'GPS-beräknad hålpoäng: '+original+' p':r.adjustment?'GPS-beräknad hålpoäng: '+r.adjustment.original+' p':'';
-  if(approveButton)approveButton.textContent='Godkänn '+computed()+' poäng för '+playerName(r);
-  for(const [index,row] of tree.entries()){
-   const value=choiceFor(row),editable=mayEdit&&row.choices?.length;
-   const item=h('div',null,'score-tree-item'),header=h('div',null,'score-tree-row'),left=h('div',null,'score-tree-label');
-   left.append(h('strong',row.stroke==null?'Ej kopplad position':'Slag '+row.stroke+(row.kind==='penalty'?' · Pliktslag':'')),h('small',row.checkId?value.zone:'Ingen position registrerad'));
-   if(draft.has(row.checkId)||row.adjustment)left.append(h('small','GPS: '+row.zone+' · '+row.points+' p','score-tree-original'));
+  treeBox.replaceChildren();const rows=displayRows(),split=totals(rows);
+  breakdown.textContent=group.fairwayScoring&&group.par>=4?'Fairway '+split.fairway+' p + green/foregreen '+split.approach+' p':'';
+  total.textContent=String(r.finalScore??(changed()?split.total:r.adjustment?.score??original))+' p';
+  scoreDetail.textContent=changed()?'GPS-beräknad hålpoäng: '+original+' p':r.adjustment?'GPS-beräknad hålpoäng: '+r.adjustment.original+' p':'';
+  if(approveButton)approveButton.textContent='Godkänn '+split.total+' poäng för '+playerName(r);
+  gap(0,null,rows[0],1);
+  for(const [index,row] of rows.entries()){
+   const value=row.value,manual=row.source==='manual-added'||row.source==='manual-filled',missing=row.source==='missing'||(!row.checkId&&!manual),editable=mayEdit&&(row.choices?.length||mayManual&&(manual||missing&&row.kind==='stroke'));
+   const item=h('div',null,'score-tree-item'+(manual?' score-tree-manual':'')),header=h('div',null,'score-tree-row'),left=h('div',null,'score-tree-label');
+   left.append(h('strong',row.stroke==null?'Ej kopplad position':'Slag '+row.stroke+(row.kind==='penalty'?' · Pliktslag':'')),h('small',missing?'Ingen position registrerad':value.zone));
+   if(manual)left.append(h('small',row.source==='manual-added'?'Manuellt tillagt slag':'Manuellt kompletterad zon','score-tree-original'));
+   else if(draft.has(row.checkId)||row.adjustment)left.append(h('small','GPS: '+row.zone+' · '+row.points+' p','score-tree-original'));
    const right=h('div',null,'score-tree-value');right.append(h('strong',value.points==null?'–':value.points+' p'));
    if(value.bonus)right.append(h('small','+'+value.bonus+' p greenbonus','score-tree-best'));
    if(value.fairwayPoints>0)right.append(h('small','Utslagsbonus','score-tree-best'));
    else if(value.points>0&&value.points===split.approach)right.append(h('small','Räknas','score-tree-best'));
-   if(editable)right.append(button(expanded===index?'Stäng':'Ändra zon',()=>{expanded=expanded===index?null:index;renderTree()},'outline'));
+   if(editable)right.append(button(expanded===row.key?'Stäng':missing?'Välj zon':'Ändra zon',()=>{addPicker=null;expanded=expanded===row.key?null:row.key;renderTree()},'outline'));
+   if(mayManual&&manual)right.append(button('Ta bort',()=>{if(row.entry)insertions.splice(insertions.indexOf(row.entry),1);else fills.delete(row.originalStroke);expanded=null;addPicker=null;renderTree()},'outline score-remove-manual'));
    header.append(left,right);item.append(header);
-   if(editable&&expanded===index){
-    const choices=h('div',null,'score-zone-options');
-    const nearest=row.choices.find(z=>z.zoneId!==row.zoneId&&z.distance!=null);
-    item.append(h('p','Vilken zon låg bollen i?','score-zone-question'));
-    for(const z of row.choices){
-     const isSelected=z.zoneId===value.zoneId,caption=z.zoneId===row.zoneId?'GPS-val':z===nearest?'Närmast alternativ':z.distance!=null?z.distance+' m från GPS':'';
-     const b=button('',()=>{if(z.zoneId===row.zoneId)draft.delete(row.checkId);else draft.set(row.checkId,z);expanded=null;renderTree()},isSelected?'zone-choice selected':'zone-choice outline');
-     b.setAttribute('aria-pressed',String(isSelected));b.append(h('strong',z.zone),h('span',z.points+' p'+(z.bonus?' (inkl. bonus)':z.fairwayPoints?' bonus':'')));
-     if(caption)b.append(h('small',caption));
-     choices.append(b);
-    }
-    item.append(choices);
+   if(editable&&expanded===row.key){
+    const choices=mayManual?(row.choices?.length?row.choices.map(z=>({...score(zoneById(z.zoneId),row.stroke,row.kind),distance:z.distance})):allZones().map(z=>score(z,row.stroke,row.kind))):row.choices;
+    const nearest=choices.find(z=>z.zoneId!==row.zoneId&&z.distance!=null);
+    pickOptions(item,choices,missing?undefined:value.zoneId,z=>{
+     if(row.entry)row.entry.zoneId=z.zoneId;
+     else if(mayManual&&!row.checkId)fills.set(row.originalStroke,z.zoneId);
+     else if(z.zoneId===row.zoneId)draft.delete(row.checkId);
+     else draft.set(row.checkId,z);
+    },'Vilken zon låg bollen i?',z=>row.checkId&&z.zoneId===row.zoneId?'GPS-val':z===nearest?'Närmast alternativ':z.distance!=null?z.distance+' m från GPS':'');
    }
    treeBox.append(item);
+   if(row.stroke!=null)gap(row.entry?.afterStroke??row.originalStroke??row.stroke,row.entry?.id,rows[index+1],row.stroke+1);
   }
-  if(!tree.length)treeBox.append(h('p','Inga kopplade bollpositioner.','muted'));
+  if(!rows.length)treeBox.append(h('p','Inga kopplade bollpositioner.','muted'));
  }
  renderTree();
- review.append(h('p',s.strokes+' markörslag · '+s.checkins+' incheckningar'),h('p',s.skipped?'Saknade incheckningar: '+s.skipped:'Alla registreringar jämförda'));
+ review.append(h('p',s.strokes+' markörslag · '+s.checkins+' incheckningar'+(r.adjustment&&tree.some(x=>x.source==='manual-added')?' · '+tree.filter(x=>x.stroke!=null).length+' slag efter korrigering':'')),h('p',s.skipped?'Saknade incheckningar: '+s.skipped:'Alla registreringar jämförda'));
  if(s.ambiguous)review.append(h('p','Osäker koppling mellan slag och position. Tävlingsledning behöver granska.'));
  for(const flag of [...new Set(r.flags||[])])review.append(h('p',flag,'muted'));
  for(const item of (r.history||[]).filter(item=>item.hole==null||item.hole===group.hole))review.append(h('small',item.action==='adjustScore'?'Markören justerade '+item.previousScore+' → '+item.score+' p':item.reason||item.action));
@@ -92,8 +176,10 @@ function summary(box,r,target){
  if(mayApprove){
   approveButton=button('Godkänn '+computed()+' poäng för '+playerName(r),()=>{
    const value=computed(),changes=[...draft].map(([checkId,z])=>({checkId,zoneId:z.zoneId}));
-   if(confirm('Godkänn hål '+group.hole+' för '+playerName(r)+' ('+value+' p)?')){
-    if(changes.length)action('adjustScore',{changes,confirmPosition:true});else action('approve',{confirmPosition:true});
+   const manual=insertions.length||fills.size;
+   if(confirm('Godkänn hål '+group.hole+' för '+playerName(r)+' ('+value+' p)?'+(manual?' Du intygar de manuellt registrerade slagen.':''))){
+    if(manual)action('adjustScore',{changes,insertions:insertions.map(({afterStroke,zoneId})=>({afterStroke,zoneId})),fills:[...fills].map(([stroke,zoneId])=>({stroke,zoneId})),confirmPosition:true});
+    else if(changes.length)action('adjustScore',{changes,confirmPosition:true});else action('approve',{confirmPosition:true});
    }
   },'primary');
   review.append(approveButton);
