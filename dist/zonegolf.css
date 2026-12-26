@@ -33,3 +33,21 @@ body.zone-playing .round-exit{margin:4px 0 6px}
 @media(max-width:365px){body.zone-playing header .brand{font-size:13px}body.zone-playing header a{font-size:12px}}
 
 .score-adjust-form{padding:10px 0}.score-adjust-form input[type=number]{font-size:24px;font-weight:750}.review>.outline{margin:4px 0;width:100%}.review>.point-card{margin:7px 0 12px}.review>.point-card .big-number{font-size:clamp(36px,11vw,60px)}
+
+/* Compact, read-only score tree; choose a measured zone, never type points. */
+.score-tree{display:grid;gap:8px;margin:12px 0}
+.score-tree-item{background:#fff;border:1px solid #daddcf;border-radius:12px;padding:12px}
+.score-tree-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.score-tree-label,.score-tree-value{display:grid;gap:3px;min-width:0}
+.score-tree-label small{overflow-wrap:anywhere}
+.score-tree-value{text-align:right;justify-items:end;flex:none}
+.score-tree-value strong{font-size:21px;color:#103d31}
+.score-tree-value button{min-height:36px;font-size:12px;padding:5px 9px}
+.score-tree-best{color:#36734b;font-weight:800}
+.score-tree-original{font-size:12px;color:#8d3c25}
+.score-zone-question{font-weight:750;margin:12px 0 7px;font-size:14px}
+.score-zone-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.zone-choice{display:grid;gap:2px;text-align:left;min-width:0;padding:10px;font-size:13px;overflow-wrap:anywhere}
+.zone-choice span{font-size:20px;font-weight:800}
+.zone-choice small{font-size:11px}
+.zone-choice.selected{background:#d8ef95;border:1px solid #43855d}

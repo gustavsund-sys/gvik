@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
 function fixture(){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
@@ -22,7 +22,7 @@ test('all 36 holes in fourball: server verifies 3 strokes, caches rules, final l
   }
   if(hole<9)assert.equal(leaderboardRows(g).length,0);
  }
- assert.equal(moves,324);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);assert.equal(leaderboardRows(g)[0].score,2250);assert.equal(new Set(leaderboardRows(g)[0].partitions).size,32);assert.ok(leaderboardRows(g)[0].partitions.includes(boardPartition(calendarPeriods(g.completedAt).week,'Öppen','event','a')));
+ assert.equal(moves,324);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);assert.equal(leaderboardRows(g)[0].score,2500);assert.equal(new Set(leaderboardRows(g)[0].partitions).size,32);assert.ok(leaderboardRows(g)[0].partitions.includes(boardPartition(calendarPeriods(g.completedAt).week,'Öppen','event','a')));
  assert.equal(projection(g,'a',false,1).courseConfig,undefined);assert.equal(projection(g,'a').courseConfig.holes.length,9);assert.equal(cfg.version,1);
 });
 test('skipped GPS check does not increase official score; role data hidden before lock',()=>{
@@ -214,43 +214,64 @@ test('withdrawal on last hole does not erase finished scores of remaining player
  assert.equal(leaderboardRows(g).length,3);
 });
 
-test('ordinary marker may approve an adjusted score above or below GPS, with immutable audit and notice data',()=>{
+test('ordinary marker reviews the complete tree and only chooses configured zones',()=>{
  const {g,step}=fixture();
  step('a','tee',0);step('d','stroke');step('a','check',40);
  step('d','stroke');step('a','check',150);step('d','lockMarker');
- const h=g.players.a.holes[0];assert.equal(h.summary.best.points,375);
- const payload={markerTarget:'a',score:420,reason:'Felaktig GPS-mätning',confirmPosition:true};
+ const h=g.players.a.holes[0],tree=projection(g,'d').marker.scoreTree;
+ assert.equal(h.summary.best.points,375);
+ assert.deepEqual(tree.map(r=>r.points),[100,375]);
+ assert.deepEqual(tree[1].choices.map(z=>z.zoneId),['green','short',null]);
+ const payload={markerTarget:'a',changes:[{checkId:tree[1].checkId,zoneId:'short'}],confirmPosition:true};
  assert.equal(projection(g,'d').marker.canAdjust,true);
- assert.equal(projection(g,'d').marker.maxScore,500);
  assert.throws(()=>step('a','adjustScore',undefined,payload),/oberoende markör/);
  assert.throws(()=>step('b','adjustScore',undefined,payload),/oberoende markör/);
- assert.throws(()=>step('d','adjustScore',undefined,{...payload,score:501}),/giltig poäng/);
- assert.throws(()=>step('d','adjustScore',undefined,{...payload,score:1.2}),/giltig poäng/);
- assert.throws(()=>step('d','adjustScore',undefined,{...payload,reason:''}),/giltig poäng/);
- assert.throws(()=>step('d','adjustScore',undefined,{...payload,confirmPosition:false}),/giltig poäng/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,score:501}),/poängzoner/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,changes:[{checkId:'invented',zoneId:'short'}]}),/aktiv poängzon/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,changes:[...payload.changes,...payload.changes]}),/flera gånger/);
  step('d','adjustScore',undefined,payload);
- assert.equal(h.score,420);assert.equal(h.status,'corrected');assert.equal(h.manualAdjustment.original,375);
+ assert.equal(h.score,100);assert.equal(h.status,'corrected');assert.equal(h.manualAdjustment.original,375);
  assert.equal(h.summary.best.points,375);assert.equal(h.checks.at(-1).points,375);
- assert.equal(g.audit.at(-1).previousScore,375);assert.equal(g.audit.at(-1).score,420);
- assert.equal(projection(g,'a').mine.results[0].adjustment.score,420);
+ assert.equal(g.audit.at(-1).previousScore,375);assert.equal(g.audit.at(-1).score,100);
+ assert.equal(projection(g,'a').mine.results[0].adjustment.score,100);
  assert.equal(projection(g,'b').mine.results[0].adjustment,null);
- assert.throws(()=>step('d','adjustScore',undefined,{...payload,score:100}),/låsa/);
- // On advancement, the adjustment is still visible in the player's result history.
- for(const uid of ['b','c','d']){g.players[uid].holes[0].status='approved';g.players[uid].holes[0].score=0}
+ assert.throws(()=>step('d','adjustScore',undefined,payload),/låsa/);
  g.hole=2;assert.equal(projection(g,'a').mine.results[0].adjustment.original,375);
 });
-test('marker adjustment handles GPS discrepancy but needs locked records, observed stroke and confirmed handover',()=>{
+test('marker may raise the highest position, but cannot edit ambiguous or unlocked histories',()=>{
  const {g,step}=fixture();
  step('a','tee',0);step('a','check',150);
- assert.throws(()=>step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true}),/låsa/);
+ assert.throws(()=>step('d','adjustScore',undefined,{changes:[],confirmPosition:true}),/låsa/);
  step('d','lockMarker');
- assert.throws(()=>step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true}),/registrerat slag/);
- const second=fixture();second.step('a','tee',0);second.step('d','stroke');second.step('a','check',150);second.step('d','lockMarker');
+ assert.throws(()=>step('d','adjustScore',undefined,{changes:[],confirmPosition:true}),/registrerat slag/);
+ const second=fixture();second.step('a','tee',0);second.step('d','stroke');second.step('a','check',40);second.step('d','stroke');second.step('a','check',150);second.step('d','lockMarker');
  const h=second.g.players.a.holes[0];h.handover={to:'d',confirmed:false};
- assert.throws(()=>second.step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true}),/bekräfta hela hålet/);
+ const payload={changes:[{checkId:h.checks[1].id,zoneId:'green'}],confirmPosition:true};
+ assert.throws(()=>second.step('d','adjustScore',undefined,payload),/bekräfta hela hålet/);
  second.step('d','confirmHandover',undefined,{markerTarget:'a',confirmHistory:true});
- second.step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true});
- assert.equal(h.score,100);
+ second.step('d','adjustScore',undefined,payload);
+ assert.equal(h.score,500);
+});
+test('par scoring: regulation green is full value, earlier par 4/5 green earns 250 extra, late greens step down',()=>{
+ const {g}=fixture(),cfg=g.config,h=cfg.courses[COURSE].holes[0],green=h.zones[1],short=h.zones[0];
+ for(const [par,expected] of [[3,[500,375,250,150]],[4,[750,500,375,250]],[5,[750,750,500,375]]]){
+  h.par=par;
+  assert.deepEqual([1,2,3,4].map(n=>zoneScore(cfg,h,green,n).points),expected);
+  assert.equal(zoneScore(cfg,h,short,2).points,75);
+  assert.equal(maxHole(h,cfg),par===3?500:750);
+ }
+ assert.equal(maximum(cfg),4500);
+ assert.equal(zoneScore({...cfg,parScoring:false},h,green,2).points,375);
+ assert.deepEqual(cfg.courses[COURSE].holes.slice(6).map(h=>h.par),[4,4,3]);
+});
+test('par 5 early green is scored by independent stroke number and marker correction recalculates bonus',()=>{
+ const {g,step}=fixture();g.config.courses[COURSE].holes[0].par=5;
+ step('a','tee',0);step('d','stroke');step('a','check',40);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ const h=g.players.a.holes[0],tree=projection(g,'d').marker.scoreTree;
+ assert.equal(h.summary.best.points,750);assert.equal(tree[1].bonus,250);
+ assert.equal(tree[0].choices.find(z=>z.zoneId==='green').points,750);
+ step('d','adjustScore',undefined,{changes:[{checkId:tree[1].checkId,zoneId:'short'}],confirmPosition:true});
+ assert.equal(h.score,100);assert.equal(h.checks[2].bonus,250);
 });
 test('championship requires administrator for all manual score changes',()=>{
  const {g,step}=fixture();g.mode='championship';g.event.mode='championship';
