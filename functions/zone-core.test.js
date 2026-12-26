@@ -213,3 +213,52 @@ test('withdrawal on last hole does not erase finished scores of remaining player
  assert.equal(withdrawRound(g,'b',11000),false);
  assert.equal(leaderboardRows(g).length,3);
 });
+
+test('ordinary marker may approve an adjusted score above or below GPS, with immutable audit and notice data',()=>{
+ const {g,step}=fixture();
+ step('a','tee',0);step('d','stroke');step('a','check',40);
+ step('d','stroke');step('a','check',150);step('d','lockMarker');
+ const h=g.players.a.holes[0];assert.equal(h.summary.best.points,375);
+ const payload={markerTarget:'a',score:420,reason:'Felaktig GPS-mätning',confirmPosition:true};
+ assert.equal(projection(g,'d').marker.canAdjust,true);
+ assert.equal(projection(g,'d').marker.maxScore,500);
+ assert.throws(()=>step('a','adjustScore',undefined,payload),/oberoende markör/);
+ assert.throws(()=>step('b','adjustScore',undefined,payload),/oberoende markör/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,score:501}),/giltig poäng/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,score:1.2}),/giltig poäng/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,reason:''}),/giltig poäng/);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,confirmPosition:false}),/giltig poäng/);
+ step('d','adjustScore',undefined,payload);
+ assert.equal(h.score,420);assert.equal(h.status,'corrected');assert.equal(h.manualAdjustment.original,375);
+ assert.equal(h.summary.best.points,375);assert.equal(h.checks.at(-1).points,375);
+ assert.equal(g.audit.at(-1).previousScore,375);assert.equal(g.audit.at(-1).score,420);
+ assert.equal(projection(g,'a').mine.results[0].adjustment.score,420);
+ assert.equal(projection(g,'b').mine.results[0].adjustment,null);
+ assert.throws(()=>step('d','adjustScore',undefined,{...payload,score:100}),/låsa/);
+ // On advancement, the adjustment is still visible in the player's result history.
+ for(const uid of ['b','c','d']){g.players[uid].holes[0].status='approved';g.players[uid].holes[0].score=0}
+ g.hole=2;assert.equal(projection(g,'a').mine.results[0].adjustment.original,375);
+});
+test('marker adjustment handles GPS discrepancy but needs locked records, observed stroke and confirmed handover',()=>{
+ const {g,step}=fixture();
+ step('a','tee',0);step('a','check',150);
+ assert.throws(()=>step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true}),/låsa/);
+ step('d','lockMarker');
+ assert.throws(()=>step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true}),/registrerat slag/);
+ const second=fixture();second.step('a','tee',0);second.step('d','stroke');second.step('a','check',150);second.step('d','lockMarker');
+ const h=second.g.players.a.holes[0];h.handover={to:'d',confirmed:false};
+ assert.throws(()=>second.step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true}),/bekräfta hela hålet/);
+ second.step('d','confirmHandover',undefined,{markerTarget:'a',confirmHistory:true});
+ second.step('d','adjustScore',undefined,{score:100,reason:'GPS',confirmPosition:true});
+ assert.equal(h.score,100);
+});
+test('championship requires administrator for all manual score changes',()=>{
+ const {g,step}=fixture();g.mode='championship';g.event.mode='championship';
+ step('a','tee',0);step('d','stroke');step('a','check',150);step('d','lockMarker');
+ assert.equal(projection(g,'d').marker.canAdjust,false);
+ assert.throws(()=>step('d','adjustScore',undefined,{score:400,reason:'GPS',confirmPosition:true}),/mästerskap/);
+ assert.throws(()=>step('d','propose',undefined,{target:'a',score:400,reason:'GPS'}),/mästerskap/);
+ step('d','dispute',undefined,{target:'a',reason:'GPS'});
+ apply(g,'admin','adminResolve',{target:'a',hole:1,score:400,reason:'Kontrollerat'},100000,'admin1',true);
+ assert.equal(g.players.a.holes[0].score,400);
+});

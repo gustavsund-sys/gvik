@@ -31,3 +31,5 @@ body.zone-playing .round-exit{margin:4px 0 6px}
 .marker-notice button{min-height:36px;font-size:13px;padding:6px 10px}
 .marker-notice .marker-notice-actions{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:365px){body.zone-playing header .brand{font-size:13px}body.zone-playing header a{font-size:12px}}
+
+.score-adjust-form{padding:10px 0}.score-adjust-form input[type=number]{font-size:24px;font-weight:750}.review>.outline{margin:4px 0;width:100%}.review>.point-card{margin:7px 0 12px}.review>.point-card .big-number{font-size:clamp(36px,11vw,60px)}

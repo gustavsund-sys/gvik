@@ -332,11 +332,24 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
   requireThat(!h.handover||h.handover.confirmed,'Den nya markören måste först bekräfta hela hålet.');
   requireThat(data.confirmPosition===true,'Bekräfta bollens poänggivande position.');
   h.score=h.summary.best?.points||0;h.status='approved';h.verifiedBy=uid;h.verifiedAt=now;audit(g,uid,action,now,'',{target,score:h.score});maybeFinish(g,now);
+ }else if(action==='adjustScore'){
+  requireThat(g.mode==='competition','Vid mästerskap beslutar tävlingsledningen om poängändringar.','permission-denied');
+  const target=markerTarget(g,uid,data),h=own(g,target);
+  requireThat(h.playerLocked&&h.markerLocked&&['verify','dispute'].includes(h.status)&&h.summary,'Båda måste låsa innan markören kan ändra poängen.');
+  requireThat(!h.handover||h.handover.confirmed,'Den nya markören måste först bekräfta hela hålet.');
+  requireThat(h.strokes.some(x=>x.kind==='stroke'&&!x.voided),'Minst ett oberoende registrerat slag krävs.');
+  requireThat(int(data.score,0,maxHole(hole))&&str(data.reason,200)&&data.confirmPosition===true,'Ange giltig poäng, motivering och bekräfta bollpositionen.','invalid-argument');
+  const original=h.summary.best?.points||0;
+  h.manualAdjustment={original,score:data.score,reason:data.reason,by:uid,at:now};
+  h.score=data.score;h.status='corrected';h.verifiedBy=uid;h.verifiedAt=now;
+  audit(g,uid,action,now,data.reason,{target,previousScore:original,score:h.score});
+  maybeFinish(g,now);
  }else if(action==='dispute'||action==='propose'){
   const target=reviewTarget(g,uid,data),h=own(g,target);
   requireThat(h.playerLocked&&h.markerLocked&&['verify','dispute'].includes(h.status)&&str(data.reason,200),'Båda måste låsa först och ange en motivering.');
   h.status='dispute';
   if(action==='propose'){
+   requireThat(g.mode!=='championship','I mästerskap hanteras poängändringar av tävlingsledningen.','permission-denied');
    // Mutual correction cannot create upside: only a lower/equal score than the
    // unambiguously matched candidate. Ambiguous/high-score changes require admin.
    requireThat(!h.summary.ambiguous&&int(data.score,0,h.summary.best?.points||0),'Korrigeringen behöver bedömas av tävlingsledningen.');
@@ -345,6 +358,7 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
   }
   audit(g,uid,action,now,data.reason,{target});
  }else if(action==='acceptProposal'){
+  requireThat(g.mode!=='championship','I mästerskap hanteras poängändringar av tävlingsledningen.','permission-denied');
   const target=reviewTarget(g,uid,data),h=own(g,target);
   const proposal=h.proposals.find(p=>p.id===data.proposalId);
   requireThat(h.status==='dispute'&&proposal&&!proposal.superseded&&proposal.by!==uid&&(!h.handover||h.handover.confirmed)&&data.confirmPosition===true,'Båda måste godkänna samma förslag.');
@@ -372,9 +386,9 @@ export function projection(g,uid,admin=false,configVersion=null){
  }
  if(!g.config)return out;
  out.configVersion=g.config.version;if(configVersion!==g.config.version)out.courseConfig=g.config.courses[COURSE];out.maxAccuracy=g.config.maxAccuracy;
- const publicAudit=t=>g.audit.filter(a=>a.target===t&&['dispute','propose','acceptProposal','adminResolve'].includes(a.action)).map(a=>({action:a.action,reason:a.reason,at:a.at}));
- const ownView=member=>{const player=member.uid,h=g.players[player].holes[hole-1],locked=h.playerLocked&&h.markerLocked;return {uid:player,alias:member.alias,guest:!!member.guest,tee:teeKey(members.find(m=>m.uid===player)?.tee),preliminary:Math.max(0,...h.checks.map((x,i)=>points(g.config,x.base,i))),status:h.status,handover:h.handover||null,started:!!h.startedAt,locked:h.playerLocked,checks:h.checks.map(({seq,zone,base,stroke,points})=>({seq,zone,base,stroke:locked||g.mode==='training'?stroke:null,points:locked||g.mode==='training'?points:null})),summary:locked?(h.summary??null):null,flags:locked?h.flags:[],proposals:locked?h.proposals.filter(p=>!p.superseded):[],history:locked?publicAudit(player):[],total:g.players[player].holes.reduce((s,x)=>s+(finalStatus(x.status)?x.score||0:0),0),results:g.players[player].holes.map((x,i)=>({hole:i+1,status:x.status,score:finalStatus(x.status)?x.score:null}))}};
- const markView=member=>{const target=member.uid,marked=g.players[target].holes[hole-1],both=marked.markerLocked&&marked.playerLocked;return {guest:!!member.guest,uid:target,tee:teeKey(members.find(m=>m.uid===target)?.tee),alias:g.members.find(m=>m.uid===target).alias,started:!!marked.startedAt,locked:marked.markerLocked,status:both?marked.status:marked.startedAt?'active':'not-started',handover:marked.handover||null,strokes:marked.strokes.map(({id,seq,kind,voided,at})=>({id,seq,kind,voided,protected:!!marked.handover&&at<=marked.handover.at})),summary:both?(marked.summary??null):null,bestPosition:both&&marked.summary?.best?(()=>{const p=marked.checks.find(c=>c.id===marked.summary.best.checkId);return p&&Number.isFinite(p.lat)?{lat:p.lat,lon:p.lon,accuracy:p.accuracy}:null})():null,flags:both?marked.flags:[],proposals:both?marked.proposals.filter(p=>!p.superseded):[],history:both?publicAudit(target):[]}};
+ const publicAudit=t=>g.audit.filter(a=>a.target===t&&['dispute','propose','acceptProposal','adminResolve','adjustScore'].includes(a.action)).map(a=>({action:a.action,reason:a.reason,at:a.at,hole:a.resultHole||a.hole,previousScore:a.previousScore??null,score:a.score??null}));
+ const ownView=member=>{const player=member.uid,h=g.players[player].holes[hole-1],locked=h.playerLocked&&h.markerLocked;return {uid:player,alias:member.alias,guest:!!member.guest,tee:teeKey(members.find(m=>m.uid===player)?.tee),preliminary:Math.max(0,...h.checks.map((x,i)=>points(g.config,x.base,i))),status:h.status,handover:h.handover||null,started:!!h.startedAt,locked:h.playerLocked,checks:h.checks.map(({seq,zone,base,stroke,points})=>({seq,zone,base,stroke:locked||g.mode==='training'?stroke:null,points:locked||g.mode==='training'?points:null})),summary:locked?(h.summary??null):null,flags:locked?h.flags:[],proposals:locked?h.proposals.filter(p=>!p.superseded):[],history:locked?publicAudit(player):[],total:g.players[player].holes.reduce((s,x)=>s+(finalStatus(x.status)?x.score||0:0),0),results:g.players[player].holes.map((x,i)=>({hole:i+1,status:x.status,score:finalStatus(x.status)?x.score:null,adjustment:x.manualAdjustment?{original:x.manualAdjustment.original,score:x.manualAdjustment.score,reason:x.manualAdjustment.reason,at:x.manualAdjustment.at}:null}))}};
+ const markView=member=>{const target=member.uid,marked=g.players[target].holes[hole-1],both=marked.markerLocked&&marked.playerLocked;return {guest:!!member.guest,uid:target,tee:teeKey(members.find(m=>m.uid===target)?.tee),alias:g.members.find(m=>m.uid===target).alias,started:!!marked.startedAt,locked:marked.markerLocked,status:both?marked.status:marked.startedAt?'active':'not-started',handover:marked.handover||null,maxScore:maxHole(g.config.courses[COURSE].holes[hole-1]),canAdjust:g.mode==='competition'&&both&&['verify','dispute'].includes(marked.status)&&marked.strokes.some(x=>x.kind==='stroke'&&!x.voided)&&(!marked.handover||marked.handover.confirmed),adjustment:both&&marked.manualAdjustment?{original:marked.manualAdjustment.original,score:marked.manualAdjustment.score,reason:marked.manualAdjustment.reason,at:marked.manualAdjustment.at}:null,strokes:marked.strokes.map(({id,seq,kind,voided,at})=>({id,seq,kind,voided,protected:!!marked.handover&&at<=marked.handover.at})),summary:both?(marked.summary??null):null,bestPosition:both&&marked.summary?.best?(()=>{const p=marked.checks.find(c=>c.id===marked.summary.best.checkId);return p&&Number.isFinite(p.lat)?{lat:p.lat,lon:p.lon,accuracy:p.accuracy}:null})():null,flags:both?marked.flags:[],proposals:both?marked.proposals.filter(p=>!p.superseded):[],history:both?publicAudit(target):[]}};
  out.controlled=members.filter(m=>g.players[m.uid]&&controller(m)===uid&&(out.state!=='active'||!withdrawn(g,m.uid))).map(ownView);
  out.marking=out.state==='active'?activeMembers(g).filter(m=>markerAccount(g,m.uid)===uid&&controller(m)!==uid).map(markView):[];
  out.mine=out.controlled[0]||null;out.marker=out.marking[0]||null;
