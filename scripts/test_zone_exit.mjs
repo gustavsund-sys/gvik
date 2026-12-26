@@ -6,7 +6,7 @@ const page=read('dist/zone-page.js'),html=read('dist/zonegolf.html'),server=read
 assert.ok(html.indexOf('id="round-exit"')<html.indexOf('id="play"'),'exit available on all tabs');
 assert.ok(html.includes('id="round-exit-button"'));
 assert.match(page,/\['complete','expired','abandoned'\]\.includes\(group.state\)/);
-assert.match(server,/if\(op==='withdraw'\)\{\s*if\(!withdrawRound/);
+assert.match(server,/if\(op==='withdraw'\)\{\s*const exit=exitRound/);
 assert.ok(server.indexOf("if(op==='withdraw')")<server.indexOf("d.hole===g.hole"));
 assert.match(apiSource,/measureGps\(\{maxAccuracy,onProgress,signal\}\)/);
 const notices=[],calls=[],confirmations=[],requests=[];

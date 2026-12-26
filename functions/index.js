@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash,randomUUID} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,hasActiveRound,withdrawRound,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,startGroup,hasActiveRound,exitRound,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 import {socialService} from './zone-social.js';
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
@@ -37,7 +37,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -64,7 +64,7 @@ async function operation(req){
  if(op==='adminInspect'){
   auth(req,true);requireThat(validCode(d.code),'Ogiltig gruppkod.','invalid-argument');const g=(await groups.doc(d.code).get()).data();requireThat(g,'Gruppen finns inte.','not-found');return g;
  }
- const admin=op==='adminStart'||op==='adminResolve';
+ const admin=op==='adminStart'||op==='adminResolve'||op==='adminApproveMarker';
  const uid=auth(req,admin);
  if(social.ops.has(op))return social.handle(uid,d,now);
  if(op==='resume'){
@@ -117,7 +117,13 @@ async function operation(req){
   // Withdrawal is idempotent by player/account, not by a pending GPS receipt.
   // It is intentionally not tied to the currently displayed hole.
   if(op==='withdraw'){
-   if(!withdrawRound(g,uid,now))return projection(g,uid,false,d.configVersion);
+   const exit=exitRound(g,uid,now);
+   if(!exit.changed)return projection(g,uid,false,d.configVersion);
+   // A previous group may be retried after a network interruption; never
+   // delete an attempt that belongs to a newer group.
+   const refs=exit.released.map(id=>attempts.doc(key(g.eventId,id)));
+   const snaps=await Promise.all(refs.map(r=>tx.get(r)));
+   snaps.forEach((s,i)=>{if(s.exists&&s.data().code===g.code)tx.delete(refs[i])});
    g.retentionAt=now;tx.set(ref,g);if(g.state==='complete')writeBoard(tx,g);
    return projection(g,uid,false,d.configVersion);
   }
@@ -144,7 +150,7 @@ async function operation(req){
    if(g.mode!=='training'){
     const registered=g.members.filter(m=>!m.guest),refs=registered.map(m=>attempts.doc(key(g.eventId,m.uid))),snaps=await Promise.all(refs.map(r=>tx.get(r)));
     requireThat(snaps.every(s=>!s.exists),'En spelare har redan påbörjat den här tävlingen.');
-    // One irreversible attempt per event/UID, created atomically with the round.
+    // One attempt per event/UID. Only a discarded ordinary competition releases it.
     refs.forEach((r,i)=>tx.create(r,{code:g.code,uid:registered[i].uid,eventId:g.eventId,at:now}));
    }
    const order=admin&&Array.isArray(d.order)?d.order:shuffle(g.members.map(m=>m.uid));startGroup(g,c,event,order,now);

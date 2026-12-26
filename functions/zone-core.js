@@ -127,7 +127,7 @@ export function joinGroup(g,uid,alias,tee='senior'){
  g.members.push({uid,alias:alias.trim(),tee});
 }
 export const controller=m=>m?.controller||m?.uid;
-export const markerAccount=(g,target)=>g.markerByTarget?g.markerByTarget[target]:Object.keys(g.markers||{}).find(k=>g.markers[k]===target);
+export const markerAccount=(g,target)=>g.pendingMarkers?.[target]?null:g.markerByTarget?g.markerByTarget[target]:Object.keys(g.markers||{}).find(k=>g.markers[k]===target);
 export const withdrawn=(g,uid)=>Object.hasOwn(g.withdrawals||{},uid);
 export const activeMembers=g=>g.members.filter(m=>!withdrawn(g,m.uid));
 export const hasActiveRound=(g,uid)=>!!g&&['lobby','active'].includes(g.state)&&!withdrawn(g,uid);
@@ -190,9 +190,22 @@ function maybeFinish(g,now){
  if(g.hole<9){g.hole++;return}
  g.state='complete';g.completedAt=now;
 }
-// A withdrawal is final and never deletes the attempt, previous scoring events
-// or other players. If a departing controller was an independent marker, only
-// future/unstarted holes may be reassigned without a review.
+// A converted round never produces official rankings. Keep the remaining
+// players' approved holes, and finish the open hole using training scoring.
+function convertToTraining(g,now){
+ g.convertedFromCompetition={eventId:g.eventId,at:now};
+ g.mode='training';g.markers={};g.markerByTarget={};g.pendingMarkers={};
+ for(const m of activeMembers(g)){
+  const h=g.players[m.uid].holes[g.hole-1];
+  if(finalStatus(h.status))continue;
+  h.checks.forEach((c,i)=>{c.stroke=i;c.multiplier=i?g.config.multipliers[Math.min(i,6)]:0;c.points=i?points(g.config,c.base,i):0});
+  delete h.handover;delete h.summary;h.proposals=[];h.markerLocked=false;
+  if(h.playerLocked){h.status='approved';h.score=Math.max(0,...h.checks.map(c=>c.points||0))}
+  else h.status=h.startedAt?'active':'not-started';
+ }
+}
+// Only the withdrawing controller's own players are struck. Other players'
+// marker records (including those made by the departing account) are retained.
 export function withdrawRound(g,uid,now){
  requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
  if(g.state!=='active'||withdrawn(g,uid))return false;
@@ -201,28 +214,63 @@ export function withdrawRound(g,uid,now){
  g.withdrawals??={};
  for(const m of leaving)g.withdrawals[m.uid]={by:uid,at:now,hole:g.hole};
  const remaining=activeMembers(g),accounts=[...new Set(remaining.map(controller))];
- if(!remaining.length||(g.mode!=='training'&&accounts.length<2)){
+ if(!remaining.length||(g.mode==='championship'&&accounts.length<2)){
   g.state='abandoned';g.abandonedAt=now;g.abandonedReason=remaining.length?'insufficient-markers':'all-withdrawn';
+ }else if(g.mode==='competition'&&accounts.length<2){
+  convertToTraining(g,now);
  }else if(g.mode!=='training'){
   const assignments={},load=Object.fromEntries(accounts.map(a=>[a,0]));
-  for(const m of remaining){const previous=markerAccount(g,m.uid);if(accounts.includes(previous)&&previous!==controller(m)){assignments[m.uid]=previous;load[previous]++}}
+  const pending=g.pendingMarkers||{},nextPending={};
+  for(const m of remaining){
+   const previous=pending[m.uid]||markerAccount(g,m.uid);
+   if(accounts.includes(previous)&&previous!==controller(m)){assignments[m.uid]=previous;load[previous]++;if(pending[m.uid])nextPending[m.uid]=previous}
+  }
   for(const m of remaining){
    if(assignments[m.uid])continue;
-   const previous=markerAccount(g,m.uid),next=accounts.filter(a=>a!==controller(m)).sort((a,b)=>load[a]-load[b])[0];
+   const previous=pending[m.uid]||markerAccount(g,m.uid),next=accounts.filter(a=>a!==controller(m)).sort((a,b)=>load[a]-load[b])[0];
    assignments[m.uid]=next;load[next]++;
    const h=g.players[m.uid].holes[g.hole-1];
-   if(h.startedAt&&!finalStatus(h.status)){
-    // No new marker may certify a partially observed hole. Keep evidence for
-    // competition administration; reject rather than fabricate verification.
-    h.status='rejected';h.score=0;h.playerLocked=true;h.markerLocked=true;h.flags.push('Markören lämnade gruppen – hålet behöver granskas');
+   if(g.mode==='championship'){
+    nextPending[m.uid]=next;
+    if(h.startedAt&&!finalStatus(h.status)){
+     h.status='rejected';h.score=0;h.playerLocked=true;h.markerLocked=true;h.flags.push('Markören lämnade gruppen – hålet behöver granskas');
+    }
+   }else if(h.startedAt&&!finalStatus(h.status)){
+    // No implicit approval on handover. New marker must attest to the whole
+    // recorded hole, and cannot erase the departing marker's strokes.
+    h.handover={from:previous||null,to:next,at:now,confirmed:false};
+    for(const proposal of h.proposals)proposal.superseded=true;
    }
    (g.markerChanges??=[]).push({target:m.uid,from:previous||null,to:next,at:now,hole:g.hole,by:uid});
   }
-  g.markerByTarget=assignments;
+  g.markerByTarget=assignments;g.pendingMarkers=nextPending;
  }
  if(g.owner===uid&&remaining.length)g.owner=controller(remaining[0]);
  if(g.state==='active')maybeFinish(g,now);
  g.updatedAt=now;return true;
+}
+// Release only attempts tied to this group; callers check ownership in the
+// same transaction. Old abandoned competition rounds can also be discarded.
+export function exitRound(g,uid,now){
+ requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
+ const discardable=g.mode==='competition'||!!g.convertedFromCompetition;
+ const changed=withdrawRound(g,uid,now);
+ if(!discardable)return {changed,released:[]};
+ const canDiscard=withdrawn(g,uid)||g.state==='abandoned';
+ if(!canDiscard)return {changed,released:[]};
+ const targets=g.members.filter(m=>(m.uid===uid||controller(m)===uid)&&(withdrawn(g,m.uid)||g.state==='abandoned')&&!g.withdrawals?.[m.uid]?.discardedAt);
+ if(!targets.length)return {changed,released:[]};
+ g.withdrawals??={};
+ const ids=new Set(targets.map(m=>m.uid));
+ for(const m of targets){
+  g.withdrawals[m.uid]={...g.withdrawals[m.uid],by:g.withdrawals[m.uid]?.by||uid,at:g.withdrawals[m.uid]?.at||now,hole:g.withdrawals[m.uid]?.hole||g.hole,discardedAt:now};
+  delete g.players[m.uid];
+ }
+ g.audit=(g.audit||[]).filter(a=>!ids.has(a.target));
+ g.updatedAt=now;
+ const released=targets.filter(m=>!m.guest).map(m=>m.uid);
+ if(g.convertedFromCompetition)for(const m of activeMembers(g))if(!m.guest&&!released.includes(m.uid))released.push(m.uid);
+ return {changed:true,released};
 }
 function audit(g,uid,action,now,reason='',details={}){g.audit.push({uid,action,at:now,hole:g.hole,reason,...details});requireThat(g.audit.length<=400,'För många administrativa ändringar.')}
 export function apply(g,uid,action,data,now,requestId,admin=false){
@@ -230,7 +278,13 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
  if(!admin)requireThat(!withdrawn(g,uid),'Du har avslutat spelet.','permission-denied');
  const config=g.config,hole=config?.courses[COURSE].holes[g.hole-1];
  const mark=g.mode!=='training';
- if(action==='tee'){
+ if(action==='adminApproveMarker'){
+  requireThat(admin&&g.mode==='championship'&&g.state==='active','Endast tävlingsledningen.','permission-denied');
+  const target=data.target,next=g.pendingMarkers?.[target];
+  requireThat(next&&activeMembers(g).some(m=>m.uid===target&&controller(m)!==next)&&activeMembers(g).some(m=>controller(m)===next),'Inget giltigt markörbyte väntar.');
+  requireThat(str(data.reason,200),'Ange en motivering.');
+  delete g.pendingMarkers[target];audit(g,uid,action,now,data.reason,{target,marker:next});
+ }else if(action==='tee'){
   const player=playerTarget(g,uid,data),h=own(g,player);requireThat(h.status==='not-started','Hålet är redan startat.');
   const p=position(data.position,config,now),tee=g.members.find(m=>m.uid===player)?.tee??'senior',start=teeFor(hole,tee);requireThat(start&&distance(p,start)<=start.radius,'Du är utanför '+TEE_NAMES[tee]+'området.');
   h.startedAt=now;h.status='active';h.checks.push({...p,id:requestId,seq:1,stroke:0,zone:null,base:0,multiplier:0,points:0});
@@ -258,6 +312,7 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
   const target=markerTarget(g,uid,data),h=own(g,target);
   requireThat(!h.markerLocked&&str(data.reason,200),'Ange en motivering före låsning.');
   const stroke=h.strokes.find(x=>x.id===data.strokeId);requireThat(stroke&&!stroke.voided,'Slaget finns inte.');
+  requireThat(!h.handover||stroke.at>h.handover.at,'Tidigare markörs slag får inte ändras efter ett markörbyte.');
   stroke.voided=true;stroke.correction={id:requestId,at:now,by:uid,reason:data.reason};
   audit(g,uid,action,now,data.reason,{target,strokeId:stroke.id});
  }else if(action==='lockPlayer'){
@@ -268,8 +323,13 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
   const target=markerTarget(g,uid,data),h=own(g,target);
   requireThat(h.startedAt&&!h.markerLocked,'Markörens registrering är redan låst.');
   h.markerLocked=true;result(g,h);
+ }else if(action==='confirmHandover'){
+  const target=markerTarget(g,uid,data),h=own(g,target);
+  requireThat(h.handover?.to===uid&&!finalStatus(h.status)&&h.playerLocked&&h.markerLocked&&data.confirmHistory===true,'Bekräfta hela hålets tidigare registreringar efter att båda låst.');
+  h.handover.confirmed=true;h.handover.confirmedAt=now;audit(g,uid,action,now,'',{target});
  }else if(action==='approve'){
   const target=markerTarget(g,uid,data),h=own(g,target);requireThat(h.status==='verify','Resultatet måste utredas först.');
+  requireThat(!h.handover||h.handover.confirmed,'Den nya markören måste först bekräfta hela hålet.');
   requireThat(data.confirmPosition===true,'Bekräfta bollens poänggivande position.');
   h.score=h.summary.best?.points||0;h.status='approved';h.verifiedBy=uid;h.verifiedAt=now;audit(g,uid,action,now,'',{target,score:h.score});maybeFinish(g,now);
  }else if(action==='dispute'||action==='propose'){
@@ -287,7 +347,7 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
  }else if(action==='acceptProposal'){
   const target=reviewTarget(g,uid,data),h=own(g,target);
   const proposal=h.proposals.find(p=>p.id===data.proposalId);
-  requireThat(h.status==='dispute'&&proposal&&proposal.by!==uid&&data.confirmPosition===true,'Båda måste godkänna samma förslag.');
+  requireThat(h.status==='dispute'&&proposal&&!proposal.superseded&&proposal.by!==uid&&(!h.handover||h.handover.confirmed)&&data.confirmPosition===true,'Båda måste godkänna samma förslag.');
   proposal.acceptedBy=uid;h.score=proposal.score;h.status='approved';h.verifiedAt=now;h.verifiedBy=markerAccount(g,target);audit(g,uid,action,now,proposal.reason,{target,score:h.score});maybeFinish(g,now);
  }else if(action==='adminResolve'){
   requireThat(admin,'Endast tävlingsledning.','permission-denied');
@@ -304,16 +364,16 @@ export function projection(g,uid,admin=false,configVersion=null){
  if(admin)return clone(g);
  requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
  const {code,mode,state,hole,maximum,event,members,owner}=g;
- const viewerWithdrawn=withdrawn(g,uid);const out={code,mode,state:viewerWithdrawn?'abandoned':state,groupState:state,withdrawn:viewerWithdrawn,abandonedReason:g.abandonedReason||null,hole,maximum,courseId:event?.course||COURSE,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias,tee:teeKey(m.tee),guest:!!m.guest,controller:controller(m),withdrawn:withdrawn(g,m.uid)})),host:owner===uid};
+ const viewerWithdrawn=withdrawn(g,uid);const out={code,mode,discarded:!!g.withdrawals?.[uid]?.discardedAt,canDiscard:(mode==='competition'||!!g.convertedFromCompetition)&&(viewerWithdrawn||state==='abandoned')&&!g.withdrawals?.[uid]?.discardedAt,convertedFromCompetition:!!g.convertedFromCompetition,pendingMarkerTargets:Object.keys(g.pendingMarkers||{}),state:viewerWithdrawn?'abandoned':state,groupState:state,withdrawn:viewerWithdrawn,abandonedReason:g.abandonedReason||null,hole,maximum,courseId:event?.course||COURSE,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias,tee:teeKey(m.tee),guest:!!m.guest,controller:controller(m),withdrawn:withdrawn(g,m.uid),discarded:!!g.withdrawals?.[m.uid]?.discardedAt})),host:owner===uid};
  if(!g.config)return out;
  out.configVersion=g.config.version;if(configVersion!==g.config.version)out.courseConfig=g.config.courses[COURSE];out.maxAccuracy=g.config.maxAccuracy;
  const publicAudit=t=>g.audit.filter(a=>a.target===t&&['dispute','propose','acceptProposal','adminResolve'].includes(a.action)).map(a=>({action:a.action,reason:a.reason,at:a.at}));
- const ownView=member=>{const player=member.uid,h=g.players[player].holes[hole-1],locked=h.playerLocked&&h.markerLocked;return {uid:player,alias:member.alias,guest:!!member.guest,tee:teeKey(members.find(m=>m.uid===player)?.tee),preliminary:Math.max(0,...h.checks.map((x,i)=>points(g.config,x.base,i))),status:h.status,started:!!h.startedAt,locked:h.playerLocked,checks:h.checks.map(({seq,zone,base,stroke,points})=>({seq,zone,base,stroke:locked||g.mode==='training'?stroke:null,points:locked||g.mode==='training'?points:null})),summary:locked?(h.summary??null):null,flags:locked?h.flags:[],proposals:locked?h.proposals:[],history:locked?publicAudit(player):[],total:g.players[player].holes.reduce((s,x)=>s+(finalStatus(x.status)?x.score||0:0),0),results:g.players[player].holes.map((x,i)=>({hole:i+1,status:x.status,score:finalStatus(x.status)?x.score:null}))}};
- const markView=member=>{const target=member.uid,marked=g.players[target].holes[hole-1],both=marked.markerLocked&&marked.playerLocked;return {guest:!!member.guest,uid:target,tee:teeKey(members.find(m=>m.uid===target)?.tee),alias:g.members.find(m=>m.uid===target).alias,started:!!marked.startedAt,locked:marked.markerLocked,status:both?marked.status:marked.startedAt?'active':'not-started',strokes:marked.strokes.map(({id,seq,kind,voided})=>({id,seq,kind,voided})),summary:both?(marked.summary??null):null,bestPosition:both&&marked.summary?.best?(()=>{const p=marked.checks.find(c=>c.id===marked.summary.best.checkId);return p&&Number.isFinite(p.lat)?{lat:p.lat,lon:p.lon,accuracy:p.accuracy}:null})():null,flags:both?marked.flags:[],proposals:both?marked.proposals:[],history:both?publicAudit(target):[]}};
- out.controlled=members.filter(m=>controller(m)===uid&&(out.state!=='active'||!withdrawn(g,m.uid))).map(ownView);
+ const ownView=member=>{const player=member.uid,h=g.players[player].holes[hole-1],locked=h.playerLocked&&h.markerLocked;return {uid:player,alias:member.alias,guest:!!member.guest,tee:teeKey(members.find(m=>m.uid===player)?.tee),preliminary:Math.max(0,...h.checks.map((x,i)=>points(g.config,x.base,i))),status:h.status,handover:h.handover||null,started:!!h.startedAt,locked:h.playerLocked,checks:h.checks.map(({seq,zone,base,stroke,points})=>({seq,zone,base,stroke:locked||g.mode==='training'?stroke:null,points:locked||g.mode==='training'?points:null})),summary:locked?(h.summary??null):null,flags:locked?h.flags:[],proposals:locked?h.proposals.filter(p=>!p.superseded):[],history:locked?publicAudit(player):[],total:g.players[player].holes.reduce((s,x)=>s+(finalStatus(x.status)?x.score||0:0),0),results:g.players[player].holes.map((x,i)=>({hole:i+1,status:x.status,score:finalStatus(x.status)?x.score:null}))}};
+ const markView=member=>{const target=member.uid,marked=g.players[target].holes[hole-1],both=marked.markerLocked&&marked.playerLocked;return {guest:!!member.guest,uid:target,tee:teeKey(members.find(m=>m.uid===target)?.tee),alias:g.members.find(m=>m.uid===target).alias,started:!!marked.startedAt,locked:marked.markerLocked,status:both?marked.status:marked.startedAt?'active':'not-started',handover:marked.handover||null,strokes:marked.strokes.map(({id,seq,kind,voided,at})=>({id,seq,kind,voided,protected:!!marked.handover&&at<=marked.handover.at})),summary:both?(marked.summary??null):null,bestPosition:both&&marked.summary?.best?(()=>{const p=marked.checks.find(c=>c.id===marked.summary.best.checkId);return p&&Number.isFinite(p.lat)?{lat:p.lat,lon:p.lon,accuracy:p.accuracy}:null})():null,flags:both?marked.flags:[],proposals:both?marked.proposals.filter(p=>!p.superseded):[],history:both?publicAudit(target):[]}};
+ out.controlled=members.filter(m=>g.players[m.uid]&&controller(m)===uid&&(out.state!=='active'||!withdrawn(g,m.uid))).map(ownView);
  out.marking=out.state==='active'?activeMembers(g).filter(m=>markerAccount(g,m.uid)===uid&&controller(m)!==uid).map(markView):[];
  out.mine=out.controlled[0]||null;out.marker=out.marking[0]||null;
- if(!out.mine){const member=members.find(m=>m.uid===uid);out.spectator=member?ownView(member):null;}
+ if(!out.mine){const member=members.find(m=>m.uid===uid);out.spectator=member&&g.players[member.uid]?ownView(member):null;}
  return out;
 }
 export function calendarPeriods(now){
