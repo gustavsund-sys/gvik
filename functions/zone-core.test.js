@@ -74,3 +74,24 @@ test('ZoneGolf uses the saved golf profile name only',async()=>{
  assert.equal(profilePlayerName({name:' Gustav ',displayName:'Annat'}),'Gustav');
  for(const profile of [null,{}, {name:'  '},{name:123},{name:'x'.repeat(25)},{displayName:'Inte en golfprofil'}])assert.throws(()=>profilePlayerName(profile),/golfprofilen/);
 });
+
+test('individual tees: only configured and event-allowed tees, locked GPS start and marker projection',()=>{
+ const raw=clone(DEFAULT_CONFIG);raw.enabled=true;
+ raw.courses[COURSE].holes.forEach(h=>{h.tee={lat:0,lon:0,radius:8};h.knatteTee={lat:40/111195,lon:0,radius:8};h.zones=[{id:'green',name:'Green',lat:150/111195,lon:0,radius:15,points:500,color:'#ae8de4',active:true,terminal:true,type:'green'}]});
+ raw.competitions=[{id:'event',name:'Event',mode:'competition',className:'Öppen',active:true,allowPair:true,start:1,end:9999999999,allowedTees:['senior','knatte']}];
+ const cfg=cleanConfig(raw,1),event=cfg.competitions[0];
+ assert.deepEqual(event.allowedTees,['senior','knatte']);
+ const incomplete=clone(raw);delete incomplete.courses[COURSE].holes[0].knatteTee;
+ assert.throws(()=>cleanConfig(incomplete,2),/alla nio hål/);
+ const g=newGroup('TEST','a','A','competition','event',1000,'senior');joinGroup(g,'b','B','knatte');
+ assert.throws(()=>startGroup(clone(g),cfg,{...event,allowedTees:['senior']},['a','b'],2000),/inte tillåten/);
+ startGroup(g,cfg,event,['a','b'],2000);
+ assert.equal(projection(g,'a').mine.tee,'senior');assert.equal(projection(g,'a').marker.tee,'knatte');
+ assert.equal(projection(g,'b').mine.tee,'knatte');
+ assert.throws(()=>apply(g,'b','tee',{tee:'senior',position:pos(0,3000)},3000,'x'),/Knattetee/);
+ assert.throws(()=>apply(g,'a','tee',{tee:'knatte',position:pos(40,3000)},3000,'x'),/Seniortee/);
+ apply(g,'a','tee',{position:pos(0,3000)},3000,'a1');
+ apply(g,'b','tee',{position:pos(40,3000)},3000,'b1');
+ assert.equal(g.players.a.holes[0].startedAt,3000);assert.equal(g.players.b.holes[0].startedAt,3000);
+ const old=clone(g);delete old.members[0].tee;assert.equal(projection(old,'a').mine.tee,'senior');
+});

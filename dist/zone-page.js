@@ -46,9 +46,23 @@ function initCourses(){
  chooseCourse(event?.course||params.get('course'),event?.id);
  if(requested&&!event)notice('Tävlingen är inte längre öppen. Välj en annan aktiv tävling.');
 }
+const teeName=tee=>tee==='knatte'?'Knattetee':'Seniortee';
+let preferredTee='senior';
+function syncTeeOptions(event){
+ const tees=venueFor(selectedCourse)?.tees||['senior'];
+ const restricted=$('mode').value==='training'?tees:tees.filter(t=>(event?.allowedTees||['senior']).includes(t));
+ for(const [id,allowed] of [['create-tee',restricted],['join-tee',tees]]){
+  const sel=$(id);if(!sel)continue;
+  const previous=sel.value;
+  options(sel,allowed.map(t=>[t,teeName(t)]));
+  sel.value=allowed.includes(previous)?previous:allowed.includes(preferredTee)?preferredTee:allowed[0]||'';
+  sel.disabled=allowed.length===0;
+ }
+}
 function syncEventSelection(){
  const mode=$('mode').value,event=courseEvents().find(e=>e.id===$('event').value);
- $('create').disabled=!selectedCourse||!profileName||(mode!=='training'&&!event);$('join').disabled=!selectedCourse||!profileName;
+ syncTeeOptions(event);
+ $('create').disabled=!selectedCourse||!profileName||(mode!=='training'&&!event)||!$('create-tee')?.value;$('join').disabled=!selectedCourse||!profileName;
  $('chosen-event').hidden=mode==='training'||!event;
  $('chosen-event').textContent=event?'Vald '+(mode==='championship'?'mästerskapstävling: ':'tävling: ')+event.name:'';
  for(const b of document.querySelectorAll('[data-event-choice]')){
@@ -131,9 +145,9 @@ function summary(box,r,target){
 let currentMap=null,mapContainer=null,mapData=null;
 function postMap(){if(currentMap&&mapData)currentMap.contentWindow.postMessage({type:'zone-map-set',...mapData},location.origin)}
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===currentMap?.contentWindow&&e.data?.type==='zone-map-ready')postMap()});
-function mapCard(box,course,point=null){
+function mapCard(box,course,point=null,tee='senior'){
  if(!course)return;
- const holder=$('map-holder');mapData={hole:course.number,zones:course.zones,tee:course.tee,point};
+ const holder=$('map-holder');mapData={hole:course.number,zones:course.zones,tee:tee==='knatte'?course.knatteTee:course.tee,teeLabel:teeName(tee),point};
  const toggle=button(currentMap&&!holder.hidden?'Dölj kartan':'Visa målzoner på kartan',()=>{
    if(!currentMap){currentMap=h('iframe',null,'map-frame');currentMap.title='ZoneGolf karta';currentMap.src='./?course='+encodeURIComponent(group.courseId||selectedCourse)+'&zone-map=1&zone-play=1';currentMap.onload=postMap;holder.append(currentMap);holder.hidden=false}
    else holder.hidden=!holder.hidden;
@@ -155,7 +169,7 @@ function render(){
  if(group.state==='lobby'){
   card.append(h('h2','Spelgrupp'),h('p','Dela gruppkoden med medspelarna.','muted'),h('p',group.code,'group-code'),button('Kopiera inbjudningslänk',async()=>{const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);try{await navigator.clipboard.writeText(u.href);notice('Inbjudningslänk kopierad.')}catch{notice('Gruppkod: '+group.code)}},'secondary'));
   const qr=button('Visa QR-kod',async()=>{try{const {default:toDataURL}=await import('./zone-qr.js?v=1');const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);const img=h('img',null,'qr');img.alt='QR-kod för spelgruppen';img.src=await toDataURL(u.href);qr.replaceWith(img)}catch{notice('QR-koden kunde inte visas. Använd gruppkoden.')}},'outline');card.append(qr);
-  for(const p of group.members)card.append(h('div',p.alias,'list-row'));
+  for(const p of group.members)card.append(h('div',p.alias+' · '+teeName(p.tee),'list-row'));
   if(group.host&&group.mode!=='championship')card.append(button('Starta rundan',()=>action('start')));
   if(group.mode==='championship')card.append(h('p','Mästerskapet skapas och administreras av golfklubben. Klubben tilldelar markörerna och startar spelet.'));
   card.append(button('Uppdatera spelgruppen',()=>refresh(),'outline'));card.append(button('Lämna spelgruppen',()=>action('leave'),'outline'));return
@@ -171,7 +185,7 @@ function render(){
  const progress=h('div',null,'progress');for(const r of mine.results)progress.append(h('span',null,r.status==='rejected'?'bad':['approved','corrected'].includes(r.status)?'done':r.hole===group.hole?'current':''));card.append(progress);
  if(marked){const tabs=h('div',null,'game-tabs');tabs.append(button('Mitt spel',()=>{tab='mine';render()},tab==='mine'?'selected':''),button('Markör',()=>{tab='marker';render()},tab==='marker'?'selected':''));card.append(tabs)}
  if(tab==='marker'&&marked){
-  card.append(h('p','FAIRPLAY · Du är markör åt','eyebrow'),h('h2',marked.alias));
+  card.append(h('p','FAIRPLAY · Du är markör åt','eyebrow'),h('h2',marked.alias),h('p',teeName(marked.tee),'muted'));
   const count=marked.strokes.filter(x=>!x.voided).length;card.append(h('div',count+' slag','big-number'));
   if(!marked.locked){
    if(!marked.started)card.append(h('p','Registrera första slaget efter att spelaren checkat in vid tee. Servern kontrollerar detta.','muted'));
@@ -180,23 +194,23 @@ function render(){
    card.append(button('Lås slagräkning',()=>{if(confirm('Lås markörens slagräkning för hålet?'))action('lockMarker')},'outline'));
   }else card.append(h('p',marked.started?'Slagräkning låst.':'Väntar på spelarens tee-incheckning.'));
   summary(card,marked,'marker');
-  if(marked.bestPosition)mapCard(card,group.course,marked.bestPosition);else $('map-holder').hidden=true;
+  if(marked.bestPosition)mapCard(card,group.course,marked.bestPosition,marked.tee);else $('map-holder').hidden=true;
  }else{
   const latest=mine.checks.at(-1),pc=h('div',null,'point-card');pc.append(h('small',mine.locked?'Registrering låst':latest?.zone||'Sikta på målzonerna'),h('div',String(mine.preliminary||0),'big-number'),h('small',group.mode==='training'?'Träningspoäng':'Preliminära poäng'));card.append(pc);
-  if(!mine.started)card.append(button('Checka in vid tee',()=>action('tee',{},true),'primary action-large'));
+  if(!mine.started)card.append(button('Checka in vid '+teeName(mine.tee),()=>action('tee',{},true),'primary action-large'));
   else if(!mine.locked){card.append(h('p','Nästa slag '+mine.checks.length),button('📍 Checka in vid bollen',()=>action('check',{},true),'primary action-large'),button('Lås och avsluta GPS-utmaningen',()=>{if(confirm('Avsluta hålets GPS-del?'))action('lockPlayer')},'outline'))}
   else card.append(h('p',statuses[mine.status]||mine.status));
   summary(card,mine,'mine');
-  mapCard(card,group.course);
+  mapCard(card,group.course,null,mine.tee);
  }
  card.append(h('p',group.mode==='training'?'Träning · ingen officiell topplista':'FairPlay · Slag och position verifieras på servern','muted'));
  card.append(button('Uppdatera',()=>refresh(),'outline'));
 }
 async function refresh(){if(refreshing||busy||!api?.user())return;refreshing=true;const old=group?.code,epoch=generation;try{const updated=old?await api.call('view',{code:old,configVersion:cachedVersion()}):await api.call('resume');if(epoch!==generation||busy||old!==group?.code)return;group=useGroup(updated);if(pending&&(!group||pending.code!==group.code||pending.hole!==group.hole))persistPending(null);render()}catch(e){notice(error(e))}finally{refreshing=false}}
-async function rankings(){if(!api)return;if(!$('board-course').value){$('rankings').textContent='Välj bana för att visa topplistan.';return}try{const data=await api.call('leaderboard',{period:$('period').value,className:$('class').value,competition:$('board-event').value,course:$('board-course').value,personal:$('personal').checked});const rows=$('rankings');rows.replaceChildren();data.rows.forEach((r,i)=>{const row=h('div',null,'list-row');row.append(h('span',(i+1)+'. '+r.alias+' · '+r.award),h('b',r.score+' p'));rows.append(row)});if(!data.rows.length)rows.textContent='Inga verifierade resultat än.';if(data.limited)rows.append(h('small','Visar de 100 bästa matchande resultaten.'))}catch(e){$('rankings').textContent='Topplistan är inte tillgänglig ännu.'}}
+async function rankings(){if(!api)return;if(!$('board-course').value){$('rankings').textContent='Välj bana för att visa topplistan.';return}try{const data=await api.call('leaderboard',{period:$('period').value,className:$('class').value,competition:$('board-event').value,course:$('board-course').value,personal:$('personal').checked});const rows=$('rankings');rows.replaceChildren();data.rows.forEach((r,i)=>{const row=h('div',null,'list-row');row.append(h('span',(i+1)+'. '+r.alias+' · '+teeName(r.tee)+' · '+r.award),h('b',r.score+' p'));rows.append(row)});if(!data.rows.length)rows.textContent='Inga verifierade resultat än.';if(data.limited)rows.append(h('small','Visar de 100 bästa matchande resultaten.'))}catch(e){$('rankings').textContent='Topplistan är inte tillgänglig ännu.'}}
 $('load-board').onclick=rankings;
-$('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{course:selectedCourse,mode:$('mode').value,eventId:$('event').value}));render()});
-$('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{course:selectedCourse,code:$('join-code').value}));render()});
+$('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{course:selectedCourse,mode:$('mode').value,eventId:$('event').value,tee:$('create-tee').value}));render()});
+$('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{course:selectedCourse,code:$('join-code').value,tee:$('join-tee').value}));render()});
 $('join-code').value=new URL(location.href).searchParams.get('join')||'';
 try{
  api=await import('./zone-api.js?v=3');await api.ready();info=await api.call('public');
@@ -216,6 +230,7 @@ try{
    if(epoch!==generation||api.user()?.uid!==u.uid)return;
    const name=typeof p?.name==='string'?p.name.trim():'';
    if(name&&name.length<=24)profileName=name;
+   preferredTee=p?.tees?.['pay-and-play']==='knatte'?'knatte':'senior';for(const id of ['create-tee','join-tee'])if([...$(id).options].some(o=>o.value===preferredTee))$(id).value=preferredTee;
   }catch(e){if(epoch!==generation)return;profileFailed=true}
   if(epoch!==generation||api.user()?.uid!==u.uid)return;
   $('alias').textContent=profileName||'';

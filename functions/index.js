@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,startGroup,apply,projection,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
 
@@ -35,7 +35,7 @@ async function chargeJoin(uid,now){
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(({id,name,mode,className,allowPair,course})=>({id,name,mode,className,allowPair,course:course||COURSE})):[]};
+  const c=await config();return {enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -90,9 +90,12 @@ async function operation(req){
    let g;
    if(op==='create'){
     if(snap.exists)throw new ZoneError('already-exists','Gruppkoden används redan.');
-    if(d.mode!=='training'){const event=openEvent(c,d.eventId,d.mode,now);requireThat(event&&(event.course||COURSE)===(d.course??COURSE),'Välj en öppen tävling på den valda banan.')}
-    g=newGroup(code,uid,alias,d.mode,d.eventId,now);
-   }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();requireThat(g.mode!=='training','Träning spelas individuellt.');joinGroup(g,uid,alias)}
+    const event=d.mode==='training'?null:openEvent(c,d.eventId,d.mode,now);
+    if(d.mode!=='training')requireThat(event&&(event.course||COURSE)===(d.course??COURSE),'Välj en öppen tävling på den valda banan.');
+    g=newGroup(code,uid,alias,d.mode,d.eventId,now,validateTee(c,event,d.tee));
+   }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();requireThat(g.mode!=='training','Träning spelas individuellt.');
+    const event=openEvent(c,g.eventId,g.mode,now);requireThat(event,'Tävlingen är inte öppen.');
+    joinGroup(g,uid,alias,validateTee(c,event,d.tee));}
    g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code});return projection(g,uid,false,d.configVersion);
    });}catch(e){if(op!=='create'||!(e instanceof ZoneError)||e.code!=='already-exists')throw e}
   }

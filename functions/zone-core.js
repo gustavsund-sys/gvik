@@ -11,6 +11,20 @@ const int=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
 const str=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 const coord=p=>p&&finite(p.lat,-90,90)&&finite(p.lon,-180,180);
 const circle=p=>coord(p)&&finite(p.radius,1,100);
+export const TEE_NAMES={senior:'Seniortee',knatte:'Knattetee'};
+const teeKey=tee=>tee===undefined?'senior':tee;
+export function availableTees(config){
+ const holes=config?.courses?.[COURSE]?.holes;
+ return ['senior',...(Array.isArray(holes)&&holes.length===9&&holes.every(h=>circle(h.knatteTee))?['knatte']:[])];
+}
+export function eventTees(event){return event?.allowedTees??['senior']}
+export function validateTee(config,event,tee){
+ const key=teeKey(tee);
+ requireThat(Object.hasOwn(TEE_NAMES,key)&&availableTees(config).includes(key),'Den valda teen är inte tillgänglig på alla hål.','invalid-argument');
+ requireThat(!event||eventTees(event).includes(key),'Den valda teen är inte tillåten i tävlingen.','invalid-argument');
+ return key;
+}
+const teeFor=(hole,tee)=>teeKey(tee)==='knatte'?hole.knatteTee:hole.tee;
 // Use the same geographic polygon vertices as the map. A local metre
 // projection avoids treating longitude degrees as equal to latitude degrees.
 const xy=(v,p)=>[(v.lon-p.lon)*111195*Math.cos(p.lat*Math.PI/180),(v.lat-p.lat)*111195];
@@ -64,18 +78,22 @@ export function cleanConfig(raw,version){
  requireThat(Array.isArray(holes)&&holes.length===9,'Alla nio hål måste finnas.','invalid-argument');
  const cleanHoles=holes.map((h,i)=>{
   requireThat(h.number===i+1&&(h.tee===null||circle(h.tee))&&Array.isArray(h.zones)&&h.zones.length<=20,'Ogiltigt hål eller tee.','invalid-argument');
+  requireThat(h.knatteTee==null||circle(h.knatteTee),'Ogiltig Knattetee.','invalid-argument');
   const zones=h.zones.map(z=>{
    requireThat(id(z.id)&&str(z.name,48)&&coord(z)&&int(z.points,0,5000)&&/^#[0-9a-f]{6}$/i.test(z.color)&&typeof z.active==='boolean'&&typeof z.terminal==='boolean'&&str(z.type,24),'Ogiltig målzon.','invalid-argument');
    return {id:z.id,name:z.name,lat:z.lat,lon:z.lon,...cleanShape(z),points:z.points,color:z.color,active:z.active,terminal:z.terminal,type:z.type};
   });
   requireThat(new Set(zones.map(z=>z.id)).size===zones.length,'Zon-ID måste vara unika.','invalid-argument');
   if(raw.enabled)requireThat(h.tee&&zones.some(z=>z.active&&z.terminal&&z.points>0),'Alla hål behöver en tee och aktiv slutzon innan publicering.');
-  return {number:i+1,tee:h.tee?{lat:h.tee.lat,lon:h.tee.lon,radius:h.tee.radius}:null,zones};
+  return {number:i+1,tee:h.tee?{lat:h.tee.lat,lon:h.tee.lon,radius:h.tee.radius}:null,knatteTee:h.knatteTee?{lat:h.knatteTee.lat,lon:h.knatteTee.lon,radius:h.knatteTee.radius}:null,zones};
  });
  requireThat(Array.isArray(raw.competitions)&&raw.competitions.length<=40,'För många tävlingar.','invalid-argument');
  const competitions=raw.competitions.map(c=>{
   requireThat(id(c.id)&&str(c.name,64)&&['competition','championship'].includes(c.mode)&&raw.classes.includes(c.className)&&typeof c.active==='boolean'&&typeof c.allowPair==='boolean'&&int(c.start,0,8640000000000000)&&int(c.end,c.start+1,8640000000000000),'Ogiltig tävling.','invalid-argument');
-  return {id:c.id,name:c.name,mode:c.mode,className:c.className,active:c.active,allowPair:c.allowPair,start:c.start,end:c.end,course:COURSE};
+  const allowedTees=eventTees(c);
+  requireThat(Array.isArray(allowedTees)&&allowedTees.length>=1&&allowedTees.length<=2&&new Set(allowedTees).size===allowedTees.length&&allowedTees.every(t=>['senior','knatte'].includes(t)),'Välj vilka tees tävlingen tillåter.','invalid-argument');
+  requireThat(!allowedTees.includes('knatte')||cleanHoles.every(h=>circle(h.knatteTee)),'Markera Knattetee på alla nio hål innan den tillåts i tävlingen.','invalid-argument');
+  return {id:c.id,name:c.name,mode:c.mode,className:c.className,active:c.active,allowPair:c.allowPair,start:c.start,end:c.end,course:COURSE,allowedTees};
  });
  requireThat(new Set(competitions.map(c=>c.id)).size===competitions.length,'Tävlings-ID måste vara unika.','invalid-argument');
  requireThat(Buffer.byteLength(JSON.stringify(cleanHoles),'utf8')<160000,'Zonkonfigurationen är för stor.','invalid-argument');
@@ -97,16 +115,16 @@ export function profilePlayerName(profile){
  requireThat(str(name,24),'Spara ditt spelnamn i golfprofilen under Mitt konto innan du spelar ZoneGolf.');
  return name;
 }
-export function newGroup(code,uid,alias,mode,eventId,now){
+export function newGroup(code,uid,alias,mode,eventId,now,tee='senior'){
  requireThat(['training','competition','championship'].includes(mode),'Ogiltigt spelläge.','invalid-argument');
  requireThat(str(alias,24),'Ange ett visningsnamn.','invalid-argument');
- return {code,owner:uid,mode,eventId:eventId||'',createdAt:now,updatedAt:now,state:'lobby',members:[{uid,alias:alias.trim()}],markers:{},hole:1,players:{},audit:[]};
+ return {code,owner:uid,mode,eventId:eventId||'',createdAt:now,updatedAt:now,state:'lobby',members:[{uid,alias:alias.trim(),tee}],markers:{},hole:1,players:{},audit:[]};
 }
-export function joinGroup(g,uid,alias){
+export function joinGroup(g,uid,alias,tee='senior'){
  requireThat(g.state==='lobby','Gruppen är redan låst.');
  if(g.members.some(x=>x.uid===uid))return;
  requireThat(g.members.length<4&&str(alias,24),'Gruppen är full eller namnet är ogiltigt.');
- g.members.push({uid,alias:alias.trim()});
+ g.members.push({uid,alias:alias.trim(),tee});
 }
 export function assignMarkers(members,order){
  requireThat(order.length===members.length&&new Set(order).size===members.length&&order.every(uid=>members.some(m=>m.uid===uid)),'Ogiltig markörtilldelning.');
@@ -116,6 +134,7 @@ function freshHole(){return {checks:[],strokes:[],playerLocked:false,markerLocke
 export function startGroup(g,config,event,order,now){
  requireThat(g.state==='lobby'&&config.enabled,'ZoneGolf är inte öppet.');
  const n=g.members.length;
+ for(const m of g.members)m.tee=validateTee(config,g.mode==='training'?null:event,m.tee);
  if(g.mode==='training'){requireThat(n===1,'Träning spelas individuellt.');g.markers={}}
  else{
   requireThat(event&&event.active&&event.mode===g.mode&&now>=event.start&&now<=event.end,'Tävlingen är inte öppen.');
@@ -162,7 +181,7 @@ export function apply(g,uid,action,data,now,requestId,admin=false){
  const mark=g.mode!=='training';
  if(action==='tee'){
   const h=own(g,uid);requireThat(h.status==='not-started','Hålet är redan startat.');
-  const p=position(data.position,config,now);requireThat(distance(p,hole.tee)<=hole.tee.radius,'Du är utanför teeområdet.');
+  const p=position(data.position,config,now),tee=g.members.find(m=>m.uid===uid)?.tee??'senior',start=teeFor(hole,tee);requireThat(start&&distance(p,start)<=start.radius,'Du är utanför '+TEE_NAMES[tee]+'området.');
   h.startedAt=now;h.status='active';h.checks.push({...p,id:requestId,seq:1,stroke:0,zone:null,base:0,multiplier:0,points:0});
  }else if(action==='check'){
   const h=own(g,uid);requireThat(h.startedAt&&!h.playerLocked,'Incheckningen är låst eller hålet är inte startat.');
@@ -234,17 +253,17 @@ export function projection(g,uid,admin=false,configVersion=null){
  if(admin)return clone(g);
  requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
  const {code,mode,state,hole,maximum,event,members,owner}=g;
- const out={code,mode,state,hole,maximum,courseId:event?.course||COURSE,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias})),host:owner===uid};
+ const out={code,mode,state,hole,maximum,courseId:event?.course||COURSE,event:event?.name||null,members:members.map(m=>({uid:m.uid,alias:m.alias,tee:teeKey(m.tee)})),host:owner===uid};
  if(!g.config)return out;
  out.configVersion=g.config.version;if(configVersion!==g.config.version)out.courseConfig=g.config.courses[COURSE];out.maxAccuracy=g.config.maxAccuracy;
  const h=g.players[uid].holes[hole-1],target=g.markers[uid],marked=target?g.players[target].holes[hole-1]:null;
  const locked=h.playerLocked&&h.markerLocked;
  // Never return marker counts, events, or flags to player until both are locked.
  const publicAudit=t=>g.audit.filter(a=>a.target===t&&['dispute','propose','acceptProposal','adminResolve'].includes(a.action)).map(a=>({action:a.action,reason:a.reason,at:a.at}));
- out.mine={preliminary:Math.max(0,...h.checks.map((x,i)=>points(g.config,x.base,i))),status:h.status,started:!!h.startedAt,locked:h.playerLocked,checks:h.checks.map(({seq,zone,base,stroke,points})=>({seq,zone,base,stroke:locked||g.mode==='training'?stroke:null,points:locked||g.mode==='training'?points:null})),summary:locked?h.summary:null,flags:locked?h.flags:[],proposals:locked?h.proposals:[],history:locked?publicAudit(uid):[],total:g.players[uid].holes.reduce((s,x)=>s+(finalStatus(x.status)?x.score||0:0),0),results:g.players[uid].holes.map((x,i)=>({hole:i+1,status:x.status,score:finalStatus(x.status)?x.score:null}))};
+ out.mine={tee:teeKey(members.find(m=>m.uid===uid)?.tee),preliminary:Math.max(0,...h.checks.map((x,i)=>points(g.config,x.base,i))),status:h.status,started:!!h.startedAt,locked:h.playerLocked,checks:h.checks.map(({seq,zone,base,stroke,points})=>({seq,zone,base,stroke:locked||g.mode==='training'?stroke:null,points:locked||g.mode==='training'?points:null})),summary:locked?h.summary:null,flags:locked?h.flags:[],proposals:locked?h.proposals:[],history:locked?publicAudit(uid):[],total:g.players[uid].holes.reduce((s,x)=>s+(finalStatus(x.status)?x.score||0:0),0),results:g.players[uid].holes.map((x,i)=>({hole:i+1,status:x.status,score:finalStatus(x.status)?x.score:null}))};
  if(marked){
   const both=marked.markerLocked&&marked.playerLocked;
-  out.marker={uid:target,alias:g.members.find(m=>m.uid===target).alias,started:!!marked.startedAt,locked:marked.markerLocked,status:both?marked.status:marked.startedAt?'active':'not-started',strokes:marked.strokes.map(({id,seq,kind,voided})=>({id,seq,kind,voided})),summary:both?marked.summary:null,bestPosition:both&&marked.summary?.best?(()=>{const p=marked.checks.find(c=>c.id===marked.summary.best.checkId);return p&&Number.isFinite(p.lat)?{lat:p.lat,lon:p.lon,accuracy:p.accuracy}:null})():null,flags:both?marked.flags:[],proposals:both?marked.proposals:[],history:both?publicAudit(target):[]};
+  out.marker={uid:target,tee:teeKey(members.find(m=>m.uid===target)?.tee),alias:g.members.find(m=>m.uid===target).alias,started:!!marked.startedAt,locked:marked.markerLocked,status:both?marked.status:marked.startedAt?'active':'not-started',strokes:marked.strokes.map(({id,seq,kind,voided})=>({id,seq,kind,voided})),summary:both?marked.summary:null,bestPosition:both&&marked.summary?.best?(()=>{const p=marked.checks.find(c=>c.id===marked.summary.best.checkId);return p&&Number.isFinite(p.lat)?{lat:p.lat,lon:p.lon,accuracy:p.accuracy}:null})():null,flags:both?marked.flags:[],proposals:both?marked.proposals:[],history:both?publicAudit(target):[]};
  }
  return out;
 }
@@ -266,6 +285,6 @@ export function leaderboardRows(g){
  if(g.state!=='complete'||g.mode==='training')return [];
  return g.members.flatMap(m=>{
   const hs=g.players[m.uid].holes;if(!hs.every(h=>['approved','corrected'].includes(h.status)))return [];
-  const score=hs.reduce((s,h)=>s+h.score,0);return [{uid:m.uid,alias:m.alias,score,max:g.maximum,award:award(score,g.maximum),day:Math.floor(g.completedAt/86400000),mode:g.mode,competition:g.eventId,className:g.event.className,course:COURSE,partitions:boardPartitions(g,m.uid)}];
+  const score=hs.reduce((s,h)=>s+h.score,0);return [{uid:m.uid,alias:m.alias,tee:teeKey(m.tee),score,max:g.maximum,award:award(score,g.maximum),day:Math.floor(g.completedAt/86400000),mode:g.mode,competition:g.eventId,className:g.event.className,course:COURSE,partitions:boardPartitions(g,m.uid)}];
  });
 }

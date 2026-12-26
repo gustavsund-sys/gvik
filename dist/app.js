@@ -626,7 +626,7 @@ if(zoneMapMode)window.addEventListener('message',e=>{
     for(const b of document.querySelectorAll('[data-zone-view]'))b.disabled=b.dataset.zoneView==='green'&&!greenForHole(id)&&!validZoneCamera(zonePublishedViews[id]?.green);
     if(newHole)zonePlayView('hole');
   }
-  zoneEditState=d.edit===true&&new URLSearchParams(location.search).get('zone-edit')==='1'?{hole:d.hole,selected:d.selected,vertex:d.vertex,mode:d.mode,zones:d.zones,tee:d.tee}:null;
+  zoneEditState=d.edit===true&&new URLSearchParams(location.search).get('zone-edit')==='1'?{hole:d.hole,selected:d.selected,vertex:d.vertex,mode:d.mode,zones:d.zones,tee:d.tee,knatteTee:d.knatteTee}:null;
   const addZoneEntity=(props,zoneId,vertex=null)=>{const entity=viewer.entities.add(props);if(zoneId){entity.addProperty('zoneSelectId');entity.zoneSelectId=zoneId}if(vertex){entity.zoneVertex=vertex}zoneMapEntities.push(entity);return entity};
   clearEntities(zoneMapEntities);
   const circle=(z,color,label)=>{if(!z||!validPoint([z.lon,z.lat])||!Number.isFinite(z.radius)||z.radius<1||z.radius>100)return;
@@ -653,14 +653,18 @@ if(zoneMapMode)window.addEventListener('message',e=>{
   };
   if(d.tee){
     if(zonePlayMapMode&&validPoint([d.tee.lon,d.tee.lat])){
-      addZoneEntity({position:trackedTerrainPosition([d.tee.lon,d.tee.lat],.2),point:{pixelSize:9,color:C.Color.fromCssColorString('#f8e394'),outlineColor:C.Color.BLACK,outlineWidth:2,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:{text:'TEE',font:'700 13px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.65),pixelOffset:new C.Cartesian2(0,-17),disableDepthTestDistance:Number.POSITIVE_INFINITY}},'tee');
-    }else circle(d.tee,'#f8e394','TEE');
+      addZoneEntity({position:trackedTerrainPosition([d.tee.lon,d.tee.lat],.2),point:{pixelSize:9,color:C.Color.fromCssColorString('#f8e394'),outlineColor:C.Color.BLACK,outlineWidth:2,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:{text:d.teeLabel?d.teeLabel.toUpperCase():'TEE',font:'700 13px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.BLACK.withAlpha(.65),pixelOffset:new C.Cartesian2(0,-17),disableDepthTestDistance:Number.POSITIVE_INFINITY}},'tee');
+    }else circle({...d.tee,id:'tee'},'#f8e394',zoneEditState?'SENIORTEE':'TEE');
   }
+  if(zoneEditState&&d.knatteTee)circle({...d.knatteTee,id:'knatte-tee'},'#75c9e6','KNATTETEE');
   for(const z of (Array.isArray(d.zones)?d.zones.slice(0,20):[]))if((z.active||zoneEditState)&&/^#[a-f0-9]{6}$/i.test(z.color)){if(z.shape==='polygon')polygon(z);else circle(z,z.color,String(z.points)+' p');}
   if(d.point)circle({...d.point,radius:Math.min(100,Math.max(1,d.point.accuracy||2))},'#ffffff','BOLL');
   const axis=state.defaultAxes[id]||state.axes[id],green=greenForHole(id);
   const asCoord=p=>p&&validPoint(p)?{lon:p[0],lat:p[1]}:null;
-  window.parent.postMessage({type:'zone-map-geometry',hole:d.hole,tee:asCoord(axis?.[0]),green:asCoord(state.flagPositions[id]||(green?.points?.length?areaCenter(green.points):axis?.at(-1))),greenPoints:green?.points?.map(asCoord)||[]},location.origin);
+  const markedTee=(hole,pattern)=>{const a=state.areas.find(a=>String(a.hole)===String(hole)&&a.type==='tee'&&pattern.test(a.name||''));if(!a||!a.points?.length)return null;const p=areaCenter(a.points);if(!validPoint(p))return null;return {...asCoord(p),radius:Math.round(Math.max(5,Math.min(30,Math.max(...a.points.map(v=>distanceBetween(p,v)))+3)))}};
+  const seniorTee=markedTee(id,/senior/i),knatteTee=markedTee(id,/knatte|junior/i);
+  const knatteTees=zoneEditState?Array.from({length:holeCount},(_,i)=>markedTee(i+1,/knatte|junior/i)):null;
+  window.parent.postMessage({type:'zone-map-geometry',hole:d.hole,tee:seniorTee||asCoord(axis?.[0]),knatteTee,knatteTees,green:asCoord(state.flagPositions[id]||(green?.points?.length?areaCenter(green.points):axis?.at(-1))),greenPoints:green?.points?.map(asCoord)||[]},location.origin);
   viewer.scene.requestRender();
 });
 function zoneHit(position,verticesOnly=false){
@@ -701,7 +705,7 @@ function handleMapClick(click){
       if(zoneId){zoneSend('zone-map-select',{zoneId});return}
       // Terrain picking is a fallback when a ground classification primitive
       // does not expose an entity through drillPick.
-      if(p){const contains=z=>z.shape==='polygon'?z.parts.some(a=>pointInPolygon(p,a.points.map(v=>[v.lon,v.lat]))&&!(a.holes||[]).some(h=>pointInPolygon(p,h.points.map(v=>[v.lon,v.lat])))):distanceBetween(p,[z.lon,z.lat])<=z.radius;const z=(zoneEditState.zones||[]).filter(contains).sort((a,b)=>b.points-a.points)[0];if(z)zoneSend('zone-map-select',{zoneId:z.id});else if(zoneEditState.tee&&contains(zoneEditState.tee))zoneSend('zone-map-select',{zoneId:'tee'});return}
+      if(p){const contains=z=>z.shape==='polygon'?z.parts.some(a=>pointInPolygon(p,a.points.map(v=>[v.lon,v.lat]))&&!(a.holes||[]).some(h=>pointInPolygon(p,h.points.map(v=>[v.lon,v.lat])))):distanceBetween(p,[z.lon,z.lat])<=z.radius;const z=(zoneEditState.zones||[]).filter(contains).sort((a,b)=>b.points-a.points)[0];if(z)zoneSend('zone-map-select',{zoneId:z.id});else if(zoneEditState.knatteTee&&contains(zoneEditState.knatteTee))zoneSend('zone-map-select',{zoneId:'knatte-tee'});else if(zoneEditState.tee&&contains(zoneEditState.tee))zoneSend('zone-map-select',{zoneId:'tee'});return}
     }else if(p)window.parent.postMessage({type:'zone-map-click',lon:p[0],lat:p[1]},location.origin);return
   }
 

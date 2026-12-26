@@ -10,11 +10,11 @@ class Node{
  scrollIntoView(){this.scrolled=true}
  focus(){this.focused=true}
 }
-const ids={};for(const id of ['mode','event','create','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias','join','availability','venue-list','venue-picker','venue-current','venue-name','venue-club','venue-change','board-course','board-event','rankings'])ids[id]=new Node(['mode','event'].includes(id)?'select':'div');
+const ids={};for(const id of ['mode','event','create','create-tee','join-tee','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias','join','availability','venue-list','venue-picker','venue-current','venue-name','venue-club','venue-change','board-course','board-event','rankings'])ids[id]=new Node(['mode','event','create-tee','join-tee'].includes(id)?'select':'div');
 const $=id=>ids[id];
 const options=(sel,values)=>sel.replaceChildren(...values.map(([value,text])=>({value,text})));
 const h=(tag,text,cls)=>Object.assign(new Node(tag,text),{className:cls});
-const info={enabled:true,courses:[{id:'a',name:'Bana A',club:'Klubb A'},{id:'b',name:'Bana B',club:'Klubb B'}],competitions:[{id:'other',name:'Annan tävling',mode:'competition',course:'b'},{id:'one',course:'a',name:'Årsbästa',mode:'competition',className:'Öppen',allowPair:false},{id:'two',course:'a',name:'Klubbmästerskap',mode:'championship',className:'Öppen',allowPair:false}]};
+const info={enabled:true,courses:[{id:'a',name:'Bana A',club:'Klubb A',tees:['senior','knatte']},{id:'b',name:'Bana B',club:'Klubb B'}],competitions:[{id:'other',name:'Annan tävling',mode:'competition',course:'b'},{id:'one',course:'a',name:'Årsbästa',mode:'competition',className:'Öppen',allowPair:false},{id:'two',course:'a',name:'Klubbmästerskap',mode:'championship',className:'Öppen',allowPair:false,allowedTees:['knatte']}]};
 const api={user:()=>({emailVerified:true})};
 const document={querySelectorAll:()=>[...ids['competition-events'].children,...ids['championship-events'].children].filter(x=>x.dataset?.eventChoice)};
 const ctx=vm.createContext({$,options,h,info,api,document,group:null,location:{href:'https://example.com/zonegolf.html'},URL,render:()=>vm.runInContext('showVenue()',ctx),button:(text,fn)=>Object.assign(new Node('button',text),{onclick:fn}),profileName:'Gustav'});
@@ -32,7 +32,7 @@ assert.equal(ids['competition-count'].textContent,'1 pågående');
 assert.equal(ids['competition-events'].children[0].children[0].children[0].textContent,'Årsbästa');
 assert.equal(ids['championship-count'].textContent,'1 pågående');
 ids['championship-events'].children[0].onclick();
-assert.equal(ids.mode.value,'championship');assert.equal(ids.event.value,'two');assert.equal(ids.create.disabled,false);
+assert.equal(ids.mode.value,'championship');assert.equal(ids.event.value,'two');assert.equal(ids.create.disabled,false);assert.equal(ids['create-tee'].value,'knatte');assert.deepEqual(ids['join-tee'].children.map(o=>o.value),['senior','knatte']);
 assert.equal(ids['championship-events'].children[0]['aria-pressed'],'true');assert.equal(ids.create.focused,true);
 ctx.profileName=null;vm.runInContext('renderEvents()',ctx);assert.equal(ids.create.disabled,true);assert.equal(ids.join.disabled,true);ids['competition-events'].children[0].onclick();assert.equal(ids.availability.scrolled,true);
 ctx.group={code:'ABCDEF'};vm.runInContext('renderEvents()',ctx);assert.equal(ids['active-events'].hidden,true);
