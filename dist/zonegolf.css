@@ -73,3 +73,9 @@ body.zone-playing .game-tabs button{min-height:46px}
 .game-help summary{cursor:pointer;font-weight:650}
 .legacy-board{display:flex;align-items:center;gap:8px}
 .legacy-board input{width:auto}
+
+.round-scorecard{margin-top:12px;border:1px solid var(--border);border-radius:11px;padding:12px}
+.round-scorecard summary{font-weight:750;cursor:pointer}
+.scorecard-line{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border);font-size:14px}
+.scorecard-line:last-child{border:0}
+body.zone-playing .round-exit span:after{content:''}
