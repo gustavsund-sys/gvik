@@ -36,14 +36,30 @@ async function chargeJoin(uid,now){
 // Reuse the private social-document subscription. One small update per
 // affected account, never for ordinary GPS or stroke registrations.
 function signalRound(tx,g,requestId,now,reason,only=null){
- const accounts=new Set(g.members.filter(m=>!m.guest&&(!g.withdrawals?.[m.uid]||g.withdrawals[m.uid].at===now)).map(m=>m.uid));
- for(const uid of accounts)if(!only||only.has(uid))tx.set(db.collection('tee_social').doc(uid),{zoneUpdate:{code:g.code,id:requestId,at:now,reason}},{merge:true});
+ // Per-recipient ordering survives concurrent requests, discarded deliveries
+ // and clock ties. Only touch the group already being written by this action.
+ const entry=reason==='score-approved'&&g.flowV2?g.audit.at(-1):null;
+ const index=entry?g.members.findIndex(m=>m.uid===entry.target):-1;
+ const result=index>=0?g.players[entry.target]?.holes[entry.resultHole-1]:null;
+ for(const [slot,m] of g.members.entries()){
+  const uid=m.uid;
+  if(m.guest||(g.withdrawals?.[uid]&&g.withdrawals[uid].at!==now)||(only&&!only.has(uid)))continue;
+  const zoneUpdate={code:g.code,id:requestId,at:now,reason};
+  if(g.flowV2){
+   g.signalSeq??={};zoneUpdate.seq=g.signalSeq[slot]=(g.signalSeq[slot]||0)+1;
+   if(result?.status==='approved'&&[entry.target,controller(g.members[index])].includes(uid)){
+    // Only the recipient's own confirmed score. No positions or other players' data.
+    zoneUpdate.approved={slot:index,hole:entry.resultHole,current:g.hole,score:result.score,bonus:result.gpsBonus||0};
+   }
+  }
+  tx.set(db.collection('tee_social').doc(uid),{zoneUpdate},{mergeFields:['zoneUpdate']});
+ }
 }
 const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,flowV2:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -138,8 +154,9 @@ async function operation(req){
    const refs=exit.released.map(id=>attempts.doc(key(g.eventId,id)));
    const snaps=await Promise.all(refs.map(r=>tx.get(r)));
    snaps.forEach((s,i)=>{if(s.exists&&s.data().code===g.code)tx.delete(refs[i])});
-   g.retentionAt=now;tx.set(ref,g);if(g.state==='complete')writeBoard(tx,g);
+   g.retentionAt=now;if(g.state==='complete')writeBoard(tx,g);
    if(wasActive)signalRound(tx,g,d.requestId,now,'withdraw');
+   tx.set(ref,g);
    return projection(g,uid,false,d.configVersion);
   }
   const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:g.flowV2?[d.hole??null,d.reviewHole??null]:[])]);
@@ -176,17 +193,21 @@ async function operation(req){
    if(!admin&&op!=='reviseScore'&&!(g.flowV2&&['approve','adjustScore','confirmHandover','dispute','propose'].includes(op)))requireThat(d.hole===g.hole,'Hålet har ändrats. Uppdatera sidan.');
    apply(g,uid,op,d,now,d.requestId,admin);
   }
-  g.updatedAt=now;g.retentionAt=now;requireThat(Buffer.byteLength(JSON.stringify(g),'utf8')<700000,'Rundan har nått lagringsgränsen. Kontakta tävlingsledningen.');tx.set(ref,g);
+  g.updatedAt=now;g.retentionAt=now;
   if(g.state==='complete')writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
   if(['start','adminStart','adminApproveMarker'].includes(op))signalRound(tx,g,d.requestId,now,op);
   else if(g.postHoleReview&&g.mode!=='training'&&(g.hole!==previousHole||g.state!==previousState))signalRound(tx,g,d.requestId,now,'hole-advanced',new Set(g.members.filter(m=>m.uid!==uid).map(m=>m.uid)));
-  else if(g.postHoleReview&&g.mode!=='training'&&['check','lockPlayer','remeasureGreen'].includes(op)&&!wasPlayerLocked&&g.players?.[playerId]?.holes?.[previousHole-1]?.playerLocked){
+  // The hand-off to the next tee already notifies the other phones.
+  // Hole nine has no next tee, so notify its markers individually.
+  else if(g.postHoleReview&&(!g.flowV2||previousHole===9)&&g.mode!=='training'&&['check','lockPlayer','remeasureGreen'].includes(op)&&!wasPlayerLocked&&g.players?.[playerId]?.holes?.[previousHole-1]?.playerLocked){
    const marker=markerAccount(g,playerId);
    if(marker)signalRound(tx,g,d.requestId,now,'review-ready',new Set([marker]));
   }else if(['adjustScore','reviseScore','adminResolve'].includes(op)||g.postHoleReview&&op==='approve'){
    const target=g.members.find(m=>m.uid===g.audit.at(-1)?.target);
    if(target)signalRound(tx,g,d.requestId,now,op==='approve'?'score-approved':'score-adjusted',new Set([target.uid,controller(target)]));
   }
+  requireThat(Buffer.byteLength(JSON.stringify(g),'utf8')<700000,'Rundan har nått lagringsgränsen. Kontakta tävlingsledningen.');
+  tx.set(ref,g);
   return projection(g,uid,admin,d.configVersion);
  });
 }

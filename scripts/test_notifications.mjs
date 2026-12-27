@@ -21,7 +21,7 @@ const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 for(const page of ['index.html','valj-bana.html','konto.html','zonegolf.html','zone-admin.html','zone-preview.html']){
  const html=read('dist/'+page);
  assert.equal((html.match(/data-tee-notifications hidden/g)||[]).length,1,page);
- assert.equal((html.match(/src="notifications.js\?v=[12]"/g)||[]).length,1,page);
+ assert.equal((html.match(/src="notifications.js\?v=[123]"/g)||[]).length,1,page);
  assert.ok(html.includes('notifications.css?v=1'),page);
 }
 for(const page of ['index.html','valj-bana.html','baseline.html'])assert.ok(!read('dist/test/'+page).includes('notifications.js'));
@@ -81,3 +81,20 @@ doc.visibilityState='visible';listeners.visibilitychange();await settle();assert
 authCallback(null);await settle();assert.equal(host.hidden,true);assert.equal(counter.hidden,true);
 authCallback({uid:'c',emailVerified:false});await settle();assert.equal(counter.textContent,'1');assert.equal(subs.length,3);
 console.log('Live controller: updates/replies, account switching, stale snapshot rejection, hidden tab unsubscribe, login and unverified account passed.');
+
+// A brief screen lock should not force another initial snapshot. A longer
+// absence still detaches the listener, and never forwards hidden snapshots.
+let delay,timeout,delivered=[];
+env.location.pathname='/gvik/zonegolf.html';body.classList.contains=name=>name==='zone-playing';
+env.setTimeout=(fn,ms)=>{delay=ms;timeout=fn;return 5};
+env.CustomEvent=class{constructor(type,options){this.type=type;this.detail=options.detail}};
+win.dispatchEvent=e=>delivered.push(e.detail);
+authCallback({uid:'d',emailVerified:true});await settle();
+doc.visibilityState='hidden';listeners.visibilitychange();assert.equal(delay,120000);
+subs[3].fn(snap({zoneUpdate:{code:'TEST',seq:7}}));assert.equal(delivered.length,0);
+doc.visibilityState='visible';listeners.visibilitychange();await settle();
+assert.equal(subs.length,4);assert.equal(delivered[0].seq,7);
+doc.visibilityState='hidden';listeners.visibilitychange();timeout();assert.ok(subs[3].stopped);
+doc.visibilityState='visible';listeners.visibilitychange();await settle();assert.equal(subs.length,5);
+windowEvents.pagehide();assert.ok(subs[4].stopped);
+console.log('Short lock, deferred updates, long lock and page exit passed.');

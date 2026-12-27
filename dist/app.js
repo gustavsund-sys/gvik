@@ -459,7 +459,7 @@ async function toggleGpsAxis(){
  if(!navigator.geolocation){gpsStatus('GPS-position stöds inte av den här webbläsaren.');return}
  gpsRequestPending=true;$('gps-axis-toggle').classList.add('loading');gpsStatus('Hämtar GPS-signal… Stå stilla.');
  try{
-  const {measureGps,renderGpsProgress}=await import('./gps-measure.js?v=1');
+  const {measureGps,renderGpsProgress}=await import('./gps-measure.js?v=2');
   const result=await measureGps({maxAccuracy:10,onProgress:p=>{gpsStatus('');renderGpsProgress($('status'),p)}});
   if(state.view!==requestedHole){gpsStatus('Hålet ändrades under GPS-mätningen. Tryck på GPS-knappen igen.');return}
   const point=[result.lon,result.lat];gpsAxis={hole:requestedHole,points:[point,areaCenter(greenArea.points)],accuracy:result.accuracy};

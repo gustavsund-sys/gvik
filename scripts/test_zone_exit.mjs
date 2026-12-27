@@ -8,7 +8,7 @@ assert.ok(html.includes('id="round-exit-button"'));
 assert.match(page,/\['complete','expired','abandoned'\]\.includes\(group.state\)/);
 assert.match(server,/if\(op==='withdraw'\)\{\s*const wasActive=.*exit=exitRound/);
 assert.ok(server.indexOf("if(op==='withdraw')")<server.indexOf("d.hole===g.hole"));
-assert.match(apiSource,/measureGps\(\{maxAccuracy,onProgress,signal\}\)/);
+assert.match(apiSource,/measureGps\(\{maxAccuracy,onProgress,signal,zones\}\)/);
 const notices=[],calls=[],confirmations=[],requests=[];
 const button={disabled:false},elements={'round-exit-button':button,notice:{prepend(){}}};
 const initial={code:'ABC234',state:'active',mode:'training',hole:1,members:[{uid:'a',alias:'Anna',controller:'a'}]};

@@ -3,6 +3,7 @@ const host=document.querySelector('[data-tee-notifications]');
 const params=new URLSearchParams(location.search);
 // The production shell owns notifications, not the embedded ZoneGolf maps or test pages.
 if(host&&window.top===window.self&&!params.has('test')&&!params.has('zone-map')&&!location.pathname.includes('/test/')){
+ let stopTimer=null;
  let currentUser=null,social=null,unsubscribe=null,subUid=null,ready=false,fromCache=false,failed=false,expiryTimer=null,watchEpoch=0;
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const button=el('button',null,'tee-notify-button');button.type='button';button.title='Notiser';button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','tee-notification-panel');
@@ -41,7 +42,7 @@ if(host&&window.top===window.self&&!params.has('test')&&!params.has('zone-map')&
   // Expiry and countdown run locally. No reads, writes or polling for time changes.
   if(model.nextExpiry!==null){const next=Math.max(50,model.nextExpiry-Date.now()+10);expiryTimer=setTimeout(render,Math.min(next,panel.open?60000:2147483647))}
  }
- function stop(){watchEpoch++;if(unsubscribe)unsubscribe();unsubscribe=null;subUid=null}
+ function stop(){clearTimeout(stopTimer);watchEpoch++;if(unsubscribe)unsubscribe();unsubscribe=null;subUid=null}
  async function subscribe(){
   if(!currentUser?.emailVerified||document.visibilityState==='hidden'){stop();return}
   const uid=currentUser.uid;if(subUid===uid)return;stop();subUid=uid;const epoch=watchEpoch;
@@ -50,7 +51,9 @@ if(host&&window.top===window.self&&!params.has('test')&&!params.has('zone-map')&
    if(epoch!==watchEpoch||currentUser?.uid!==uid||document.visibilityState==='hidden')return;
    unsubscribe=onSnapshot(doc(getFirestore(memberApp),'tee_social',uid),{includeMetadataChanges:true},snap=>{
     if(epoch!==watchEpoch||currentUser?.uid!==uid)return;
-    social=snap.data()||{};ready=true;fromCache=snap.metadata.fromCache;failed=false;render();
+    social=snap.data()||{};ready=true;fromCache=snap.metadata.fromCache;failed=false;
+    if(document.visibilityState==='hidden')return;
+    render();
     if(!fromCache&&social.zoneUpdate&&location.pathname.endsWith('/zonegolf.html'))window.dispatchEvent(new CustomEvent('tee-zone-update',{detail:{uid,...social.zoneUpdate}}));
    },()=>{if(epoch!==watchEpoch)return;failed=true;fromCache=ready;subUid=null;render()});
   }catch{if(epoch===watchEpoch){failed=true;subUid=null;render()}}
@@ -61,7 +64,23 @@ if(host&&window.top===window.self&&!params.has('test')&&!params.has('zone-map')&
   if(changed){stop();social=null;ready=false;fromCache=false;failed=false;if(panel.open)panel.close()}
   render();void subscribe();
  }
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stop();clearTimeout(expiryTimer)}else{render();void subscribe()}});
+ document.addEventListener('visibilitychange',()=>{
+  clearTimeout(stopTimer);
+  if(document.visibilityState==='hidden'){
+   clearTimeout(expiryTimer);
+   // Keep the existing private listener through a short screen lock, but
+   // never start a new one, render updates or fetch a group while hidden.
+   if(unsubscribe&&location.pathname.endsWith('/zonegolf.html')&&document.body.classList.contains('zone-playing')){
+    stopTimer=setTimeout(()=>{if(document.visibilityState==='hidden')stop()},120000);
+   }else stop();
+   return;
+  }
+  render();
+  if(unsubscribe&&!fromCache&&social?.zoneUpdate&&location.pathname.endsWith('/zonegolf.html')){
+   window.dispatchEvent(new CustomEvent('tee-zone-update',{detail:{uid:currentUser.uid,...social.zoneUpdate}}));
+  }
+  void subscribe();
+ });
  window.addEventListener('pagehide',()=>{stop();clearTimeout(expiryTimer)});
  window.addEventListener('pageshow',()=>{render();void subscribe()});
  try{const [{memberApp},{getAuth,onIdTokenChanged}]=await Promise.all([import('./member-data.js?v=2'),import('https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js')]);onIdTokenChanged(getAuth(memberApp),authChanged)}catch{host.hidden=true}
