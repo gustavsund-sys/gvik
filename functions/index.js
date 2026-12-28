@@ -59,7 +59,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,hcpFairwayBonus:true,par3Fairway:true,trainingEditing:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,hcpFairwayBonus:true,par3Fairway:true,trainingEditing:true,manualPositions:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -69,7 +69,7 @@ async function operation(req){
   const className=String(d.className||'').slice(0,32),event=String(d.competition||'').slice(0,48);
   if(d.course&&d.course!==COURSE)return {rows:[],limited:false};
   const partition=version=>boardPartition(period,className,event,uid||'',version);
-  const query=d.legacy===true?board.where('partitions','array-contains-any',[partition(''),partition('gps-bonus-v1'),partition('hcp-fairway-v1')]):board.where('partitions','array-contains',partition('hcp-fairway-all-v2'));
+  const query=d.legacy===true?board.where('partitions','array-contains-any',[partition(''),partition('gps-bonus-v1'),partition('hcp-fairway-v1'),partition('hcp-fairway-all-v2')]):board.where('partitions','array-contains',partition('manual-zones-v1'));
   const records=await query.orderBy('score','desc').limit(100).get();
   return {rows:records.docs.map(x=>{const {uid,partitions,...safe}=x.data();return safe}),limited:records.size===100};
  }
@@ -160,7 +160,7 @@ async function operation(req){
    tx.set(ref,g);
    return projection(g,uid,false,d.configVersion);
   }
-  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(['undoTraining','editTraining'].includes(op)?[d.reviewHole,d.expectedRevision]:op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:g.flowV2?[d.hole??null,d.reviewHole??null]:[])]);
+  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(['undoTraining','editTraining'].includes(op)?[d.reviewHole,d.expectedRevision]:op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:op==='registerPosition'?[d.hole,d.expectedStroke,d.zoneId]:g.flowV2?[d.hole??null,d.reviewHole??null]:[])]);
   if(prior){requireThat(prior===op||prior===receipt,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
   g.receipts??={};
   requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
@@ -194,19 +194,19 @@ async function operation(req){
     // One attempt per event/UID. Only a discarded ordinary competition releases it.
     refs.forEach((r,i)=>tx.create(r,{code:g.code,uid:registered[i].uid,eventId:g.eventId,at:now}));
    }
-   const order=admin&&Array.isArray(d.order)?d.order:shuffle(g.members.map(m=>m.uid));startGroup(g,c,event,order,now);
+   const order=admin&&Array.isArray(d.order)?d.order:shuffle(g.members.map(m=>m.uid));startGroup(g,c,event,order,now,true);
   }else {
    // Stale double clicks from the last hole must never mutate the next one.
    if(!admin&&op!=='reviseScore'&&!(g.flowV2&&['approve','adjustScore','confirmHandover','dispute','propose'].includes(op)))requireThat(d.hole===g.hole,'Hålet har ändrats. Uppdatera sidan.');
    apply(g,uid,op,d,now,d.requestId,admin);
   }
   g.updatedAt=now;g.retentionAt=now;
-  if(g.state==='complete'&&!['undoTraining','editTraining'].includes(op))writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
+  if(g.state==='complete'&&(!g.manualPositions||g.mode!=='training'||g.convertedFromCompetition)&&!['undoTraining','editTraining'].includes(op))writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
   if(['start','adminStart','adminApproveMarker'].includes(op))signalRound(tx,g,d.requestId,now,op);
-  else if(g.postHoleReview&&g.mode!=='training'&&(g.hole!==previousHole||g.state!==previousState))signalRound(tx,g,d.requestId,now,'hole-advanced',new Set(g.members.filter(m=>m.uid!==uid).map(m=>m.uid)));
+  else if(g.postHoleReview&&(g.mode!=='training'||g.manualPositions)&&(g.hole!==previousHole||g.state!==previousState))signalRound(tx,g,d.requestId,now,'hole-advanced',new Set(g.members.filter(m=>m.uid!==uid).map(m=>m.uid)));
   // The hand-off to the next tee already notifies the other phones.
   // Hole nine has no next tee, so notify its markers individually.
-  else if(g.postHoleReview&&(!g.flowV2||previousHole===9)&&g.mode!=='training'&&['check','lockPlayer','remeasureGreen'].includes(op)&&!wasPlayerLocked&&g.players?.[playerId]?.holes?.[previousHole-1]?.playerLocked){
+  else if(g.postHoleReview&&(!g.flowV2||previousHole===9)&&g.mode!=='training'&&['check','lockPlayer','remeasureGreen','registerPosition'].includes(op)&&!wasPlayerLocked&&g.players?.[playerId]?.holes?.[previousHole-1]?.playerLocked){
    const marker=markerAccount(g,playerId);
    if(marker)signalRound(tx,g,d.requestId,now,'review-ready',new Set([marker]));
   }else if(['adjustScore','reviseScore','adminResolve'].includes(op)||g.postHoleReview&&op==='approve'){

@@ -56,10 +56,10 @@ const act=async(uid,op,extra={})=>{
  }
 };
 await act('a','start');
+for(const uid of users)await act(uid,'checkInRound',{position:{lat:0,lon:0,accuracy:3,capturedAt:time+3000}});
 for(let h=1;h<=9;h++){
  for(const uid of users){
-  for(const m of [0,40,90,150])await act(uid,m?'check':'tee',{position:{lat:m/111195,lon:0,accuracy:3,capturedAt:time+3000}});
-  await act(uid,'lockPlayer',{confirmGreen:true});
+  for(let stroke=1;stroke<=3;stroke++)await act(uid,'registerPosition',{expectedStroke:stroke,zoneId:stroke===3?'green':null});
  }
  for(const target of users){
   const marker=core.markerAccount(store.get('zonegolf_groups/'+code),target);
@@ -68,7 +68,7 @@ for(let h=1;h<=9;h++){
  }
 }
 console.log({reads,writes,signals,reloads,patches});
-assert.deepEqual({reads,writes,signals,reloads,patches},{reads:365,writes:306,signals:70,reloads:34,patches:35});
+assert.deepEqual({reads,writes,signals,reloads,patches},{reads:297,writes:238,signals:70,reloads:34,patches:35});
 assert.ok(users.every(id=>phones[id].group.state==='complete'));
 assert.equal([...store.keys()].filter(k=>k.startsWith('zonegolf_leaderboard/')).length,4);
 // Gaps, duplicates and role mismatches must not silently overwrite results.

@@ -607,3 +607,58 @@ test('training edits are forbidden in competitions, championships, converted rou
  const train=newGroup('TRAIN','a','A','training',null,1000);joinGroup(train,'b','B');startGroup(train,cfg,null,[],1000);apply(train,'a','tee',{position:pos(0,4000)},4000,'tee');assert.throws(()=>apply(train,'b','editTraining',payload,5000,'edit'),/inte registrera/);
  assert.equal(projection(train,'b').controlled.some(p=>p.uid==='a'),false);
 });
+
+test('manual training: one GPS gate covers all owned players, no GPS stored and all subsequent holes auto-start',()=>{
+ const cfg=cleanConfig({...clone(DEFAULT_CONFIG),enabled:true},42);
+ const g=newGroup('DEMO','a','A','training',null,1000,'senior',560);
+ g.members.push({uid:'guest',alias:'B',guest:true,controller:'a',tee:'senior',hcp:149});
+ startGroup(g,cfg,null,[],1000,true);
+ let now=1000,seq=0;const act=(op,data={})=>apply(g,'a',op,data,now+=3000,'test'+ ++seq);
+ const tee=g.config.courses[COURSE].holes[0].tee,location=()=>({lat:tee.lat,lon:tee.lon,accuracy:2,capturedAt:now+3000});
+ assert.throws(()=>act('registerPosition',{expectedStroke:1,zoneId:null}),/tee 1/);
+ assert.throws(()=>act('checkInRound',{position:{...location(),lat:tee.lat+0.01}}),/utanför/);
+ assert.throws(()=>act('checkInRound',{position:{...location(),accuracy:100}}),/noggrannhet/);
+ assert.throws(()=>act('checkInRound',{position:{...location(),capturedAt:-100000}}),/gammal/);
+ act('checkInRound',{position:location()});
+ assert.equal(projection(g,'a').teeCheckedIn,true);
+ assert.ok(projection(g,'a').controlled.every(p=>p.started));
+ assert.ok(g.members.every(m=>!('lat' in g.players[m.uid].holes[0].checks[0])));
+ assert.throws(()=>act('checkInRound',{position:location()}),/redan/);
+ const first=g.config.courses[COURSE].holes[0],fairway=first.zones.find(z=>z.type==='fairway').id,green=first.zones.find(z=>z.type==='green').id;
+ assert.throws(()=>act('check',{position:location()}),/Uppdatera/);
+ assert.throws(()=>act('registerPosition',{playerId:'stranger',expectedStroke:1,zoneId:null}),/inte registrera/);
+ assert.throws(()=>act('registerPosition',{expectedStroke:1,zoneId:'invalid'}),/aktiv zon/);
+ act('registerPosition',{expectedStroke:1,zoneId:fairway});
+ assert.equal(projection(g,'a').mine.preliminary,156);
+ assert.throws(()=>act('registerPosition',{expectedStroke:1,zoneId:fairway}),/Slagnumret/);
+ act('registerPosition',{expectedStroke:2,zoneId:green});
+ assert.equal(g.hole,1);assert.equal(g.players.a.holes[0].score,531);
+ act('registerPosition',{playerId:'guest',expectedStroke:1,zoneId:green});
+ assert.equal(g.hole,2);
+ const second=g.config.courses[COURSE].holes[1];
+ act('registerPosition',{expectedStroke:1,zoneId:second.zones.find(z=>z.type==='green').id});
+ assert.equal(g.players.a.holes[1].score,500);assert.equal(g.hole,2);
+ assert.equal(leaderboardRows(g).length,0);
+});
+test('manual competition: independent markers receive entire hole only after lock, corrections recalculate, GPS bonus removed',()=>{
+ const cfg=cleanConfig({...clone(DEFAULT_CONFIG),enabled:true},43);
+ const event={id:'manual',name:'Manual',className:'Öppen',active:true,allowPair:true,mode:'competition',start:1,end:999999999};
+ const g=newGroup('DEMO','a','A','competition',event.id,1000,'senior',560);joinGroup(g,'b','B','senior',0);
+ startGroup(g,cfg,event,['a','b'],1000,true);
+ let now=1000,seq=0;const act=(uid,op,data={})=>apply(g,uid,op,data,now+=3000,'test'+ ++seq);
+ const h=g.config.courses[COURSE].holes[0];
+ for(const uid of ['a','b'])act(uid,'checkInRound',{position:{lat:h.tee.lat,lon:h.tee.lon,accuracy:2,capturedAt:now+3000}});
+ let fairway=h.zones.find(z=>z.type==='fairway').id,green=h.zones.find(z=>z.type==='green').id;
+ act('a','registerPosition',{expectedStroke:1,zoneId:fairway});
+ assert.equal(projection(g,'b').marker.summary,null);
+ assert.throws(()=>act('a','editTraining',{reviewHole:1,rows:[],expectedRevision:0}),/träning/);
+ act('a','registerPosition',{expectedStroke:2,zoneId:green});
+ const view=projection(g,'b').marker;assert.equal(view.summary.total,531);assert.equal(view.summary.gpsBonusEligible,false);assert.equal(view.bestPosition,null);assert.ok(view.scoreTree.every(r=>r.choices.every(c=>c.distance===null)));
+ assert.throws(()=>act('a','approve',{markerTarget:'a',confirmPosition:true}));
+ act('b','adjustScore',{markerTarget:'a',confirmPosition:true,reason:'Missat slag',changes:[],insertions:[{afterStroke:0,zoneId:null}],fills:[]});
+ assert.equal(g.players.a.holes[0].score,250);assert.equal(g.players.a.holes[0].gpsBonus,0);
+ assert.equal(g.players.a.holes[0].checks.length,3); // originals preserved
+ act('b','registerPosition',{expectedStroke:1,zoneId:green});
+ assert.equal(g.hole,2);act('a','approve',{markerTarget:'b',reviewHole:1,confirmPosition:true});
+ assert.equal(g.players.b.holes[0].score,500);
+});

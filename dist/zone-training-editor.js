@@ -36,3 +36,26 @@ export function showTrainingEditor({name,hole,rows,rules,onSave,onClose=()=>{}})
  }
  render();document.body.append(dialog);dialog.showModal();return {close,dialog};
 }
+
+// A single tap declares the next ball position. The server independently
+// computes the real score; these values are only a preview.
+export function showPositionPicker({name,hole,stroke,rules,onPick}){
+ const el=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
+ const dialog=el('dialog',null,'training-editor position-picker');
+ dialog.setAttribute('aria-label','Registrera slag '+stroke+' för '+name);
+ const head=el('div',null,'training-editor-head'),title=el('div',null,'training-editor-name');
+ title.append(el('small','Slag '+stroke+' · Hål '+hole),el('h2',name));head.append(title);
+ const cross=el('button','×','outline');cross.type='button';cross.setAttribute('aria-label','Avbryt');cross.onclick=()=>dialog.close();head.append(cross);
+ const grid=el('div',null,'score-zone-options');
+ const choices=[...rules.zones.filter(z=>z.active!==false),{id:null,name:'Utanför zon',points:0,color:'#82948a'}].sort((a,b)=>['fairway','foregreen','green',undefined].indexOf(a.type)-['fairway','foregreen','green',undefined].indexOf(b.type));
+ for(const z of choices){
+  const preview=trainingPreview([...Array.from({length:stroke-1},()=>({zoneId:null})),{zoneId:z.id}],rules).rows.at(-1);
+  const b=el('button',null,'zone-choice');b.type='button';b.style.setProperty('--zone',z.color||'#82948a');
+  b.append(el('strong',z.name),el('span',preview.points+' p'));
+  if(preview.hcpBonus)b.append(el('small','+'+preview.hcpBonus+' p HCP-bonus'));
+  if(z.type==='green')b.append(el('small','Avslutar hålet'));
+  b.onclick=()=>{dialog.close();onPick(z.id)};grid.append(b);
+ }
+ dialog.append(head,el('p','Var ligger bollen?'),grid);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();return dialog;
+}
