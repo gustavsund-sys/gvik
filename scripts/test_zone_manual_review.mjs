@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
 const elem=tag=>({tag,children:[],textContent:'',append(...kids){this.children.push(...kids)},replaceChildren(){this.children=[]},setAttribute(k,v){this[k]=v}});
-const nodes=Object.fromEntries(['scenario','reset','player','marker'].map(id=>[id,elem(id)]));nodes.scenario.value='5-2';
+const nodes=Object.fromEntries(['scenario','reset','player','marker','demo-hcp'].map(id=>[id,elem(id)]));nodes.scenario.value='5-2';nodes['demo-hcp'].value='0';
 const ctx=vm.createContext({document:{createElement:elem,getElementById:id=>nodes[id]}});
 vm.runInContext(fs.readFileSync(new URL('../dist/zone-review-demo.html',import.meta.url),'utf8').split('<script type="module">')[1].split('</script>')[0],ctx);
 const flat=n=>[n,...n.children.flatMap(flat)],marker=()=>flat(nodes.marker),player=()=>flat(nodes.player);
@@ -38,3 +38,12 @@ assert.ok(has('Manuellt tillagt slag'));assert.ok(has('Godkänn 700 poäng för 
 marker().find(n=>n.textContent==='Godkänn 700 poäng för Johan').onclick();
 assert.ok(player().some(n=>n.textContent==='Manuellt tillagt slag'));
 console.log('Two-phone demo: insert, undo, renumber, fill a missing position, sync completed review and reopen approved review.');
+
+nodes.scenario.value='4-2';nodes['demo-hcp'].value='56';nodes['demo-hcp'].onchange();
+assert.ok(has('Godkänn 862 poäng för Johan'));
+assert.ok(has('+112 p HCP-bonus'));
+marker().find(n=>n['aria-label']==='Lägg till slag 1').onclick();
+marker().find(n=>n.tag==='button'&&n.children.some(c=>c.textContent==='Utanför zon')).onclick();
+assert.ok(has('Godkänn 375 poäng för Johan'));
+nodes['demo-hcp'].value='14.9';nodes['demo-hcp'].onchange();assert.ok(has('Godkänn 750 poäng för Johan'));
+console.log('Handicap preview agrees with server after a missing first stroke.');

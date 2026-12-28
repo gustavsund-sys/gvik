@@ -12,7 +12,7 @@
   function normalizeCode(s){return String(s).toUpperCase().replace(/[-\s]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1')}
   const validCode=s=>/^(?:[0-9A-HJKMNP-TV-Z]{6}|[0-9A-HJKMNP-TV-Z]{20})$/.test(s);
   function randomCode(){return Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>alphabet[b&31]).join('')}
-  function parseHcp(s){const v=String(s).trim().replace(',','.'); if(!/^[+-]?\d{1,2}(\.\d)?$/.test(v))return null;const n=Math.round(Number(v.replace(/^\+/,'-'))*10);return n>=-40&&n<=540?n:null}
+  function parseHcp(s,max=540){const v=String(s).trim().replace(',','.'); if(!/^[+-]?\d{1,2}(\.\d)?$/.test(v))return null;const n=Math.round(Number(v.replace(/^\+/,'-'))*10);return n>=-40&&n<=max?n:null}
   const formatHcp=h=>(h<0?'+':'')+(Math.abs(h)/10).toFixed(1).replace('.',',');
   // Integer arithmetic preserves published interval boundaries; .5 rounds toward +infinity.
   function playingHcp(c,g,t,h){

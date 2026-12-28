@@ -1,4 +1,4 @@
-import {requireThat,profilePlayerName,addPlayer,controller,projection,validateTee,DEFAULT_CONFIG,hasActiveRound} from './zone-core.js';
+import {requireThat,profilePlayerName,profileHandicap,addPlayer,controller,projection,validateTee,DEFAULT_CONFIG,hasActiveRound} from './zone-core.js';
 import {validCode,groupCode} from './zone-invites.js';
 const day=86400000;
 const clean=(s={})=>({code:s.code||'',friends:s.friends||{},incoming:s.incoming||{},outgoing:s.outgoing||{},invites:s.invites||{},...(s.zoneUpdate?{zoneUpdate:s.zoneUpdate}:{})});
@@ -22,7 +22,7 @@ export function socialService(db,{groups,members,configRef,openEvent,chargeJoin,
   if(op==='sendFriend')await chargeJoin('friend:'+uid,now);
   return db.runTransaction(async tx=>{
    const selfRef=social.doc(uid),self=clean((await tx.get(selfRef)).data());
-   const alias=profilePlayerName((await tx.get(profiles.doc(uid))).data());
+   const profile=(await tx.get(profiles.doc(uid))).data(),alias=profilePlayerName(profile);
    if(op==='socialList'){
     // Existing 12-character codes remain lookup aliases. Migrate on the
     // next account load without modifying friendships, requests or invites.
@@ -38,7 +38,7 @@ export function socialService(db,{groups,members,configRef,openEvent,chargeJoin,
     requireThat(!hasActiveRound(previous,uid),'Du är redan i en aktiv spelgrupp.');
     requireThat(g?.state==='lobby'&&g.members.some(m=>m.uid===invite.from&&controller(m)===invite.from)&&self.friends[invite.from],'Spelgruppen eller vänskapen är inte längre tillgänglig.');
     const event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
-    if(!g.members.some(m=>m.uid===uid))addPlayer(g,{uid,alias,tee:validateTee(c,event,invite.tee),controller:invite.shared?invite.from:uid});
+    if(!g.members.some(m=>m.uid===uid))addPlayer(g,{uid,alias,tee:validateTee(c,event,invite.tee),controller:invite.shared?invite.from:uid,hcp:profileHandicap(profile)});
     delete self.invites[d.code];g.updatedAt=now;g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code:g.code});tx.set(selfRef,self);return publicSocial(self,now);
    }
    let other=d.uid;

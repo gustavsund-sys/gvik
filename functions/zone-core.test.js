@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_CONFIG,COURSE,clone,cleanConfig,newGroup,joinGroup,startGroup,apply,withdrawRound,exitRound,hasActiveRound,markerAccount,projection,leaderboardRows,calendarPeriods,boardPartition,lookupZone,zoneContains,zoneEdgeDistance,zoneScore,maxHole,maximum,scoreTotals,normalizeScoringHole,scoringConfig,reviewApproved} from './zone-core.js';
 const pos=(m,at)=>({lat:m/111195,lon:0,accuracy:2,capturedAt:at});
-function fixture(legacy=false,par=null,postHoleReview=false,flowV2=false){
+function fixture(legacy=false,par=null,postHoleReview=false,flowV2=false,hcps={}){
  const c=clone(DEFAULT_CONFIG);c.enabled=true;
  c.courses[COURSE].holes.forEach(h=>{h.tee={lat:0,lon:0,radius:20};h.zones=[{id:'short',name:'Kort',lat:40/111195,lon:0,radius:12,points:100,color:'#65a857',active:true,terminal:false,type:'target'},{id:'green',name:'Green',lat:150/111195,lon:0,radius:15,points:500,color:'#ae8de4',active:true,terminal:true,type:'green'}]});
  c.competitions=[{id:'event',name:'Event',mode:'competition',className:'Öppen',active:true,allowPair:false,start:1,end:9999999999}];
  if(par)c.courses[COURSE].holes[0].par=par;
  if(par)c.courses[COURSE].holes[0].zones.splice(1,0,{id:'foregreen',name:'Foregreen',lat:120/111195,lon:0,radius:8,points:450,color:'#f29a4a',active:true,terminal:false,type:'foregreen'},{id:'near',name:'Nära green',lat:90/111195,lon:0,radius:8,points:400,color:'#68afdb',active:true,terminal:false,type:'target'});
- const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase());startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);g.postHoleReview=postHoleReview;g.flowV2=flowV2;if(!flowV2)g.maximum=maximum(g.config);if(!postHoleReview){g.config=scoringConfig(cfg,true,false);g.config.parScoring=true;g.config.fairwayScoring=true;g.maximum=maximum(g.config)}if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
+ const cfg=cleanConfig(c,1);const g=newGroup('TEST','a','A','competition','event',1000,'senior',hcps.a??0);for(const uid of ['b','c','d'])joinGroup(g,uid,uid.toUpperCase(),'senior',hcps[uid]??0);startGroup(g,cfg,cfg.competitions[0],['a','b','c','d'],1000);g.postHoleReview=postHoleReview;g.flowV2=flowV2;if(!flowV2)g.maximum=maximum(g.config);if(!postHoleReview){g.config=scoringConfig(cfg,true,false);g.config.parScoring=true;g.config.fairwayScoring=true;g.maximum=maximum(g.config)}if(legacy){g.config=clone(cfg);g.config.parScoring=true;g.maximum=maximum(g.config)}
  let t=1000,id=0;const step=(uid,op,position,data={})=>{t+=3000;return apply(g,uid,op,{...data,...(position!==undefined?{position:pos(position,t)}:{})},t,String(++id))};
  return {g,cfg,step};
 }
@@ -494,5 +494,54 @@ test('new fourball: all nine holes advance before marker review, final board onl
   if(number<9)assert.equal(leaderboardRows(g).length,0);
  }
  assert.equal(operations,216);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);
- assert.ok(leaderboardRows(g).every(r=>r.gpsComplete===9&&r.rulesVersion==='gps-bonus-v1'));
+ assert.ok(leaderboardRows(g).every(r=>r.gpsComplete===9&&r.rulesVersion==='hcp-fairway-v1'));
+});
+
+test('handicap fairway bonus thresholds, decimals, and exceptions',()=>{
+ const cfg={...DEFAULT_CONFIG,parScoring:true,fairwayScoring:true,hcpFairwayBonus:true};
+ const hole={par:4},fairway={type:'fairway',points:200},green={type:'green',points:500},foregreen={type:'foregreen',points:450};
+ for(const [hcp,expected] of [[-40,200],[0,200],[149,200],[150,230],[152,230],[153,231],[200,240],[368,274],[540,308],[560,312],[561,200],[NaN,200]]){
+  assert.equal(zoneScore(cfg,hole,fairway,1,true,hcp).points,expected);
+  assert.equal(zoneScore(cfg,{par:5},fairway,1,true,hcp).points,expected);
+  assert.equal(zoneScore(cfg,{par:3},fairway,1,true,hcp).points,0);
+  assert.equal(zoneScore(cfg,hole,fairway,2,true,hcp).points,0);
+  assert.equal(zoneScore(cfg,hole,fairway,1,false,hcp).points,0);
+  assert.equal(zoneScore(cfg,hole,green,1,true,hcp).points,750);
+  assert.equal(zoneScore(cfg,hole,foregreen,2,true,hcp).points,450);
+  assert.equal(zoneScore({...cfg,hcpFairwayBonus:false},hole,fairway,1,true,hcp).points,200);
+ }
+});
+test('handicap-specific preliminary, marker review, insertion and post-approval revision use the same snapshotted HCP',()=>{
+ const {g,step}=fixture(false,4,true,true,{a:560,b:149,c:150,d:368});
+ step('a','tee',0);step('a','check',40);
+ const own=projection(g,'a').mine;
+ assert.equal(own.preliminary,312);assert.equal(own.checks[1].hcpBonus,112);
+ step('a','check',90);assert.equal(projection(g,'a').mine.preliminary,312);
+ step('a','check',150);step('a','lockPlayer',undefined,{confirmGreen:true});
+ const marked=projection(g,'d').marker,h=g.players.a.holes[0];
+ assert.equal(marked.reviewRules.fairwayBonusHcp,560);
+ assert.equal(marked.scoreTree[0].fairwayPoints,312);
+ assert.equal(marked.scoreTree[0].hcpBonus,112);
+ assert.equal(marked.scoreTree[1].fairwayPoints,0);
+ assert.equal(marked.summary.total,687); // 312 + 375, before GPS bonus
+ step('d','approve',undefined,{reviewHole:1,confirmPosition:true});assert.equal(h.score,737);
+ let view=reviewApproved(g,'d','a',1,25000);
+ step('d','reviseScore',undefined,{markerTarget:'a',reviewHole:1,expectedVerifiedAt:view.expectedVerifiedAt,changes:[],insertions:[{afterStroke:0,zoneId:null}],fills:[],confirmPosition:true,reason:'Missat första slag'});
+ assert.equal(h.score,250); // inserted missed shot removes both fairway and GPS bonus
+ assert.equal(h.manualAdjustment.reviewRows[1].hcpBonus,0);
+ view=reviewApproved(g,'d','a',1,30000);
+ step('d','reviseScore',undefined,{markerTarget:'a',reviewHole:1,expectedVerifiedAt:view.expectedVerifiedAt,changes:[],insertions:[],fills:[],confirmPosition:true,reason:'Första registreringen stämde'});
+ assert.equal(h.score,737);assert.equal(h.manualAdjustment.reviewRows[0].hcpBonus,112);
+ step('b','tee',0);step('b','check',40);assert.equal(projection(g,'b').mine.preliminary,200);
+ step('c','tee',0);step('c','check',40);assert.equal(projection(g,'c').mine.preliminary,230);
+});
+test('new maximum reflects each handicap and old rankings remain separate',()=>{
+ const {g}=fixture(false,4,true,true,{a:560,b:149,c:150,d:368});
+ const max=g.maximum;g.state='complete';g.completedAt=Date.now();
+ for(const entry of Object.values(g.players))for(const h of entry.holes){h.status='approved';h.score=400}
+ const rows=leaderboardRows(g),a=rows.find(r=>r.uid==='a'),b=rows.find(r=>r.uid==='b');
+ assert.equal(a.max,max);assert.ok(a.max>b.max);
+ assert.ok(a.partitions.includes(boardPartition('all','','','','hcp-fairway-v1')));
+ delete g.config.hcpFairwayBonus;
+ assert.ok(leaderboardRows(g).every(r=>r.rulesVersion==='gps-bonus-v1'));
 });

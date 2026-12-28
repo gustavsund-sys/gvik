@@ -3,7 +3,7 @@ import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash,randomUUID} from 'node:crypto';
-import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,scoringConfig,profilePlayerName,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,markerAccount,startGroup,hasActiveRound,exitRound,apply,projection,reviewApproved,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
+import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,scoringConfig,profilePlayerName,profileHandicap,validZoneHcp,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,markerAccount,startGroup,hasActiveRound,exitRound,apply,projection,reviewApproved,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
 
 import {socialService} from './zone-social.js';
 import {groupCode,validCode,nextJoinQuota} from './zone-invites.js';
@@ -59,7 +59,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,hcpFairwayBonus:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -68,8 +68,9 @@ async function operation(req){
   const dates=calendarPeriods(now),period=dates[d.period]||dates.all;
   const className=String(d.className||'').slice(0,32),event=String(d.competition||'').slice(0,48);
   if(d.course&&d.course!==COURSE)return {rows:[],limited:false};
-  const partition=boardPartition(period,className,event,uid||'',d.legacy===true?'':'gps-bonus-v1');
-  const records=await board.where('partitions','array-contains',partition).orderBy('score','desc').limit(100).get();
+  const partition=version=>boardPartition(period,className,event,uid||'',version);
+  const query=d.legacy===true?board.where('partitions','array-contains-any',[partition(''),partition('gps-bonus-v1')]):board.where('partitions','array-contains',partition('hcp-fairway-v1'));
+  const records=await query.orderBy('score','desc').limit(100).get();
   return {rows:records.docs.map(x=>{const {uid,partitions,...safe}=x.data();return safe}),limited:records.size===100};
  }
  if(op==='adminConfig'){auth(req,true);return scoringConfig(await config())}
@@ -117,10 +118,10 @@ async function operation(req){
     if(snap.exists)throw new ZoneError('already-exists','Gruppkoden används redan.');
     const event=d.mode==='training'?null:openEvent(c,d.eventId,d.mode,now);
     if(d.mode!=='training')requireThat(event&&(event.course||COURSE)===(d.course??COURSE),'Välj en öppen tävling på den valda banan.');
-    g=newGroup(code,uid,alias,d.mode,d.eventId,now,validateTee(c,event,d.tee));
+    g=newGroup(code,uid,alias,d.mode,d.eventId,now,validateTee(c,event,d.tee),profileHandicap(profile));
    }else{requireThat(snap.exists,'Spelgruppen hittades inte.','not-found');g=snap.data();
     const event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
-    joinGroup(g,uid,alias,validateTee(c,event,d.tee));}
+    joinGroup(g,uid,alias,validateTee(c,event,d.tee),profileHandicap(profile));}
    g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code});return projection(g,uid,false,d.configVersion);
    });}catch(e){if(op!=='create'||!(e instanceof ZoneError)||e.code!=='already-exists')throw e}
   }
@@ -171,7 +172,8 @@ async function operation(req){
    const c=(await tx.get(configRef)).data()||DEFAULT_CONFIG,event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);
    requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
    const alias=typeof d.alias==='string'?d.alias.trim():'';
-   addPlayer(g,{uid:'guest-'+randomUUID(),alias,tee:validateTee(c,event,d.tee),guest:true,controller:uid});
+   const hcp=d.hcp??0;requireThat(validZoneHcp(hcp),'Ange HCP mellan +4,0 och 56,0.','invalid-argument');
+   addPlayer(g,{uid:'guest-'+randomUUID(),alias,tee:validateTee(c,event,d.tee),guest:true,controller:uid,hcp});
   }else if(op==='leave'){
    requireThat(g.members.some(m=>m.uid===uid),'Du tillhör inte gruppen.','permission-denied');
    requireThat(g.state==='lobby','Du kan inte lämna en påbörjad tävlingsrunda.');
@@ -181,6 +183,11 @@ async function operation(req){
    requireThat(g.state==='lobby'&&(admin||g.owner===uid),'Endast gruppskaparen eller administratören kan starta.','permission-denied');
    requireThat(g.mode!=='championship'||admin,'Tävlingsledningen startar mästerskapet.');
    const c=(await tx.get(configRef)).data()||DEFAULT_CONFIG,event=openEvent(c,g.eventId,g.mode,now);
+   // Only pre-existing lobbies need additional profile reads. New members
+   // already have their handicap captured during membership entry.
+   const missing=g.members.filter(m=>!m.guest&&!validZoneHcp(m.hcp));
+   const profiles=await Promise.all(missing.map(m=>tx.get(db.collection('members').doc(m.uid))));
+   missing.forEach((m,i)=>{m.hcp=profileHandicap(profiles[i].data())});
    if(g.mode!=='training'){
     const registered=g.members.filter(m=>!m.guest),refs=registered.map(m=>attempts.doc(key(g.eventId,m.uid))),snaps=await Promise.all(refs.map(r=>tx.get(r)));
     requireThat(snaps.every(s=>!s.exists),'En spelare har redan påbörjat den här tävlingen.');

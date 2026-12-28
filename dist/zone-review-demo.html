@@ -3,7 +3,7 @@
 <style>
 body{background:#edf0e7}main{max-width:1000px} .demo-top{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:15px 0 25px}.demo-top label{flex:1;min-width:210px;margin:0}.demo-top button{white-space:nowrap}.phones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;align-items:start;max-width:870px;margin:0 auto}.phone{max-width:420px;min-width:0;margin:auto;width:100%}.phone-label{display:flex;justify-content:space-between;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin:0 12px 10px}.device{border:6px solid #16362d;border-radius:32px;overflow:hidden;background:#f7f7ef;box-shadow:0 12px 30px #21372821;min-height:640px}.device-top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-size:12px;font-weight:700;color:white;background:#103d31}.device-body{padding:10px}.device .panel{padding:12px;margin:0}.device .game-tabs{margin:12px 0}.name{padding:10px 12px;background:#d8ef95;border-radius:12px;margin-bottom:12px}.name small{display:block;font-weight:800;font-size:10px;letter-spacing:.04em}.name strong{font-size:20px}.simnotice{background:#e5efdc;border-radius:10px;padding:12px;margin:10px 0;font-weight:650;font-size:13px}.device .review{margin-top:8px}.device .score-tree{gap:7px}.device .score-zone-options{grid-template-columns:repeat(2,minmax(0,1fr))}.device .point-card{margin-top:5px}.demo-note{font-size:14px;color:#557064;max-width:720px}.phone-label span:last-child{color:#557064}.approved{color:#256239}.device .brand{font-size:19px;color:white}.device .review>p{font-size:13px}.device .round-head h2{font-size:19px}@media(max-width:680px){.phones{grid-template-columns:1fr;gap:30px}.device{min-height:0}.demo-top{align-items:stretch}.demo-top button{width:100%}main{padding:16px 10px}}
 </style></head><body><header><span class="brand">The Tee Club</span><a href="./zonegolf.html">Till ZoneGolf</a></header><main><h1>ZoneGolf · två telefoner</h1><p class="demo-note">Simulering av granskning vid nästa tee. Tryck på plus mellan slagen eller byt zon på markörens telefon och godkänn – spelarens telefon visar nya poängen direkt. Inga riktiga resultat eller GPS-positioner sparas.</p>
-<div class="demo-top"><label>Testscenario<select id="scenario"><option value="5-2">Par 5 · fairway + green på två slag (+250 p)</option><option value="5-3-2">Par 5 · GPS-position saknas på slag 2</option><option value="5-3">Par 5 · två fairwayträffar + green på tre slag</option><option value="4-1">Par 4 · green på ett slag (+250 p)</option><option value="4-2">Par 4 · fairway + green på två slag</option><option value="3-1">Par 3 · green på ett slag</option><option value="3-2">Par 3 · green på två slag</option></select></label><button class="outline" id="reset">Börja om</button></div>
+<div class="demo-top"><label>Testscenario<select id="scenario"><option value="5-2">Par 5 · fairway + green på två slag (+250 p)</option><option value="5-3-2">Par 5 · GPS-position saknas på slag 2</option><option value="5-3">Par 5 · två fairwayträffar + green på tre slag</option><option value="4-1">Par 4 · green på ett slag (+250 p)</option><option value="4-2">Par 4 · fairway + green på två slag</option><option value="3-1">Par 3 · green på ett slag</option><option value="3-2">Par 3 · green på två slag</option></select></label><label>HCP<input id="demo-hcp" type="number" min="-4" max="56" step="0.1" value="56"></label><button class="outline" id="reset">Börja om</button></div>
 <div class="phones"><section class="phone"><div class="phone-label"><span>Spelarens telefon</span><span>Johan</span></div><div class="device"><div class="device-top"><span class="brand">ZoneGolf</span><span>Spelare · Demo</span></div><div class="device-body"><div class="panel" id="player"></div></div></div></section><section class="phone"><div class="phone-label"><span>Markörens telefon</span><span>Anna</span></div><div class="device"><div class="device-top"><span class="brand">ZoneGolf</span><span>Markör · Demo</span></div><div class="device-body"><div class="panel" id="marker"></div></div></div></section></div></main>
 <script type="module">
 const $=id=>document.getElementById(id);
@@ -14,13 +14,13 @@ let group={mode:'competition',hole:7,par:5},tree=[],row,finished=false,revisionR
 const confirm=()=>true;
 const zones=[['fairway','Fairway',200],['fore','Foregreen',450],['green','Green',500]];
 const multi=[0,100,75,50,30,20,10];
-function choices(stroke,original){return [...zones.filter(([id])=>group.par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>{const fairway=!['green','fore'].includes(zoneId),effective=Math.max(1,stroke-(group.par-3)),bonus=zoneId==='green'&&group.par>=4&&stroke<group.par-2?250:0,fairwayPoints=fairway&&stroke===1?base:0;return {zoneId,zone,points:fairway?fairwayPoints:Math.round(base*multi[Math.min(effective,6)]/100)+bonus,bonus,fairwayPoints,distance:zoneId===original?0:Math.abs(zones.findIndex(z=>z[0]===original)-zones.findIndex(z=>z[0]===zoneId))*7}}).sort((a,b)=>a.distance-b.distance),{zoneId:null,zone:'Utanför zon',points:0,bonus:0,fairwayPoints:0,distance:null}]}
+function choices(stroke,original){return [...zones.filter(([id])=>group.par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>{const fairway=!['green','fore'].includes(zoneId),effective=Math.max(1,stroke-(group.par-3)),bonus=zoneId==='green'&&group.par>=4&&stroke<group.par-2?250:0,fairwayBase=fairway&&stroke===1?base:0,hcpBonus=Math.round(fairwayBase*(group.fairwayBonusHcp||0)/1000),fairwayPoints=fairwayBase+hcpBonus;return {zoneId,zone,points:fairway?fairwayPoints:Math.round(base*multi[Math.min(effective,6)]/100)+bonus,bonus,fairwayPoints,hcpBonus,distance:zoneId===original?0:Math.abs(zones.findIndex(z=>z[0]===original)-zones.findIndex(z=>z[0]===zoneId))*7}}).sort((a,b)=>a.distance-b.distance),{zoneId:null,zone:'Utanför zon',points:0,bonus:0,fairwayPoints:0,distance:null}]}
 function calc(rows){const fairway=Math.max(0,...rows.map(r=>r.fairwayPoints||0)),approach=Math.max(0,...rows.map(r=>(r.points||0)-(r.fairwayPoints||0)));return {fairway,approach,total:fairway+approach}}
 function init(){holeReviewDrafts.clear();
- const [par,count,missing]=$('scenario').value.split('-').map(Number);group={mode:'competition',hole:par===4?7:par===3?2:5,par,parScoring:true,fairwayScoring:true,flowV2:true};finished=false;revisionRow=null;revision=0;plan={changes:[],insertions:[],fills:[]};
+ const [par,count,missing]=$('scenario').value.split('-').map(Number);const hcp=Math.round(Number($('demo-hcp').value)*10);group={mode:'competition',hole:par===4?7:par===3?2:5,par,parScoring:true,fairwayScoring:true,flowV2:true,fairwayBonusHcp:hcp>=150&&hcp<=560?hcp:0};finished=false;revisionRow=null;revision=0;plan={changes:[],insertions:[],fills:[]};
  tree=Array.from({length:count},(_,i)=>{const stroke=i+1;if(stroke===missing)return null;const zoneId=stroke===count?'green':par===3?null:'fairway',opts=choices(stroke,zoneId);return {stroke,kind:'stroke',checkId:'check'+stroke,...opts.find(z=>z.zoneId===zoneId),choices:opts}}).filter(Boolean).map((r,i)=>({...r,stroke:i+1,...choices(i+1,r.zoneId).find(z=>z.zoneId===r.zoneId),choices:choices(i+1,r.zoneId)}));
  const best=tree.reduce((a,b)=>(b.points||0)-(b.fairwayPoints||0)>(a.points||0)-(a.fairwayPoints||0)?b:a);
- const reviewRules={multipliers:multi,zones:zones.filter(([id])=>par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>({zoneId,zone,base,zoneType:zoneId==='green'?'green':zoneId==='fore'?'foregreen':'fairway'}))};
+ const reviewRules={multipliers:multi,fairwayBonusHcp:group.fairwayBonusHcp,zones:zones.filter(([id])=>par>=4||['green','fore'].includes(id)).map(([zoneId,zone,base])=>({zoneId,zone,base,zoneType:zoneId==='green'?'green':zoneId==='fore'?'foregreen':'fairway'}))};
  initialRules=reviewRules;row={uid:'johan',alias:'Johan',status:'verify',canAdjust:true,canApprove:true,reviewRules,finalScore:null,summary:{postHoleReview:true,gpsBonusEligible:true,strokes:tree.length,checkins:tree.length+1,best,skipped:0,ambiguous:false,...calc(tree)},scoreTree:tree,flags:[],history:[]};render()
 }
 function action(op,data){
@@ -70,8 +70,9 @@ function summary(box,r,target){
  function score(z,stroke,kind){
   if(!rules)return z;
   const p=par||3,green=group.parScoring!==false&&z.zoneType==='green',fairway=group.fairwayScoring&&z.zoneType==='fairway';
-  const fairwayPoints=fairway&&p>=4&&stroke===1&&kind==='stroke'?z.base:0;
-  if(fairway)return {...z,points:fairwayPoints,bonus:0,fairwayPoints};
+  const fairwayBase=fairway&&p>=4&&stroke===1&&kind==='stroke'?z.base:0;
+  const hcpBonus=Math.round(fairwayBase*(rules.fairwayBonusHcp||0)/1000),fairwayPoints=fairwayBase+hcpBonus;
+  if(fairway)return {...z,points:fairwayPoints,bonus:0,fairwayPoints,hcpBonus};
   const approach=green||group.fairwayScoring&&z.zoneType==='foregreen';
   const effective=approach?Math.max(1,stroke-(p-3)):stroke,bonus=green&&p>=4&&stroke<p-2?250:0;
   return {...z,points:Math.round((z.base||0)*rules.multipliers[Math.min(effective,6)]/100)+bonus,bonus,fairwayPoints:0};
@@ -109,7 +110,7 @@ function summary(box,r,target){
   for(const z of options){
    const b=button('',()=>{choose(z);expanded=null;addPicker=null;renderTree()},current===z.zoneId?'zone-choice selected':'zone-choice outline');
    b.setAttribute('aria-pressed',String(current===z.zoneId));
-   b.append(h('strong',z.zone),h('span',z.points+' p'+(z.bonus?' (inkl. bonus)':z.fairwayPoints?' bonus':'')));
+   b.append(h('strong',z.zone),h('span',z.points+' p'+(z.bonus?' (inkl. bonus)':z.hcpBonus?' (+'+z.hcpBonus+' HCP)':z.fairwayPoints?' bonus':'')));
    const caption=captionFor(z);if(caption)b.append(h('small',caption));
    choices.append(b);
   }
@@ -153,7 +154,7 @@ function summary(box,r,target){
    else if(draft.has(row.checkId)||row.adjustment)left.append(h('small','GPS: '+row.zone+' · '+row.points+' p','score-tree-original'));
    const right=h('div',null,'score-tree-value');right.append(h('strong',value.points==null?'–':value.points+' p'));
    if(value.bonus)right.append(h('small','+'+value.bonus+' p greenbonus','score-tree-best'));
-   if(value.fairwayPoints>0)right.append(h('small','Utslagsbonus','score-tree-best'));
+   if(value.fairwayPoints>0)right.append(h('small',value.hcpBonus?'+'+value.hcpBonus+' p HCP-bonus':'Utslagsbonus','score-tree-best'));
    else if(value.points>0&&value.points===split.approach)right.append(h('small','Räknas','score-tree-best'));
    if(editable)right.append(button(expanded===row.key?'Stäng':missing?'Välj zon':'Ändra zon',()=>{addPicker=null;expanded=expanded===row.key?null:row.key;renderTree()},'outline'));
    if(mayManual&&manual)right.append(button('Ta bort',()=>{if(row.entry)insertions.splice(insertions.indexOf(row.entry),1);else fills.delete(row.originalStroke);expanded=null;addPicker=null;renderTree()},'outline score-remove-manual'));
@@ -204,5 +205,5 @@ function summary(box,r,target){
  }else if(canReview&&group.mode==='championship')review.append(button('Rapportera avvikelse',()=>{const reason=requestReason();if(reason)action('dispute',{target:r.uid,reviewHole:holeNumber,reason})},'outline'));
  box.append(review);
 }
-$('scenario').onchange=init;$('reset').onclick=init;init();
+$('scenario').onchange=init;$('reset').onclick=init;$('demo-hcp').onchange=init;init();
 </script></body></html>

@@ -217,8 +217,9 @@ function summary(box,r,target){
  function score(z,stroke,kind){
   if(!rules)return z;
   const p=par||3,green=group.parScoring!==false&&z.zoneType==='green',fairway=group.fairwayScoring&&z.zoneType==='fairway';
-  const fairwayPoints=fairway&&p>=4&&stroke===1&&kind==='stroke'?z.base:0;
-  if(fairway)return {...z,points:fairwayPoints,bonus:0,fairwayPoints};
+  const fairwayBase=fairway&&p>=4&&stroke===1&&kind==='stroke'?z.base:0;
+  const hcpBonus=Math.round(fairwayBase*(rules.fairwayBonusHcp||0)/1000),fairwayPoints=fairwayBase+hcpBonus;
+  if(fairway)return {...z,points:fairwayPoints,bonus:0,fairwayPoints,hcpBonus};
   const approach=green||group.fairwayScoring&&z.zoneType==='foregreen';
   const effective=approach?Math.max(1,stroke-(p-3)):stroke,bonus=green&&p>=4&&stroke<p-2?250:0;
   return {...z,points:Math.round((z.base||0)*rules.multipliers[Math.min(effective,6)]/100)+bonus,bonus,fairwayPoints:0};
@@ -256,7 +257,7 @@ function summary(box,r,target){
   for(const z of options){
    const b=button('',()=>{choose(z);expanded=null;addPicker=null;renderTree()},current===z.zoneId?'zone-choice selected':'zone-choice outline');
    b.setAttribute('aria-pressed',String(current===z.zoneId));
-   b.append(h('strong',z.zone),h('span',z.points+' p'+(z.bonus?' (inkl. bonus)':z.fairwayPoints?' bonus':'')));
+   b.append(h('strong',z.zone),h('span',z.points+' p'+(z.bonus?' (inkl. bonus)':z.hcpBonus?' (+'+z.hcpBonus+' HCP)':z.fairwayPoints?' bonus':'')));
    const caption=captionFor(z);if(caption)b.append(h('small',caption));
    choices.append(b);
   }
@@ -300,7 +301,7 @@ function summary(box,r,target){
    else if(draft.has(row.checkId)||row.adjustment)left.append(h('small','GPS: '+row.zone+' · '+row.points+' p','score-tree-original'));
    const right=h('div',null,'score-tree-value');right.append(h('strong',value.points==null?'–':value.points+' p'));
    if(value.bonus)right.append(h('small','+'+value.bonus+' p greenbonus','score-tree-best'));
-   if(value.fairwayPoints>0)right.append(h('small','Utslagsbonus','score-tree-best'));
+   if(value.fairwayPoints>0)right.append(h('small',value.hcpBonus?'+'+value.hcpBonus+' p HCP-bonus':'Utslagsbonus','score-tree-best'));
    else if(value.points>0&&value.points===split.approach)right.append(h('small','Räknas','score-tree-best'));
    if(editable)right.append(button(expanded===row.key?'Stäng':missing?'Välj zon':'Ändra zon',()=>{addPicker=null;expanded=expanded===row.key?null:row.key;renderTree()},'outline'));
    if(mayManual&&manual)right.append(button('Ta bort',()=>{if(row.entry)insertions.splice(insertions.indexOf(row.entry),1);else fills.delete(row.originalStroke);expanded=null;addPicker=null;renderTree()},'outline score-remove-manual'));
@@ -369,7 +370,8 @@ function addCompanions(card){
  const available=group.mode==='training'?(venueFor(group.courseId)?.tees||['senior']):(info.competitions.find(e=>e.name===group.event&&e.mode===group.mode)?.allowedTees||venueFor(group.courseId)?.tees||['senior']);
  const tee=()=>{const sel=h('select');sel.setAttribute('aria-label','Tee');options(sel,available.map(t=>[t,teeName(t)]));return sel};
  const guest=h('input');guest.placeholder='Gästens spelnamn';guest.maxLength=24;guest.setAttribute('aria-label','Gästens spelnamn');const gt=tee();
- panel.append(h('h3','Gäst utan konto'),h('p','Spelar på din mobil. Gästens poäng syns i rundan, aldrig på den officiella topplistan.','muted'),guest,gt,button('Lägg till gäst',()=>{if(!guest.value.trim()){notice('Ange gästens spelnamn.');return}action('addGuest',{alias:guest.value.trim(),tee:gt.value})},'secondary'));
+ const guestHcp=h('input');guestHcp.placeholder='HCP (valfritt)';guestHcp.inputMode='decimal';guestHcp.maxLength=6;guestHcp.setAttribute('aria-label','Gästens HCP');
+ panel.append(h('h3','Gäst utan konto'),h('p','Spelar på din mobil. Gästens poäng syns i rundan, aldrig på den officiella topplistan.','muted'),guest,...(info?.hcpFairwayBonus?[guestHcp]:[]),gt,button('Lägg till gäst',()=>{if(!guest.value.trim()){notice('Ange gästens spelnamn.');return}const hcp=guestHcp.value.trim()?window.GvikScore.parseHcp(guestHcp.value,560):0;if(hcp===null){notice('Kontrollera gästens HCP.');return}action('addGuest',{alias:guest.value.trim(),tee:gt.value,hcp})},'secondary'));
  const friendBox=h('div',null,'friend-add');panel.append(h('h3','Bjud in en vän'),friendBox);
  friendBox.append(button('Visa mina vänner',()=>run(async()=>{
   const friends=(await api.call('socialList')).friends;friendBox.replaceChildren();
@@ -447,7 +449,7 @@ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hi
  if(group.state==='lobby'){
   card.append(h('h2','Spelgrupp'),h('p','Dela gruppkoden med medspelarna.','muted'),h('p',group.code,'group-code'),button('Kopiera inbjudningslänk',async()=>{const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);try{await navigator.clipboard.writeText(u.href);notice('Inbjudningslänk kopierad.')}catch{notice('Gruppkod: '+group.code)}},'secondary'));
   const qr=button('Visa QR-kod',async()=>{try{const {default:toDataURL}=await import('./zone-qr.js?v=1');const u=new URL(location.href);u.searchParams.delete('event');u.searchParams.set('course',group.courseId||selectedCourse);u.searchParams.set('join',group.code);const img=h('img',null,'qr');img.alt='QR-kod för spelgruppen';img.src=await toDataURL(u.href);qr.replaceWith(img)}catch{notice('QR-koden kunde inte visas. Använd gruppkoden.')}},'outline');card.append(qr);
-  for(const p of group.members){const host=group.members.find(x=>x.uid===p.controller);card.append(h('div',playerName(p)+' · '+teeName(p.tee)+(p.guest?' · Gäst (ej topplista)':'')+(host&&p.controller!==p.uid?' · Mobil: '+host.alias:''),'list-row'))}
+  for(const p of group.members){const host=group.members.find(x=>x.uid===p.controller);card.append(h('div',playerName(p)+' · '+teeName(p.tee)+(info?.hcpFairwayBonus&&Number.isInteger(p.hcp)?' · HCP '+window.GvikScore.formatHcp(p.hcp):'')+(p.guest?' · Gäst (ej topplista)':'')+(host&&p.controller!==p.uid?' · Mobil: '+host.alias:''),'list-row'))}
   if(info?.sharedPlayers&&group.members.length<4&&group.members.some(m=>m.uid===api.user().uid&&(!m.controller||m.controller===m.uid)))addCompanions(card);
   const invites=h('a','Vänförfrågningar och inbjudningar');invites.href='konto.html#friends-box';card.append(invites);
   if(group.host&&group.mode!=='championship')card.append(button('Starta rundan',()=>action('start')));
@@ -496,7 +498,7 @@ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hi
  }else{
   card.append(playerPicker(ownList,mine,id=>selectedPlayer=id,'Du registrerar för'));
   if(mine.handover&&!mine.handover.confirmed)card.append(h('p','Du har fått en ny markör. Tidigare slag är kvar. Den nya markören måste kunna bekräfta hela hålet.','muted'));
-  const latest=mine.checks.at(-1),pc=h('div',null,'point-card');pc.append(h('small',mine.locked?'Registrering låst':latest?.zone||'Sikta på målzonerna'),h('div',String(mine.preliminary||0),'big-number'),h('small',group.mode==='training'?'Träningspoäng':'Preliminära poäng'));card.append(pc);
+  const latest=mine.checks.at(-1),pc=h('div',null,'point-card');pc.append(h('small',mine.locked?'Registrering låst':latest?.zone||'Sikta på målzonerna'),h('div',String(mine.preliminary||0),'big-number'),h('small',group.mode==='training'?'Träningspoäng':'Preliminära poäng'));const earnedHcp=mine.checks.find(c=>c.hcpBonus>0)?.hcpBonus;if(earnedHcp&&!mine.locked)pc.append(h('small','+'+earnedHcp+' p HCP-bonus','score-tree-best'));card.append(pc);
   if(!mine.started)card.append(button('Checka in vid tee',()=>action('tee',{},true),'primary action-large'));
   else if(mine.pendingGreen&&!mine.locked){card.append(h('h3','Greenträff!'),h('p',mine.pendingGreen.uncertain?'Nära greenkanten? Mät igen.':'Är bollen på green?'),button('Ja, på green',()=>action('lockPlayer',{confirmGreen:true}),'primary action-large'),button('Mät igen',()=>action('remeasureGreen',{},true),'outline'))}
   else if(!mine.locked){card.append(h('p','Slag '+mine.checks.length),...(group.flowV2&&latest&&mine.checks.length>1?[h('p','✓ GPS sparad · '+(latest.points??0)+' p','tag')]:[]),...(group.flowV2&&group.mode!=='training'?[h('small','+50 p för alla GPS-registrerade slag')]:[]),button('📍 Registrera bollposition',()=>action('check',{},true),'primary action-large'),button('Avsluta hålet',()=>{if(confirm('Avsluta GPS-delen för '+playerName(mine)+'?'))action('lockPlayer')},'outline'))}
@@ -552,7 +554,7 @@ $('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{co
 $('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{course:selectedCourse,code:$('join-code').value,tee:$('join-tee').value}));render()});
 $('join-code').value=new URL(location.href).searchParams.get('join')||'';
 try{
- api=await import('./zone-api.js?v=5');await api.ready();info=await api.call('public');$('rules-version-notice').hidden=info.fairwayScoring===true&&info.postHoleReview===true&&info.unifiedFairway===true;if(!info.unifiedFairway)$('rules-version-notice').textContent='200-poängszonen för fairway aktiveras efter serveruppdateringen. Befintliga regler gäller tills dess.';
+ api=await import('./zone-api.js?v=5');await api.ready();info=await api.call('public');$('rules-version-notice').hidden=info.fairwayScoring===true&&info.postHoleReview===true&&info.unifiedFairway===true;if(!info.unifiedFairway)$('rules-version-notice').textContent='200-poängszonen för fairway aktiveras efter serveruppdateringen. Befintliga regler gäller tills dess.';else if(!info.hcpFairwayBonus){$('rules-version-notice').hidden=false;$('rules-version-notice').textContent='HCP-bonusen aktiveras efter serveruppdateringen.';}
  options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);initCourses();
  api.watch(async u=>{
   const epoch=++generation;pushedUpdate=null;lastPushId=null;seenMarkers.clear();seenAdjustments.clear();group=null;reopened=null;renderKey='';selectedPlayer=null;selectedMarker=null;profileName=null;$('alias').textContent='';

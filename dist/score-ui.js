@@ -242,7 +242,7 @@
     if(panel==='start'||panel==='add'){
       let prefs=cache.prefs[course]||{g:'m',h:180,t:Object.keys(C[course].m).at(-1)};
       const profile=window.TeeMember?.profile;
-      if(profile&&!adding) prefs={name:profile.name,h:profile.h,g:profile.g,t:profile.tees[course]||prefs.t};
+      if(profile&&!adding) prefs={name:profile.name,h:Math.min(profile.h,540),g:profile.g,t:profile.tees[course]||prefs.t};
       return setup(adding?[{...prefs,name:''}]:[{...prefs,name:prefs.name||''}]);
     }
     if(panel==='home'){
