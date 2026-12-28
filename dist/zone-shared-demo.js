@@ -2,7 +2,7 @@ import {golfEntry,golfCard,showGolfEditor} from './zone-golf-score.js?v=2';
 import {showTrainingEditor,showPositionPicker} from './zone-training-editor.js?v=2';
 import {holeTransition,shotButtonLabel,transitionPanel,playerSwitchRow} from './zone-hole-transition.js?v=4';
 // Standalone, in-memory simulation of the current shared-phone training flow.
-// Never uses the live API, device geolocation, account data or Firebase.
+// Scoring stays local; the optional read-only 3D map loads published course data.
 export const pars=[3,3,3,3,3,3,4,4,3];
 const multipliers=[0,100,75,50,30,20,10];
 export const zones=[{id:'fairway',label:'Fairway',color:'#65a857'},{id:'foregreen',label:'Foregreen',color:'#f29a4a'},{id:'green',label:'Green',color:'#ae8de4'},{id:'outside',label:'Utanför zon',color:'#82948a'}];
@@ -59,7 +59,7 @@ function mount(){
  const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
  const btn=(text,action,cls='primary')=>{const b=el('button',text,cls);b.type='button';b.onclick=action;return b};
  const fmt=h=>(h/10).toLocaleString('sv-SE',{maximumFractionDigits:1});
- let game=createDemo(),selected=0,mapOpen=false,draft=null,openCard=false,message='',timer=0,editor=null,pulseUntil=0,positionDialog=null,enteredHole=game.hole;
+ let game=createDemo(),selected=0,mapOpen=false,draft=null,draftRequest=null,mapFrame=null,mapData=null,mapReady=false,lastMapHole=null,openCard=false,message='',timer=0,editor=null,pulseUntil=0,positionDialog=null,enteredHole=game.hole;
  const playerName=p=>p.name+(game.players.some(q=>q.id!==p.id&&q.name.toLocaleLowerCase('sv-SE')===p.name.toLocaleLowerCase('sv-SE'))?' · Spelare '+(p.id+1):'');
  const restart=()=>{clearTimeout(timer);timer=0;editor?.close();editor=null;if(positionDialog?.open)positionDialog.close();pulseUntil=0;selected=0;message='';openCard=false;
   game=createDemo([$('name-a').value,$('name-b').value],[Math.round(Number($('hcp-a').value)*10),Math.round(Number($('hcp-b').value)*10)],Number($('start-hole').value));enteredHole=game.hole;render();};
@@ -108,23 +108,42 @@ function mount(){
   const mapBtn=btn(mapOpen?'Dölj kartan':'Visa målzoner på kartan',()=>{mapOpen=!mapOpen;render()},'outline summary-btn');root.append(mapBtn,scorecard(),ordinaryCard());
   $('map').hidden=!mapOpen;if(mapOpen)void drawMap();
  }
- async function drawMap(){
-  const canvas=$('map-canvas'),ctx=canvas.getContext('2d');
-  try{if(!draft){const res=await fetch('zone-draft.json?v=5');if(!res.ok)throw Error('Kartan kunde inte hämtas');draft=await res.json()}
-  if(!mapOpen||game.complete)return;
-  const hole=draft.holes.find(h=>h.number===game.hole),green=hole.zones.find(z=>z.type==='green'),tee=hole.tee;
-  const dx=(green.lon-tee.lon)*Math.cos(tee.lat*Math.PI/180),dy=green.lat-tee.lat,angle=Math.atan2(dy,dx);
-  const project=p=>{const x=(p.lon-tee.lon)*111195*Math.cos(tee.lat*Math.PI/180),y=(p.lat-tee.lat)*111195;return [x*Math.sin(angle)-y*Math.cos(angle),-(x*Math.cos(angle)+y*Math.sin(angle))]};
-  const points=[tee,...hole.zones.flatMap(z=>z.parts.flatMap(p=>p.points))].map(project),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),w=canvas.width,ht=canvas.height,scale=Math.min((w-85)/(maxX-minX||1),(ht-75)/(maxY-minY||1));
-  const at=p=>{const [x,y]=project(p);return [w/2+(x-(minX+maxX)/2)*scale,ht/2+(y-(minY+maxY)/2)*scale]};
-  ctx.fillStyle='#284d39';ctx.fillRect(0,0,w,ht);
-  const ring=pts=>{pts.forEach((p,i)=>{const [x,y]=at(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath()};
-  for(const z of hole.zones){ctx.beginPath();for(const part of z.parts){ring(part.points);for(const q of part.holes||[])ring(q.points)}ctx.fillStyle=z.color+'cf';ctx.fill('evenodd');ctx.strokeStyle='#ffffffad';ctx.lineWidth=1.5;ctx.stroke();}
-  const label=(point,text)=>{const [x,y]=at(point);ctx.font='bold 13px system-ui';const width=ctx.measureText(text).width+14;const lx=Math.max(4,Math.min(w-width-4,x-width/2));const ly=Math.max(4,Math.min(ht-24,y-12));ctx.fillStyle='#103d31e8';ctx.fillRect(lx,ly,width,24);ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(text,lx+width/2,ly+16)};
-  const [tx,ty]=at(tee);ctx.fillStyle='#e8ca76';ctx.beginPath();ctx.arc(tx,ty,5,0,Math.PI*2);ctx.fill();label(tee,'TEE');for(const z of hole.zones)label(z,z.name+' · '+z.points+' p');
-
-  }catch{ctx.fillStyle='#284d39';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='white';ctx.font='14px system-ui';ctx.fillText('Kartan kunde inte hämtas.',20,40)}
+ // Use precisely the same dedicated map mode and message protocol as live ZoneGolf.
+ function postMap(force=false){
+  if(!mapFrame||!mapData||$('map').hidden)return;
+  if(!force&&mapReady&&lastMapHole===mapData.hole)return;
+  mapFrame.contentWindow?.postMessage({type:'zone-map-set',...mapData},location.origin);
+  if(mapReady)lastMapHole=mapData.hole;
  }
+ window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==mapFrame?.contentWindow||e.data?.type!=='zone-map-ready')return;
+  mapReady=true;postMap(true);
+ });
+ async function drawMap(){
+  const holder=$('map'),status=$('map-status');
+  try{
+   if(!draft){
+    status.hidden=false;status.textContent='Laddar kartan…';
+    draftRequest??=fetch('zone-draft.json?v=5').then(r=>{if(!r.ok)throw Error('Kartan kunde inte hämtas');return r.json()});
+    draft=await draftRequest;
+   }
+   if(!mapOpen||game.complete||holder.hidden)return;
+   const hole=draft.holes.find(h=>h.number===game.hole);
+   if(!hole)throw Error('Hålet saknas i kartan.');
+   mapData={hole:hole.number,zones:hole.zones,tee:hole.tee,teeLabel:'Seniortee',point:null};
+   if(!mapFrame){
+    mapFrame=el('iframe',null,'map-frame');mapFrame.title='ZoneGolf karta';
+    mapFrame.onload=()=>postMap(true);
+    mapFrame.src='./?course=pay-and-play&zone-map=1&zone-play=1';
+    holder.append(mapFrame);
+   }
+   status.hidden=true;postMap();
+  }catch{
+   draftRequest=null;
+   if(!holder.hidden){status.hidden=false;status.textContent='Kartan kunde inte hämtas. Dölj kartan och öppna igen för att försöka på nytt.';}
+  }
+ }
+
  render();
 }
 if(typeof document!=='undefined')mount();
