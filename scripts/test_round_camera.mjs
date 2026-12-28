@@ -7,9 +7,10 @@ const events={},controls={enableRotate:true,enableTranslate:true,enableZoom:true
 const rad=x=>x*Math.PI/180,deg=x=>x*180/Math.PI;
 const camera={get positionWC(){const p=this.positionCartographic;return [deg(p.longitude),deg(p.latitude),p.height]},getPickRay(point){return point},positionCartographic:{longitude:rad(15.2),latitude:rad(59.2),height:170},heading:0,pitch:-.8,roll:.1,setView(v){const [lon,lat,height]=v.destination;this.positionCartographic={longitude:rad(lon),latitude:rad(lat),height};assert.equal(v.orientation.heading,this.heading);assert.equal(v.orientation.pitch,-.8);assert.equal(v.orientation.roll,.1);calls++}};
 let calls=0,picked=null,builder=false,pickGround=true,sampledPoint=null;
+let frameId=0;const frames=new Map();const tick=()=>{const pending=[...frames.values()];frames.clear();for(const fn of pending)fn()};
 const canvas={clientWidth:400,clientHeight:800,getBoundingClientRect:()=>({left:0,top:0}),setPointerCapture(){},addEventListener:(name,fn)=>events[name]=fn};
 const state={view:'1',axes:{1:[[15.2,59.2],[15.2,59.201]]},defaultAxes:{}};
-const env=vm.createContext({state,zonePlayMapMode:false,zoneCameraPreview:false,validPoint:p=>Array.isArray(p)&&p.every(Number.isFinite),document:{body:{classList:{contains:()=>builder}}},window:{addEventListener(){}},viewer:{camera,canvas,scene:{screenSpaceCameraController:controls,globe:{getHeight:()=>50,pick(point){sampledPoint=point;if(!pickGround)return null;const [lon,lat,h]=camera.positionWC;return [lon+(point.x-200)*(h-50)*.00000004,lat+(400-point.y)*(h-50)*.00000004,h-(h-50)]}},requestRender(){},pick:()=>picked}},localTerrain:null,C:{Math:{toDegrees:deg},Cartesian3:class{static fromDegrees(...p){return p}static distance(a,b){return Math.hypot((a[0]-b[0])*55000,(a[1]-b[1])*111320,a[2]-b[2])}static lerp(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t)}},Cartographic:{fromDegrees:(...p)=>p,fromCartesian:p=>({longitude:rad(p[0]),latitude:rad(p[1]),height:p[2]})},Cartesian2:class{constructor(x,y){this.x=x;this.y=y}}},isTouchDevice:()=>false,$:()=>({})});
+const env=vm.createContext({requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId},cancelAnimationFrame:id=>frames.delete(id),state,zonePlayMapMode:false,zoneCameraPreview:false,validPoint:p=>Array.isArray(p)&&p.every(Number.isFinite),document:{body:{classList:{contains:()=>builder}}},window:{addEventListener(){}},viewer:{camera,canvas,scene:{screenSpaceCameraController:controls,globe:{getHeight:()=>50,pick(point){sampledPoint=point;if(!pickGround)return null;const [lon,lat,h]=camera.positionWC;return [lon+(point.x-200)*(h-50)*.00000004,lat+(400-point.y)*(h-50)*.00000004,h-(h-50)]}},requestRender(){},pick:()=>picked}},localTerrain:null,C:{Math:{toDegrees:deg},Cartesian3:class{static fromDegrees(...p){return p}static distance(a,b){return Math.hypot((a[0]-b[0])*55000,(a[1]-b[1])*111320,a[2]-b[2])}static lerp(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t)}},Cartographic:{fromDegrees:(...p)=>p,fromCartesian:p=>({longitude:rad(p[0]),latitude:rad(p[1]),height:p[2]})},Cartesian2:class{constructor(x,y){this.x=x;this.y=y}}},isTouchDevice:()=>false,$:()=>({})});
 vm.runInContext(code+'\nroundCameraNavigation=createRoundCameraNavigation();',env);
 const sync=()=>vm.runInContext('syncRoundCameraNavigation()',env);
 const setRound=x=>vm.runInContext('roundMapEngaged='+x+';syncRoundCameraNavigation()',env);
@@ -37,13 +38,26 @@ assert.equal(sampledPoint.x,300);assert.equal(sampledPoint.y,600);
 assert.ok(camera.positionWC[0]>beforeWheel[0]);assert.ok(camera.positionWC[1]<beforeWheel[1]);
 assert.equal(controls.minimumZoomDistance,10);
 const before=camera.positionCartographic.height;
-events.pointerdown(event(1,100,100));events.pointerdown(event(2,200,100));events.pointermove(event(2,240,100));assert.ok(camera.positionCartographic.height<before);
-assert.equal(sampledPoint.x,170);assert.equal(sampledPoint.y,100);
-events.pointercancel(event(1,100,100));events.pointercancel(event(2,240,100));
+const ground=(x,y)=>env.viewer.scene.globe.pick({x,y});
+events.pointerdown(event(1,100,100));events.pointerdown(event(2,200,100));
+const anchor=ground(150,100),priorPinch=calls;
+events.pointermove(event(1,120,130));events.pointermove(event(2,260,130));
+assert.equal(calls,priorPinch,'both touch updates are batched');assert.equal(frames.size,1);tick();
+assert.ok(camera.positionCartographic.height<before);
+const moved=ground(190,130);assert.ok(Math.abs(moved[0]-anchor[0])<1e-9);assert.ok(Math.abs(moved[1]-anchor[1])<1e-9);
+const beforeSlide=camera.positionWC;
+events.pointermove(event(1,150,150));events.pointermove(event(2,290,150));tick();
+assert.equal(camera.positionWC[2],beforeSlide[2]);assert.ok(camera.positionWC[0]<beforeSlide[0]);assert.ok(camera.positionWC[1]>beforeSlide[1]);
+const beforeTwist=camera.positionWC;
+events.pointermove(event(1,220,80));events.pointermove(event(2,220,220));tick();
+assert.deepEqual(camera.positionWC,beforeTwist,'pure twist at same distance and midpoint must do nothing');
+events.pointercancel(event(1,220,80));events.pointercancel(event(2,220,220));
 // Zoom repeatedly towards a fixed point: approach ten metres and never cross terrain.
 for(let i=0;i<30;i++)events.wheel({clientX:200,clientY:400,deltaY:-500,deltaMode:0,preventDefault(){}});
 assert.ok(camera.positionCartographic.height>=60-1e-8&&camera.positionCartographic.height<60.05);
 const close=camera.positionCartographic.height;
+const atLimit=camera.positionWC;events.pointerdown(event(1,100,100));events.pointerdown(event(2,200,100));events.pointermove(event(1,120,100));events.pointermove(event(2,240,100));tick();events.pointerup(event(1,120,100));events.pointerup(event(2,240,100));assert.ok(camera.positionWC[0]<atLimit[0]);assert.ok(Math.abs(camera.positionWC[2]-close)<.02);
+
 events.pointerdown(event(9,100,100));events.pointermove(event(9,110,110));events.pointerup(event(9,110,110));
 assert.ok(Math.abs(camera.positionCartographic.height-close)<1e-7,'panning must not snap away after close zoom');
 events.wheel({clientX:200,clientY:400,deltaY:500,deltaMode:0,preventDefault(){}});assert.ok(camera.positionCartographic.height>close);
@@ -56,4 +70,4 @@ state.view='overview';sync();assert.equal(controls.enableRotate,true);assert.equ
 state.view='1';sync();assert.equal(controls.enableRotate,false);builder=true;sync();assert.equal(controls.enableRotate,true);builder=false;setRound(false);assert.equal(controls.enableRotate,true);
 env.zonePlayMapMode=true;sync();assert.equal(controls.enableRotate,false);
 env.zoneCameraPreview=true;sync();assert.equal(controls.enableRotate,true);
-console.log('Round camera: two-axis pan, fixed orientation, anchored wheel/pinch zoom and close clearance, overview, builder and ZoneGolf isolation passed');
+console.log('Round camera: two-axis pan, fixed orientation, combined pinch zoom and midpoint pan, twist lock and close clearance, overview, builder and ZoneGolf isolation passed');

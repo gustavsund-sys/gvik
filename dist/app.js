@@ -540,7 +540,7 @@ function createRoundCameraNavigation(){
   const canvas=viewer.canvas,camera=viewer.camera,controls=viewer.scene.screenSpaceCameraController;
   const keys=['enableRotate','enableTranslate','enableZoom','enableTilt','enableLook'];
   const minClearance=10,maxClearance=2500;
-  let locked=false,previous={},points=new Map(),ignored=new Set();
+  let locked=false,previous={},points=new Map(),ignored=new Set(),pinchBase=null,pinchFrame=0;
   const surface=(lon,lat)=>localTerrain?.sample(lon,lat)??viewer.scene.globe.getHeight(C.Cartographic.fromDegrees(lon,lat))??0;
   function groundMove(east,north,heightDelta=0){
     const p=camera.positionCartographic,lon=C.Math.toDegrees(p.longitude),lat=C.Math.toDegrees(p.latitude);
@@ -560,19 +560,30 @@ function createRoundCameraNavigation(){
     const forward=dy*scale,side=-dx*scale;
     groundMove(Math.sin(h)*forward+Math.cos(h)*side,Math.cos(h)*forward-Math.sin(h)*side);
   }
+  function pickGround(point){
+    if(!point)return null;
+    const p=camera.positionCartographic,height=p.height-surface(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude));
+    const ray=camera.getPickRay(point),world=ray&&viewer.scene.globe.pick(ray,viewer.scene);
+    // Avoid pulling the camera towards extremely distant terrain near the horizon.
+    return world&&C.Cartesian3.distance(camera.positionWC,world)<=Math.max(100,height*12)?world:null;
+  }
+  function panPinch(from,to){
+    const dx=to.x-from.x,dy=to.y-from.y;
+    if(Math.hypot(dx,dy)<.01)return;
+    const a=pickGround(from),b=pickGround(to);
+    if(a&&b){
+      const p=camera.positionCartographic,old=C.Cartographic.fromCartesian(a),next=C.Cartographic.fromCartesian(b);
+      groundMove(C.Math.toDegrees(old.longitude-next.longitude)*111320*Math.cos(p.latitude),C.Math.toDegrees(old.latitude-next.latitude)*111320);
+    }else pan(dx,dy);
+  }
   function zoom(factor,screen){
-    if(!Number.isFinite(factor)||factor<=0)return;
+    if(!Number.isFinite(factor)||factor<=0||Math.abs(factor-1)<1e-6)return;
     const p=camera.positionCartographic,heading=camera.heading,pitch=camera.pitch,roll=camera.roll;
     const height=p.height-surface(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude));
     const maxHeight=Math.max(maxClearance,height);
     if((factor<1&&height<=minClearance+.01)||(factor>1&&height>=maxHeight-.01))return;
     const center=new C.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2);
-    const pick=point=>{
-      const ray=camera.getPickRay(point),world=ray&&viewer.scene.globe.pick(ray,viewer.scene);
-      // Avoid pulling the camera towards extremely distant terrain near the horizon.
-      return world&&C.Cartesian3.distance(camera.positionWC,world)<=Math.max(100,height*12)?world:null;
-    };
-    const anchor=(screen&&pick(screen))||pick(center);
+    const anchor=pickGround(screen)||pickGround(center);
     if(!anchor){
       const target=Math.min(maxHeight,Math.max(minClearance,height*factor));
       if(Math.abs(target-height)>.01)groundMove(0,0,target-height);
@@ -603,11 +614,29 @@ function createRoundCameraNavigation(){
     const rect=canvas.getBoundingClientRect();
     return Number.isFinite(x)&&Number.isFinite(y)?new C.Cartesian2(x-rect.left,y-rect.top):null;
   }
-  function pinchCenter(){
+  function pinchSnapshot(){
+    if(points.size!==2)return null;
     const [a,b]=points.values();
-    return a&&b?screenPoint((a.x+b.x)/2,(a.y+b.y)/2):null;
+    return {center:screenPoint((a.x+b.x)/2,(a.y+b.y)/2),distance:Math.hypot(a.x-b.x,a.y-b.y)};
   }
-  function distance(){const [a,b]=points.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0}
+  function clearPinch(){
+    if(pinchFrame)cancelAnimationFrame(pinchFrame);
+    pinchFrame=0;pinchBase=null;
+  }
+  function applyPinch(){
+    pinchFrame=0;
+    const before=pinchBase,after=pinchSnapshot();
+    pinchBase=after;
+    if(!locked||!controls.enableInputs||ignored.size||!before||!after)return;
+    // Keep the previous ground target under the moving midpoint. A two-finger
+    // slide moves the map even at the zoom limit; twisting never rotates it.
+    if(before.distance>5&&after.distance>5)zoom(before.distance/after.distance,before.center);
+    panPinch(before.center,after.center);
+  }
+  function flushPinch(){
+    if(!pinchFrame)return;
+    cancelAnimationFrame(pinchFrame);applyPinch();
+  }
   function down(e){
     if(!locked||e.button!==0)return;
     if(!zonePlayMapMode){
@@ -615,17 +644,19 @@ function createRoundCameraNavigation(){
       if(picked?.id?.axisHandle||picked?.id?.areaVertex||picked?.id?.boundaryHandle!==undefined){ignored.add(e.pointerId);return}
     }
     if(ignored.size)return;
+    flushPinch();
     points.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    pinchBase=pinchSnapshot();
     try{canvas.setPointerCapture(e.pointerId)}catch{}
   }
   function move(e){
     if(!locked||!points.has(e.pointerId)||ignored.size||!controls.enableInputs)return;
-    const old=points.get(e.pointerId),before=distance();
+    const old=points.get(e.pointerId);
     points.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(points.size===1)pan(e.clientX-old.x,e.clientY-old.y);
-    else if(points.size===2&&before>5){const after=distance();if(after>5)zoom(before/after,pinchCenter())}
+    else if(points.size===2&&!pinchFrame)pinchFrame=requestAnimationFrame(applyPinch);
   }
-  function up(e){points.delete(e.pointerId);ignored.delete(e.pointerId)}
+  function up(e){flushPinch();points.delete(e.pointerId);ignored.delete(e.pointerId);pinchBase=pinchSnapshot()}
   function wheel(e){
     if(!locked||!controls.enableInputs)return;
     e.preventDefault();
@@ -635,11 +666,12 @@ function createRoundCameraNavigation(){
   canvas.addEventListener('pointerdown',down);
   canvas.addEventListener('pointermove',move);
   for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,up);
-  window.addEventListener('blur',()=>{points.clear();ignored.clear()});
+  window.addEventListener('blur',()=>{clearPinch();points.clear();ignored.clear()});
   canvas.addEventListener('wheel',wheel,{passive:false});
   return {setLocked(on){
+    clearPinch();points.clear();ignored.clear();
     if(locked===on)return;
-    locked=on;points.clear();ignored.clear();
+    locked=on;
     if(on){previous=Object.fromEntries([...keys,'minimumZoomDistance'].map(k=>[k,controls[k]]));for(const key of keys)controls[key]=false;controls.minimumZoomDistance=minClearance}
     else for(const key of [...keys,'minimumZoomDistance'])controls[key]=previous[key];
     $('hint').textContent=on?(isTouchDevice()?'Dra: flytta · Nyp: zooma':'Dra: flytta · Scrolla: zooma'):(isTouchDevice()?'Dra: flytta · Nyp: zooma och luta':'Dra: flytta · Höger musknapp: ändra vinkel · Scrolla: zooma');
