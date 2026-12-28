@@ -1,5 +1,6 @@
+import {golfEntry,golfCard,showGolfEditor} from './zone-golf-score.js?v=1';
 import {showTrainingEditor,showPositionPicker} from './zone-training-editor.js?v=2';
-import {holeTransition,shotButtonLabel,transitionPanel} from './zone-hole-transition.js?v=2';
+import {holeTransition,shotButtonLabel,transitionPanel} from './zone-hole-transition.js?v=3';
 const $=id=>document.getElementById(id);
 let api,info=null,group=null,busy=false,tab='mine',pending=null,refreshing=false,page='play',generation=0,profileName=null;
 let selectedPlayer=null,selectedMarker=null,gpsAbort=null,queuedExit=null,reopened=null;
@@ -164,8 +165,8 @@ async function action(op,data={},needsGps=false){
   if(pending&&(pending.uid!==uid||pending.code!==code))persistPending(null);
   if(pending&&group.flowV2){
    const receipt=await api.call('receiptStatus',{code,requestId:pending.requestId,configVersion:cachedVersion()});
-   if(receipt.saved){if(['approve','adjustScore'].includes(pending.op))holeReviewDrafts.delete(code+':'+pending.target+':'+(pending.reviewHole??pending.hole));if(pending.op==='reviseScore')reopened=null;if(pending.op==='editTraining')closeTrainingEditor();persistPending(null);group=useGroup(receipt.group);renderKey='';render();notice('Den väntande registreringen var redan sparad på servern.');return}
-   if(pending.hole!==hole||pending.op!==op||pending.target!==target||pending.reviewHole!==(data.reviewHole??null)||op==='registerPosition'&&(pending.expectedStroke!==data.expectedStroke||pending.zoneId!==data.zoneId)){
+   if(receipt.saved){if(['approve','adjustScore'].includes(pending.op))holeReviewDrafts.delete(code+':'+pending.target+':'+(pending.reviewHole??pending.hole));if(pending.op==='reviseScore')reopened=null;if(pending.op==='editTraining')closeTrainingEditor();if(pending.op==='saveGolfScore')closeGolfEditor();persistPending(null);group=useGroup(receipt.group);renderKey='';render();notice('Den väntande registreringen var redan sparad på servern.');return}
+   if(pending.hole!==hole||pending.op!==op||pending.target!==target||pending.reviewHole!==(data.reviewHole??null)||op==='registerPosition'&&(pending.expectedStroke!==data.expectedStroke||pending.zoneId!==data.zoneId)||op==='saveGolfScore'&&(pending.scoreHole!==data.scoreHole||pending.scoreKey!==JSON.stringify(data.scores))){
     if(!confirm('Den tidigare registreringen finns inte på servern. Lämna den och gå vidare? En missad bollposition kan kompletteras av markören.'))return;
     persistPending(null);
    }else if(needsGps&&!confirm('Registreringen saknas på servern. Mät igen endast om du fortfarande står vid samma bollposition.'))return;
@@ -175,14 +176,14 @@ async function action(op,data={},needsGps=false){
   if(!pending){
    if(needsGps){data.position=await measureRoundGps(name,mine,op);if(queuedExit)throw Error('GPS-mätningen avbröts.');if(api.user()?.uid!==uid||group?.code!==code||group?.hole!==hole)throw Error('Rundan ändrades under GPS-mätningen. Försök igen.');}
    // Do not store coordinates in browser storage. Only an opaque receipt ID.
-   persistPending({op,uid,code:group.code,hole:group.hole,requestId:api.reqid(),target,reviewHole:data.reviewHole??null,...(op==='registerPosition'?{expectedStroke:data.expectedStroke,zoneId:data.zoneId}:{})});
+   persistPending({op,uid,code:group.code,hole:group.hole,requestId:api.reqid(),target,reviewHole:data.reviewHole??null,...(op==='registerPosition'?{expectedStroke:data.expectedStroke,zoneId:data.zoneId}:op==='saveGolfScore'?{scoreHole:data.scoreHole,scoreKey:JSON.stringify(data.scores)}:{})});
   }else if(needsGps){data.position=await measureRoundGps(name,mine,op);if(queuedExit)throw Error('GPS-mätningen avbröts.');if(api.user()?.uid!==uid||group?.code!==code||group?.hole!==hole)throw Error('Rundan ändrades under GPS-mätningen. Försök igen.');}
-  try{const response=await api.call(op,{...data,code:group.code,hole:group.hole,requestId:pending.requestId,configVersion:cachedVersion()});persistPending(null);if(['approve','adjustScore'].includes(op)){holeReviewDrafts.delete(code+':'+target+':'+(data.reviewHole??hole));selectedMarker=null;}group=useGroup(response);if(op==='reviseScore'){reopened=null;renderKey=''}if(op==='editTraining')closeTrainingEditor();if(['editTraining','undoTraining'].includes(op))renderKey='';render();if(needsGps){try{navigator.vibrate?.(35)}catch{}}notice(needsGps?(op==='checkInRound'?'✓ Incheckad vid tee 1':'✓ GPS sparad för '+name):op==='withdraw'?(group?.discarded?'Tävlingsrundan är struken. Du kan starta ett nytt försök.':group?.state==='complete'?'Rundan har redan avslutats.':'Spelet är avslutat.'):['adjustScore','reviseScore','editTraining'].includes(op)?'Poängjusteringen har sparats.':op==='undoTraining'?'Senaste registreringen har tagits bort.':'')}
+  try{const response=await api.call(op,{...data,code:group.code,hole:group.hole,requestId:pending.requestId,configVersion:cachedVersion()});persistPending(null);if(['approve','adjustScore'].includes(op)){holeReviewDrafts.delete(code+':'+target+':'+(data.reviewHole??hole));selectedMarker=null;}group=useGroup(response);if(op==='reviseScore'){reopened=null;renderKey=''}if(op==='editTraining')closeTrainingEditor();if(op==='saveGolfScore')closeGolfEditor();if(['editTraining','undoTraining','saveGolfScore'].includes(op))renderKey='';render();if(needsGps){try{navigator.vibrate?.(35)}catch{}}notice(needsGps?(op==='checkInRound'?'✓ Incheckad vid tee 1':'✓ GPS sparad för '+name):op==='withdraw'?(group?.discarded?'Tävlingsrundan är struken. Du kan starta ett nytt försök.':group?.state==='complete'?'Rundan har redan avslutats.':'Spelet är avslutat.'):['adjustScore','reviseScore','editTraining'].includes(op)?'Poängjusteringen har sparats.':op==='undoTraining'?'Senaste registreringen har tagits bort.':op==='saveGolfScore'?'Score sparad.':'')}
   catch(e){if(!['functions/unavailable','functions/deadline-exceeded','functions/internal','functions/unknown'].includes(e.code))persistPending(null);
    if(op==='leave'&&e.code==='functions/failed-precondition'&&api.user()?.uid===uid&&group?.code===code){
     const updated=await api.call('view',{code,configVersion:cachedVersion()});group=useGroup(updated);render();
     if(group?.state==='active'){notice('Spelgruppen har hunnit starta. Välj Avsluta spel om du vill avbryta.');return}
-   }if(op==='editTraining')editorError(e);renderKey='';render();throw e}
+   }if(op==='editTraining')editorError(e);if(op==='saveGolfScore')golfEditor?.fail(error(e));renderKey='';render();throw e}
  });
 }
 function requestExit(){
@@ -462,7 +463,21 @@ function approvedReviewButtons(card,marked=null){
  for(const entry of entries){const line=h('div',null,'list-row');line.append(h('span',(marked?'':entry.alias+' · ')+'Hål '+entry.hole+' · '+entry.score+' p'),button('Redigera',()=>openApprovedReview(entry),'outline'));details.append(line)}
  card.append(details);
 }
+let golfEditor=null;
+function closeGolfEditor(){golfEditor?.close();golfEditor=null;}
+const golfCourse=()=>group?.courseId||selectedCourse;
+const golfPlayers=players=>players.map(p=>({...p,name:playerName(p)}));
+function openGolfEditor(hole){
+ if(busy||!info?.ordinaryGolfScore)return;
+ closeGolfEditor();const code=group.code,uid=api.user()?.uid;
+ golfEditor={code,uid,...showGolfEditor({course:golfCourse(),hole,players:golfPlayers(controlled()),onSave:scores=>{
+  if(group?.code===code&&api.user()?.uid===uid)void action('saveGolfScore',{scoreHole:hole,scores});
+ }})};
+}
+function ordinaryEntry(hole){return info?.ordinaryGolfScore?golfEntry(golfCourse(),golfPlayers(controlled()),hole,openGolfEditor):null;}
+function appendGolfCard(card,players,editable=true){if(info?.ordinaryGolfScore){const d=golfCard(golfCourse(),golfPlayers(players),editable?openGolfEditor:null);if(d)card.append(d);}}
 function render(){
+ if(golfEditor&&(golfEditor.code!==group?.code||golfEditor.uid!==api?.user()?.uid||!['active','complete'].includes(group?.state)))closeGolfEditor();
  if(trainingEditor&&(trainingEditor.code!==group?.code||trainingEditor.uid!==api?.user()?.uid||!group.trainingEditing))closeTrainingEditor();
  document.body.classList.toggle('zone-playing',group?.state==='active');
  if(group?.state==='active'&&page!=='play')pageSelect('play');
@@ -504,14 +519,17 @@ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hi
   if(group.canDiscard)card.append(h('p','Stryk tävlingsrundan för att ta bort dina resultat och kunna starta om.'),button('Stryk tävlingsrundan',requestExit,'primary'));
   else if(group.state==='abandoned')card.append(h('p',group.mode==='training'?'Dina godkända hål finns kvar. Du kan starta ny träning.':group.abandonedReason==='insufficient-markers'?'Spelet har avbrutits eftersom en oberoende markör saknas. Ingen officiell placering.':'Spelet har avbrutits. Ingen officiell placering. Tävlingsförsöket är förbrukat.','muted'));
   if(group.flowV2&&!group.manualPositions&&group.mode!=='training'){const count=(result?.results||[]).filter(r=>r.gpsBonus===50).length;card.append(h('p','GPS-bonus: '+count*50+' p · '+count+'/9 hål', 'tag'));if(count===9)card.append(h('strong','🏅 GPS Master · alla nio hål GPS-verifierade'));}
-  for(const r of result?.results||[]){const line=h('div',null,'list-row training-score-row');line.append(h('span','Hål '+r.hole+' · '+(group.state==='abandoned'&&r.score==null?'Ej färdigspelat':statuses[r.status]||r.status)+' · '+(r.score??'–')+' p'+(r.adjustment?(group.manualPositions?' · Spelare ':' · GPS ')+r.adjustment.original+' p, markör '+r.adjustment.score+' p':'')));const edit=trainingEditButton(result,r);if(edit)line.append(edit);card.append(line)}
+  if(group.state==='complete'){const entry=ordinaryEntry(9);if(entry)card.append(entry);}
+  const zoneCard=h('details',null,'round-scorecard');zoneCard.append(h('summary','ZoneGolf-scorekort · '+(result?.total||0)+' p'));
+  for(const r of result?.results||[]){const line=h('div',null,'list-row training-score-row');line.append(h('span','Hål '+r.hole+' · '+(group.state==='abandoned'&&r.score==null?'Ej färdigspelat':statuses[r.status]||r.status)+' · '+(r.score??'–')+' p'+(r.adjustment?(group.manualPositions?' · Spelare ':' · GPS ')+r.adjustment.original+' p, markör '+r.adjustment.score+' p':'')));const edit=trainingEditButton(result,r);if(edit)line.append(edit);zoneCard.append(line)}
+  card.append(zoneCard);appendGolfCard(card,results,group.state==='complete'&&controlled().length>0);
   if(group.state==='complete')approvedReviewButtons(card);
   card.append(button(group.state==='abandoned'?'Till spelval':'Spela igen',()=>{group=null;renderKey='';render()},'outline'));return
  }
  if(group.state!=='active')return;
  if(pending&&group.flowV2&&pending.code===group.code&&pending.uid===api?.user()?.uid)card.append(button('Kontrollera väntande registrering',()=>run(async()=>{const r=await api.call('receiptStatus',{code:group.code,requestId:pending.requestId,configVersion:cachedVersion()});group=useGroup(r.group);if(r.saved)persistPending(null);else if(confirm('Registreringen saknas på servern. Kasta det väntande anropet? Markören kan komplettera ett missat slag.'))persistPending(null);renderKey='';render();notice(r.saved?'Registreringen är redan sparad.':'Kontrollen är klar.')}),'outline'));
  const ownList=controlled(),markList=marking(),mine=selected(ownList,selectedPlayer),marked=selected(markList,selectedMarker);
- if(!mine){const host=group.members.find(m=>m.uid===group.members.find(m=>m.uid===api.user().uid)?.controller);card.append(h('h2','Hål '+group.hole+' av 9'+(group.par?' · Par '+group.par:'')),h('p',(group.manualPositions?'Dina slag registreras på ':'Din GPS-position registreras på ')+(host?.alias||'din medspelares')+' mobil.'),h('strong',group.spectator?.alias||profileName),h('p',(group.spectator?.total||0)+' p'),button('Uppdatera',()=>refresh(),'outline'),button('Avsluta spel',requestExit,'outline'));return}
+ if(!mine){const host=group.members.find(m=>m.uid===group.members.find(m=>m.uid===api.user().uid)?.controller);card.append(h('h2','Hål '+group.hole+' av 9'+(group.par?' · Par '+group.par:'')),h('p',(group.manualPositions?'Dina slag registreras på ':'Din GPS-position registreras på ')+(host?.alias||'din medspelares')+' mobil.'),h('strong',group.spectator?.alias||profileName),h('p',(group.spectator?.total||0)+' p'),button('Uppdatera',()=>refresh(),'outline'),button('Avsluta spel',requestExit,'outline'));appendGolfCard(card,[group.spectator].filter(Boolean),false);return}
  if(!marked)tab='mine';
  if(group.convertedFromCompetition)card.append(h('p','Tävlingen fortsätter som träning eftersom en oberoende markör saknas. Ingen officiell placering.','tag'));
  if(group.pendingMarkerTargets?.length)card.append(h('p','Mästerskap: tävlingsledningen behöver godkänna markörbyte för '+group.members.filter(m=>group.pendingMarkerTargets.includes(m.uid)).map(playerName).join(', ')+'.','muted'));
@@ -539,7 +557,7 @@ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hi
  }else{
   if(showingGate){
    const rows=ownList.map(p=>{const r=p.results.find(x=>x.hole===gate.completed);return {name:playerName(p),score:r?.score??(gate.completed===group.hole&&p.locked?p.preliminary:null),pending:['verify','dispute'].includes(r?.status)}});
-   const panel=transitionPanel(gate,rows,enterHole);
+   const panel=transitionPanel(gate,rows,enterHole,ordinaryEntry(gate.completed));
    card.append(panel);$('map-holder').hidden=true;
    const gateKey=group.code+':'+gate.completed+':'+gate.waiting;
    if(lastGateShown!==gateKey){lastGateShown=gateKey;panel.scrollIntoView?.({block:'start'});}
@@ -575,9 +593,10 @@ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hi
   if(!group.flowV2)summary(card,mine,'mine');if(!mine.summary)for(const flag of mine.flags||[])card.append(h('p',flag,'muted'));
   mapCard(card,group.course,null,mine.tee);
   }
-  const scorecard=h('details',null,'round-scorecard');scorecard.append(h('summary','Scorekort · '+mine.total+' p'));
+  if(!showingGate&&ownList.every(p=>p.locked)){const entry=ordinaryEntry(group.hole);if(entry)card.append(entry);}
+  const scorecard=h('details',null,'round-scorecard');scorecard.append(h('summary','ZoneGolf-scorekort · '+mine.total+' p'));
   for(const r of mine.results||[]){const resultLabel=r.score!=null?r.score+' p'+(r.gpsBonus?' · +50 GPS':''):['verify','dispute'].includes(r.status)?'Granskas':r.hole===group.hole?'Pågår':'–';const line=h('div',null,'scorecard-line training-score-row');line.append(h('span','Hål '+r.hole),h('strong',resultLabel));const edit=trainingEditButton(mine,r);if(edit)line.append(edit);scorecard.append(line)}
-  card.append(scorecard);
+  card.append(scorecard);appendGolfCard(card,ownList);
  }
  const toolsRow=h('div',null,'game-tools');toolsRow.append(button('↻ Uppdatera',()=>refresh(),'outline'));const guide=h('details',null,'game-help');guide.append(h('summary','Hjälp'),h('p',group.manualPositions?'Checka in vid tee 1. Välj bollens zon efter varje slag. Green avslutar hålet. Tryck Gå vidare till nästa hål när alla på mobilen är klara. I tävling granskar markören vid nästa tee.':'Checka in vid tee. Registrera bollens läge efter varje slag. Bekräfta green eller avsluta hålet. Granska kompisen vid nästa tee.'));toolsRow.append(guide);card.append(toolsRow);
 }

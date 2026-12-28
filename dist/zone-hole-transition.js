@@ -9,7 +9,7 @@ export function holeTransition(serverHole,enteredHole,allMineLocked,lastHole=9){
 export function shotButtonLabel(stroke,hole,name){
  return 'Registrera slag '+stroke+' (Hål '+hole+') · '+name;
 }
-export function transitionPanel(gate,players,onNext){
+export function transitionPanel(gate,players,onNext,extra=null){
  const el=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
  const panel=el('section',null,'hole-transition');
  panel.setAttribute('aria-label','Hål '+gate.completed+' klart');
@@ -20,6 +20,7 @@ export function transitionPanel(gate,players,onNext){
   for(const p of players){const line=el('div',null,'hole-transition-result');line.append(el('span',p.name),el('strong',p.score!=null?p.score+' p':p.pending?'Granskas':'Klart'));results.append(line)}
   panel.append(results);
  }
+ if(extra)panel.append(extra);
  const next=el('div',null,'hole-transition-next');
  next.append(el('span','Nästa hål'),el('strong',String(gate.next)));
  panel.append(next);

@@ -61,6 +61,7 @@ for(let h=1;h<=9;h++){
  for(const uid of users){
   for(let stroke=1;stroke<=3;stroke++)await act(uid,'registerPosition',{expectedStroke:stroke,zoneId:stroke===3?'green':null});
  }
+ for(const uid of users){await act(uid,'saveGolfScore',{scoreHole:h,scores:[{playerId:uid,golfScore:4,golfGender:'m'}]});assert.equal(phones[uid].group.mine.results[h-1].golfScore,4);}
  for(const target of users){
   const marker=core.markerAccount(store.get('zonegolf_groups/'+code),target);
   assert.ok(phones[marker].group.marking.some(m=>m.reviewHole===h&&m.uid===target&&m.canApprove));
@@ -68,9 +69,14 @@ for(let h=1;h<=9;h++){
  }
 }
 console.log({reads,writes,signals,reloads,patches});
-assert.deepEqual({reads,writes,signals,reloads,patches},{reads:297,writes:238,signals:70,reloads:34,patches:35});
+assert.deepEqual({reads,writes,signals,reloads,patches},{reads:333,writes:274,signals:70,reloads:34,patches:35});
 assert.ok(users.every(id=>phones[id].group.state==='complete'));
 assert.equal([...store.keys()].filter(k=>k.startsWith('zonegolf_leaderboard/')).length,4);
+const finalizedBefore={reads,writes,signals:queue.length},boards=JSON.stringify([...store].filter(([k])=>k.startsWith('zonegolf_leaderboard/')));
+await act('a','saveGolfScore',{scoreHole:9,scores:[{playerId:'a',golfScore:5,golfGender:'m'}]});
+assert.equal(phones.a.group.mine.results[8].golfScore,5);
+assert.deepEqual({reads:reads-finalizedBefore.reads,writes:writes-finalizedBefore.writes,signals:queue.length-finalizedBefore.signals},{reads:1,writes:1,signals:0});
+assert.equal(JSON.stringify([...store].filter(([k])=>k.startsWith('zonegolf_leaderboard/'))),boards);
 // Gaps, duplicates and role mismatches must not silently overwrite results.
 const phone=phones.a,seq=phone.group.signalSeq;
 const push=(n,slot=1)=>phone.push({detail:{uid:'a',code,id:'test'+n,seq:n,reason:'score-approved',approved:{slot,hole:1,current:9,score:999,bonus:50}}});

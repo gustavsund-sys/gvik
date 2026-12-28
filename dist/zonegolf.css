@@ -110,3 +110,24 @@ body.zone-playing .round-exit span:after{content:''}
 .hole-transition .hole-next-button{background:var(--lime);color:#103d31;min-height:64px;font-size:clamp(17px,5vw,22px);margin:7px 0 0;white-space:normal}
 .hole-transition-wait{background:#ffffff13;padding:12px;border-radius:12px;margin:8px 0 0;font-size:15px}
 .shot-player-button{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+
+/* Personal Stableford score — independent of ZoneGolf results. */
+.golf-score-entry{display:grid;gap:8px;padding:12px;border:1px solid #d5ded2;border-radius:12px;background:#f4f7ed;color:#173c2e;text-align:left;width:100%;box-sizing:border-box}
+.golf-score-line{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:.95rem}
+.golf-score-entry .golf-entry-button{width:100%;margin:2px 0 0;background:#e2edca;color:#173c2e;border-color:#c5d4ae}
+.golf-scorecard .golf-card-player{display:grid;gap:5px;padding:12px 0;border-top:1px solid #d9e2d9}
+.golf-card-player small{color:inherit;opacity:.75}
+.golf-table-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;text-align:center;gap:5px;min-height:36px;border-bottom:1px solid #c8d6ca66}
+.golf-table-row>:first-child{text-align:left}
+.golf-table-head,.golf-table-total{font-weight:700}
+.golf-table-row .golf-card-edit{padding:5px 8px;min-height:36px;width:100%;margin:0}
+.golf-score-editor{padding:14px;max-width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box}
+.golf-score-editor .golf-editor-heading,.golf-editor-caption{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.golf-editor-heading h2{margin:0}.golf-editor-heading .golf-close{width:auto;padding:5px 13px;font-size:1.5rem}
+.golf-editor-player{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid #c8d6ca}
+.golf-number-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.golf-number-grid button{font-size:1.3rem;min-height:44px;width:100%;margin:0}
+.golf-editor-actions{display:grid;grid-template-columns:1fr 1.4fr .8fr;gap:5px}
+.golf-editor-actions button{width:100%;font-size:.84rem;padding:8px 4px;margin:0}
+.golf-score-editor .selected{background:#d7e99d!important;color:#163627!important;border-color:#adc968!important}
+.golf-error{color:#ac3227;font-weight:600}

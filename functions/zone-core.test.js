@@ -662,3 +662,23 @@ test('manual competition: independent markers receive entire hole only after loc
  assert.equal(g.hole,2);act('a','approve',{markerTarget:'b',reviewHole:1,confirmPosition:true});
  assert.equal(g.players.b.holes[0].score,500);
 });
+
+test('ordinary score: own phone only, completed holes only, independent score and atomic shared save',()=>{
+ const {g,step}=fixture(false,null,true,true);
+ g.members.find(m=>m.uid==='b').controller='a';
+ g.players.a.holes[0].playerLocked=true;g.players.b.holes[0].playerLocked=true;
+ const before=clone(g.players.a.holes[0]);
+ const rows=[{playerId:'a',golfScore:5,golfGender:'m'},{playerId:'b',golfScore:'X',golfGender:'w'}];
+ assert.throws(()=>step('c','saveGolfScore',undefined,{scoreHole:1,scores:rows}),/egna spelare/);
+ assert.throws(()=>step('a','saveGolfScore',undefined,{scoreHole:2,scores:rows}),/Avsluta/);
+ assert.throws(()=>step('a','saveGolfScore',undefined,{scoreHole:1,scores:[rows[0],{...rows[1],golfScore:0}]}),/1–33/);
+ assert.equal(g.players.a.holes[0].golfScore,undefined);
+ step('a','saveGolfScore',undefined,{scoreHole:1,scores:rows});
+ assert.deepEqual(g.players.a.holes[0],{...before,golfScore:5});
+ assert.equal(projection(g,'a').controlled[1].results[0].golfScore,'X');
+ assert.equal(projection(g,'b').spectator.golfGender,'w');
+ assert.equal(projection(g,'a').controlled[0].golfGender,'m');
+ step('a','saveGolfScore',undefined,{scoreHole:1,scores:[{...rows[0],golfScore:null}]});
+ assert.equal(projection(g,'a').mine.results[0].golfScore,null);
+ assert.equal(g.players.a.holes[0].score,before.score);
+});

@@ -38,7 +38,7 @@ export function socialService(db,{groups,members,configRef,openEvent,chargeJoin,
     requireThat(!hasActiveRound(previous,uid),'Du är redan i en aktiv spelgrupp.');
     requireThat(g?.state==='lobby'&&g.members.some(m=>m.uid===invite.from&&controller(m)===invite.from)&&self.friends[invite.from],'Spelgruppen eller vänskapen är inte längre tillgänglig.');
     const event=g.mode==='training'?null:openEvent(c,g.eventId,g.mode,now);requireThat(g.mode==='training'||event,'Tävlingen är inte öppen.');
-    if(!g.members.some(m=>m.uid===uid))addPlayer(g,{uid,alias,tee:validateTee(c,event,invite.tee),controller:invite.shared?invite.from:uid,hcp:profileHandicap(profile)});
+    if(!g.members.some(m=>m.uid===uid))addPlayer(g,{uid,alias,tee:validateTee(c,event,invite.tee),controller:invite.shared?invite.from:uid,hcp:profileHandicap(profile),golfGender:['m','w'].includes(profile?.g)?profile.g:null});
     delete self.invites[d.code];g.updatedAt=now;g.retentionAt=now;tx.set(ref,g);tx.set(members.doc(uid),{code:g.code});tx.set(selfRef,self);return publicSocial(self,now);
    }
    let other=d.uid;
