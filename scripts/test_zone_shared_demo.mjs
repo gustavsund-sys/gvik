@@ -42,17 +42,25 @@ const fakeElement=tag=>({tag,children:[],get firstChild(){return this.children[0
 const dom=Object.fromEntries(['game','gps-dialog','gps-options','gps-title','gps-desc','gps-cancel','settings','setup','reset','name-a','name-b','hcp-a','hcp-b','start-hole','map'].map(k=>[k,fakeElement(k)]));
 Object.assign(dom['name-a'],{value:'Johan'});Object.assign(dom['name-b'],{value:'Anna'});Object.assign(dom['hcp-a'],{value:'12'});Object.assign(dom['hcp-b'],{value:'56'});Object.assign(dom['start-hole'],{value:'1'});
 globalThis.document={getElementById:id=>dom[id],createElement:fakeElement,body:fakeElement('body')};globalThis.confirm=()=>true;
+const {playerSwitchRow}=await import('../dist/zone-hole-transition.js');
+const four=['A','B','C','D'].map((name,id)=>({name,id,locked:id===3}));let switched=null;
+assert.equal(playerSwitchRow([four[0]],0,()=>{}),null);
+const quickRow=playerSwitchRow(four,0,id=>switched=id);
+assert.deepEqual(quickRow.children.map(n=>n.textContent),['Byt till:','B','C','D ✓']);
+quickRow.children[2].onclick();assert.equal(switched,2);
+assert.equal(quickRow.children[3].attributes['aria-label'],'Byt till D (hål klart)');
+
 const oldSetTimeout=globalThis.setTimeout,oldClearTimeout=globalThis.clearTimeout;let nextTimer=0,timers=new Map();globalThis.setTimeout=fn=>{timers.set(++nextTimer,fn);return nextTimer};globalThis.clearTimeout=id=>timers.delete(id);
 await import('../dist/zone-shared-demo.js?dom-test');
 const flat=n=>[n,...n.children.flatMap(flat)],gameNodes=()=>flat(dom.game),findButton=text=>gameNodes().find(n=>n.tag==='button'&&n.textContent===text),click=text=>{const b=findButton(text);assert.ok(b,'Missing '+text);assert.equal(!!b.disabled,false);b.onclick()};
 const shown=cls=>gameNodes().find(n=>n.className===cls)?.textContent;
 function pick(z){const b=gameNodes().find(n=>n.tag==='button'&&n.textContent.startsWith('Registrera slag '));assert.ok(b);b.onclick();const dlg=document.body.children.at(-1);assert.ok(dlg.open);const zone=flat(dlg).find(n=>n.tag==='button'&&n.children[0]?.textContent===z);assert.ok(zone);zone.onclick();assert.equal(dlg.open,false);}
-assert.equal(shown('current-player'),'Johan');click('Checka in alla vid tee 1');pick('Fairway');assert.equal(shown('big-number'),'100');click('Anna · Gäst');assert.equal(shown('big-number'),'0');assert.ok(findButton('Registrera slag 1 (Hål 1) · Anna'));pick('Fairway');assert.equal(shown('big-number'),'156');pick('Green');assert.equal(shown('waiting'),'Hål klart · väntar på bollen');click('Byt till Johan');assert.equal(shown('big-number'),'100');pick('Green');assert.ok(findButton('Gå vidare till hål 2 →'));assert.ok(!gameNodes().some(n=>n.tag==='button'&&n.textContent.startsWith('Registrera slag ')));assert.ok(gameNodes().some(n=>n.textContent==='✓ Hål 1 klart'));assert.ok(gameNodes().some(n=>n.textContent==='531 p'));assert.ok(gameNodes().some(n=>n.textContent==='475 p'));click('Registrera score');
+assert.equal(shown('current-player'),'Johan');click('Checka in alla vid tee 1');pick('Fairway');assert.equal(shown('big-number'),'100');assert.ok(gameNodes().some(n=>n.className==='shot-player-switch'));click('Anna');assert.equal(shown('big-number'),'0');assert.ok(findButton('Registrera slag 1 (Hål 1) · Anna'));pick('Fairway');assert.equal(shown('big-number'),'156');pick('Green');assert.equal(shown('waiting'),'Hål klart · väntar på bollen');click('Johan');assert.equal(shown('big-number'),'100');pick('Green');assert.ok(findButton('Gå vidare till hål 2 →'));assert.ok(!gameNodes().some(n=>n.tag==='button'&&n.textContent.startsWith('Registrera slag ')));assert.ok(gameNodes().some(n=>n.textContent==='✓ Hål 1 klart'));assert.ok(gameNodes().some(n=>n.textContent==='531 p'));assert.ok(gameNodes().some(n=>n.textContent==='475 p'));click('Registrera score');
 const golfDialog=document.body.children.at(-1),cards=golfDialog.children.filter(n=>n.className==='golf-editor-player');
 assert.equal(cards.length,2);
 for(const [card,score] of [[cards[0],'4'],[cards[1],'5']]){const k=flat(card).find(n=>n.tag==='button'&&n.textContent===score);assert.ok(k);k.onclick();}
 flat(golfDialog).find(n=>n.tag==='button'&&n.textContent==='Spara score').onclick();
-assert.equal(golfDialog.open,false);assert.ok(findButton('Ändra score'));assert.ok(gameNodes().some(n=>n.textContent==='Scorekort · Stableford'));assert.ok(gameNodes().some(n=>n.textContent.startsWith('4 slag · ')));assert.ok(gameNodes().some(n=>n.textContent.startsWith('5 slag · ')));
+assert.equal(golfDialog.open,false);assert.ok(findButton('Ändra score'));assert.ok(gameNodes().some(n=>n.textContent==='Scorekort · Poängbogey'));assert.ok(gameNodes().some(n=>n.textContent.startsWith('4 slag · ')));assert.ok(gameNodes().some(n=>n.textContent.startsWith('5 slag · ')));
 click('Gå vidare till hål 2 →');assert.ok(findButton('Registrera slag 1 (Hål 2) · Johan'));
 // Edit Anna's saved hole without changing Johan's current player or score.
 const editAnna=gameNodes().find(n=>n.attributes['aria-label']==='Redigera hål 1 för Anna');assert.ok(editAnna);editAnna.onclick();const dlg=document.body.children.at(-1);assert.ok(dlg.open);const inDialog=()=>flat(dlg),dialogBtn=text=>inDialog().find(n=>n.tag==='button'&&n.textContent===text);

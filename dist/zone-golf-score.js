@@ -19,7 +19,7 @@ export function golfEntry(course,players,hole,onEdit){
 }
 export function golfCard(course,players,onEdit){
  if(!E.courses[course]||!players.length)return null;
- const d=el('details',null,'round-scorecard golf-scorecard');d.append(el('summary','Scorekort · Stableford'));
+ const d=el('details',null,'round-scorecard golf-scorecard');d.append(el('summary','Scorekort · Poängbogey'));
  for(const p of players){
   const section=el('section',null,'golf-card-player'),rs=p.results||[];
   const played=rs.filter(r=>r.golfScore!=null),strokes=played.reduce((n,r)=>n+(typeof r.golfScore==='number'?r.golfScore:0),0),points=played.reduce((n,r)=>n+(golfPoints(course,p,r.hole,r.golfScore)??0),0),picked=played.some(r=>r.golfScore==='X');

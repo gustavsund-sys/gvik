@@ -9,6 +9,21 @@ export function holeTransition(serverHole,enteredHole,allMineLocked,lastHole=9){
 export function shotButtonLabel(stroke,hole,name){
  return 'Registrera slag '+stroke+' (Hål '+hole+') · '+name;
 }
+// Quick switch without moving away from the shot controls.
+export function playerSwitchRow(players,activeId,onSelect){
+ const others=players.filter(p=>p.id!==activeId);
+ if(!others.length)return null;
+ const row=document.createElement('div');row.className='shot-player-switch';
+ row.setAttribute('role','group');row.setAttribute('aria-label','Byt spelare');
+ const label=document.createElement('span');label.textContent='Byt till:';row.append(label);
+ for(const p of others){
+  const b=document.createElement('button');b.type='button';b.className='shot-switch-button';
+  b.textContent=p.name+(p.locked?' ✓':'');b.title=p.name;
+  b.setAttribute('aria-label','Byt till '+p.name+(p.locked?' (hål klart)':''));
+  b.onclick=()=>onSelect(p.id);row.append(b);
+ }
+ return row;
+}
 export function transitionPanel(gate,players,onNext,extra=null){
  const el=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.textContent=text;if(cls)a.className=cls;return a};
  const panel=el('section',null,'hole-transition');
