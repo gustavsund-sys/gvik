@@ -17,11 +17,9 @@
     svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
     header{border-bottom:1px solid var(--border);padding-top:env(safe-area-inset-top)}
     header>div,main{width:min(1110px,91%);margin:auto}
-    header>div,.brand,#rounds,.place,.clubs nav a,.feature,.dialog-head,.history a{display:flex;align-items:center}
+    header>div,#rounds,.place,.clubs nav a,.feature,.dialog-head,.history a{display:flex;align-items:center}
     header>div,.dialog-head,.history a{justify-content:space-between}
     header>div{height:84px}
-    .brand{gap:11px;font:bold 32px var(--serif);letter-spacing:-1.6px}
-    .brand svg{width:46px;height:46px}
     #rounds{border:1px solid #b7c5b7;padding:11px 18px;border-radius:32px;gap:9px;font-size:14px;font-weight:650}
     #rounds:hover,.history a:hover{background:#e5eedc}
     main{margin-top:34px}
@@ -78,7 +76,7 @@
     @media(max-width:950px) and (hover:none) and (pointer:coarse){.builder-entry{display:none}}
     @media(max-width:940px){.course-mark{width:38px;height:38px}.clubs nav a{padding:12px;gap:8px;font-size:15px}.clubs nav{gap:8px}}
     @media(max-width:780px){
-      header>div{height:68px}.brand{font-size:25px;gap:7px;letter-spacing:-1.2px}.brand svg{width:35px;height:35px}
+      header>div{height:68px}
       #rounds{padding:9px 12px;font-size:13px;gap:6px;min-height:44px}#rounds svg{width:18px}
       main{margin-top:18px}.club{border-radius:19px}.clubs nav{grid-template-columns:1fr}
       .landscape{min-height:250px;padding:25px 22px;align-content:end}.landscape>img{object-position:68% 50%}
@@ -88,7 +86,7 @@
       .clubs nav{margin-top:10px}.section-title{margin:22px 0 12px}
       .upcoming{gap:10px}.feature{display:block;padding:18px;border-radius:16px}.feature svg{width:32px;height:32px;margin-bottom:8px}.feature h3{font-size:24px}
     }
-    @media(max-width:360px){.brand{font-size:22px}#rounds{padding:8px}.feature{padding:12px}.feature h3{font-size:21px}}
+    @media(max-width:360px){#rounds{padding:8px}.feature{padding:12px}.feature h3{font-size:21px}}
     /* Keep the round form in place while the demo fills both rows. */
     .club{display:grid;grid-template-rows:clamp(300px,30vw,388px) auto;grid-template-columns:minmax(0,1fr)}
     .courses{grid-area:2/1}
@@ -142,7 +140,7 @@
     .member-link{font-size:14px;font-weight:650;padding:8px 12px;border:1px solid #b7c5b7;border-radius:32px;white-space:nowrap;margin-left:auto;margin-right:12px}
     header>div>.shortcuts{margin-left:auto}
     header>div>.tee-account-actions{margin-left:12px}
-    @media(max-width:680px){header>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.brand{grid-column:1;grid-row:1;justify-self:start}.member-link{margin:0;font-size:12px;padding:8px 10px}header>div>.tee-account-actions{grid-column:2;grid-row:1;justify-self:end;margin-left:0}header>div>.shortcuts{grid-column:1/-1;grid-row:2;justify-self:end;margin-left:0}}
+    @media(max-width:720px){header>div{display:grid;height:auto;padding:12px 0;grid-template-columns:minmax(0,1fr) auto;gap:10px}.tee-brand-home{grid-column:1;grid-row:1;justify-self:start}.member-link{margin:0;font-size:12px;padding:8px 10px}header>div>.tee-account-actions{grid-column:2;grid-row:1;justify-self:end;margin-left:0}header>div>.shortcuts{grid-column:1/-1;grid-row:2;justify-self:end;margin-left:0}}
 
     .showcase .zone-slide{position:relative;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-content:center;align-items:center;gap:clamp(12px,3vw,45px);background:radial-gradient(ellipse at 82% 50%,#36734b 0,#103d31 55%);padding:30px 6% 65px}
     .zone-slide h2{font:900 clamp(42px,8vw,82px)/1 system-ui;letter-spacing:-.08em;margin:10px 0 18px}.zone-slide h2 span,.zone-slide .place{color:#d8ee9a}
@@ -159,7 +157,7 @@
     @media(max-width:780px){.showcase .zone-slide{grid-template-columns:1fr;text-align:center;gap:18px;padding:16px 6% 72px;justify-items:center;align-content:center}.zone-slide-art{grid-row:1;width:min(100%,400px);max-height:220px}.zone-slide-copy .place{justify-content:center}.zone-slide h2{font-size:clamp(42px,11vw,65px);margin:7px 0 12px}.zone-slide-links{justify-content:center;margin-top:18px}.zone-slide-links a{padding:10px 13px}.home-event-link{padding:10px}.competition-content h3{margin-bottom:3px}}
     @media(max-width:520px){.upcoming{grid-template-columns:1fr}.feature{display:flex;gap:12px;align-items:flex-start}.feature svg{margin-bottom:0}.feature .lines{margin:0}}
   </style>
-<!-- tee-notifications-start --><link rel="stylesheet" href="notifications.css?v=1"><!-- tee-notifications-end --><script src="map-cache-register.js?v=1"></script></head>
+<!-- tee-notifications-start --><link rel="stylesheet" href="notifications.css?v=1"><!-- tee-notifications-end --><script src="map-cache-register.js?v=1"></script><link rel="icon" type="image/png" sizes="96x96" href="assets/tee-cup.png"><link rel="apple-touch-icon" sizes="180x180" href="assets/tee-touch.png"><link rel="stylesheet" href="tee-brand.css?v=1"></head>
 <body>
   <svg style="position:absolute;width:0;height:0" aria-hidden="true">
     <defs>
@@ -173,10 +171,7 @@
     </defs>
   </svg>
   <header><div>
-    <div class="brand">
-      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#103d31" stroke="none"/><path d="M21 33V9l15 5-15 6" stroke="#e2f5a3" fill="#e2f5a3"/><path stroke="#e2f5a3" d="M15 27c-13 5-4 12 11 10 16-2 17-11 0-11M9 35q4 6 18 5"/></svg>
-      The Tee Club
-    </div>
+    <div class="tee-brand tee-brand-home"><img src="assets/the-tee-club.webp" width="968" height="251" alt="The Tee Club"></div>
     <div class="shortcuts">
     <button id="find" type="button" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6" stroke-linecap="round"/></svg>Hitta bana</button>
     <button id="rounds" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h3m4 0h1m-8 4h3m4 0h1"/></svg>Mina ronder</button>

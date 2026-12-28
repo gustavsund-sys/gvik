@@ -37,6 +37,8 @@ if len(versions)!=2 or versions[0]!=versions[1]:
 for page,version in [('baseline.html','1.133.0'),('index.html','1.148.1')]:
     write(page,html.replace('cesium@'+versions[0]+'/', 'cesium@'+version+'/'))
 chooser = replace(read('valj-bana.html'),'src="assets/','src="../assets/')
+chooser = replace(chooser,'href="assets/','href="../assets/')
+chooser = replace(chooser,'href="tee-brand.css','href="../tee-brand.css')
 chooser = re.sub(r'<!-- tee-notifications-start -->.*?<!-- tee-notifications-end -->','',chooser,flags=re.S)
 chooser = replace(chooser,'const labMode=false;', 'const labMode=true;')
 chooser = replace(chooser,'src="score-engine.js','src="../score-engine.js')
@@ -59,7 +61,7 @@ firebase = replace(firebase,'\n});',"\n}, 'cesium-test');")
 write('courses-readonly.js',firebase)
 
 app=read('app.js')
-app=replace(app,'./gps-measure.js?v=1','../gps-measure.js?v=1')
+app=replace(app,'./gps-measure.js','../gps-measure.js')
 app=replace(app,"const builderEntry = query.get('builder')==='1'&&!query.has('test');", 'const builderEntry = false;')
 app=replace(app,"query.has('test') ? sessionStorage : localStorage", """{
   getItem: key => localStorage.getItem('gvik-lab:'+key),

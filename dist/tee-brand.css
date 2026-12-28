@@ -1,0 +1,19 @@
+/* One lockup for the portal and ZoneGolf. The course map keeps the club crest. */
+.tee-brand {
+  display:flex;
+  align-items:center;
+  flex:0 1 auto;
+  width:178px;
+  max-width:100%;
+  min-width:0;
+  line-height:1;
+  text-decoration:none;
+}
+.tee-brand img { display:block; width:100%; min-width:0; height:auto }
+.tee-brand-home { width:clamp(182px,25vw,242px) }
+header > .tee-brand { margin-right:12px }
+header > .tee-brand + a { white-space:nowrap }
+body.zone-playing header .tee-brand { width:130px; min-height:34px; margin-right:0 }
+@media (max-width:720px) {
+  .tee-brand-home { width:194px }
+}
