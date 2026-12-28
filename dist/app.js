@@ -539,6 +539,7 @@ function syncRoundCameraNavigation(){roundCameraNavigation?.setLocked(shouldLock
 function createRoundCameraNavigation(){
   const canvas=viewer.canvas,camera=viewer.camera,controls=viewer.scene.screenSpaceCameraController;
   const keys=['enableRotate','enableTranslate','enableZoom','enableTilt','enableLook'];
+  const minClearance=10,maxClearance=2500;
   let locked=false,previous={},points=new Map(),ignored=new Set();
   const surface=(lon,lat)=>localTerrain?.sample(lon,lat)??viewer.scene.globe.getHeight(C.Cartographic.fromDegrees(lon,lat))??0;
   function groundMove(east,north,heightDelta=0){
@@ -546,28 +547,65 @@ function createRoundCameraNavigation(){
     const heading=camera.heading,pitch=camera.pitch,roll=camera.roll;
     const nextLon=lon+east/(111320*Math.max(.1,Math.cos(p.latitude))),nextLat=lat+north/111320;
     if(!validPoint([nextLon,nextLat]))return;
-    const height=surface(nextLon,nextLat)+Math.max(35,p.height-surface(lon,lat)+heightDelta);
+    const height=surface(nextLon,nextLat)+Math.max(minClearance,p.height-surface(lon,lat)+heightDelta);
     camera.setView({destination:C.Cartesian3.fromDegrees(nextLon,nextLat,height),orientation:{heading,pitch,roll}});
     viewer.scene.requestRender();
   }
   function pan(dx,dy){
     if(!dx&&!dy)return;
     const p=camera.positionCartographic,h=camera.heading;
-    const height=Math.max(35,p.height-surface(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude)));
+    const height=Math.max(minClearance,p.height-surface(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude)));
     const scale=height*1.6/(Math.max(100,canvas.clientHeight)*Math.max(.35,Math.abs(Math.sin(camera.pitch))));
     // Follow screen axes in both directions. Heading, pitch and roll stay fixed.
     const forward=dy*scale,side=-dx*scale;
     groundMove(Math.sin(h)*forward+Math.cos(h)*side,Math.cos(h)*forward-Math.sin(h)*side);
   }
-  function zoom(factor){
+  function zoom(factor,screen){
     if(!Number.isFinite(factor)||factor<=0)return;
-    const p=camera.positionCartographic,heading=camera.heading,pitch=camera.pitch;
-    const height=Math.max(35,p.height-surface(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude)));
-    const target=Math.min(Math.max(2500,height),Math.max(35,height*factor)),delta=target-height;
-    if(Math.abs(delta)<.01)return;
-    // Dolly along the viewing direction; do not orbit or tilt towards the cursor.
-    const metres=-delta*Math.cos(pitch)/Math.max(.25,Math.abs(Math.sin(pitch)));
-    groundMove(Math.sin(heading)*metres,Math.cos(heading)*metres,delta);
+    const p=camera.positionCartographic,heading=camera.heading,pitch=camera.pitch,roll=camera.roll;
+    const height=p.height-surface(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude));
+    const maxHeight=Math.max(maxClearance,height);
+    if((factor<1&&height<=minClearance+.01)||(factor>1&&height>=maxHeight-.01))return;
+    const center=new C.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2);
+    const pick=point=>{
+      const ray=camera.getPickRay(point),world=ray&&viewer.scene.globe.pick(ray,viewer.scene);
+      // Avoid pulling the camera towards extremely distant terrain near the horizon.
+      return world&&C.Cartesian3.distance(camera.positionWC,world)<=Math.max(100,height*12)?world:null;
+    };
+    const anchor=(screen&&pick(screen))||pick(center);
+    if(!anchor){
+      const target=Math.min(maxHeight,Math.max(minClearance,height*factor));
+      if(Math.abs(target-height)>.01)groundMove(0,0,target-height);
+      return;
+    }
+    const position=camera.positionWC;
+    const candidate=t=>{
+      const world=C.Cartesian3.lerp(position,anchor,t,new C.Cartesian3());
+      const c=C.Cartographic.fromCartesian(world);
+      const lon=C.Math.toDegrees(c.longitude),lat=C.Math.toDegrees(c.latitude);
+      const clearance=c.height-surface(lon,lat);
+      return {world,valid:validPoint([lon,lat])&&Number.isFinite(clearance)&&clearance>=minClearance&&clearance<=maxHeight};
+    };
+    // Move on the actual ray through the cursor/pinch centre, not an estimated
+    // horizontal distance. The geographical target stays in the same screen spot.
+    let t=1-factor,result=candidate(t);
+    if(!result.valid){
+      let lo=0,hi=1;
+      for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(candidate(t*mid).valid)lo=mid;else hi=mid}
+      if(lo<.0001)return;
+      result=candidate(t*lo);
+    }
+    if(!result.valid)return;
+    camera.setView({destination:result.world,orientation:{heading,pitch,roll}});
+    viewer.scene.requestRender();
+  }
+  function screenPoint(x,y){
+    const rect=canvas.getBoundingClientRect();
+    return Number.isFinite(x)&&Number.isFinite(y)?new C.Cartesian2(x-rect.left,y-rect.top):null;
+  }
+  function pinchCenter(){
+    const [a,b]=points.values();
+    return a&&b?screenPoint((a.x+b.x)/2,(a.y+b.y)/2):null;
   }
   function distance(){const [a,b]=points.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0}
   function down(e){
@@ -585,14 +623,14 @@ function createRoundCameraNavigation(){
     const old=points.get(e.pointerId),before=distance();
     points.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(points.size===1)pan(e.clientX-old.x,e.clientY-old.y);
-    else if(points.size===2&&before>5){const after=distance();if(after>5)zoom(before/after)}
+    else if(points.size===2&&before>5){const after=distance();if(after>5)zoom(before/after,pinchCenter())}
   }
   function up(e){points.delete(e.pointerId);ignored.delete(e.pointerId)}
   function wheel(e){
     if(!locked||!controls.enableInputs)return;
     e.preventDefault();
     const d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
-    zoom(Math.exp(Math.max(-.55,Math.min(.55,d*.0015))));
+    zoom(Math.exp(Math.max(-.55,Math.min(.55,d*.0015))),screenPoint(e.clientX,e.clientY));
   }
   canvas.addEventListener('pointerdown',down);
   canvas.addEventListener('pointermove',move);
@@ -602,8 +640,8 @@ function createRoundCameraNavigation(){
   return {setLocked(on){
     if(locked===on)return;
     locked=on;points.clear();ignored.clear();
-    if(on){previous=Object.fromEntries(keys.map(k=>[k,controls[k]]));for(const key of keys)controls[key]=false}
-    else for(const key of keys)controls[key]=previous[key];
+    if(on){previous=Object.fromEntries([...keys,'minimumZoomDistance'].map(k=>[k,controls[k]]));for(const key of keys)controls[key]=false;controls.minimumZoomDistance=minClearance}
+    else for(const key of [...keys,'minimumZoomDistance'])controls[key]=previous[key];
     $('hint').textContent=on?(isTouchDevice()?'Dra: flytta · Nyp: zooma':'Dra: flytta · Scrolla: zooma'):(isTouchDevice()?'Dra: flytta · Nyp: zooma och luta':'Dra: flytta · Höger musknapp: ändra vinkel · Scrolla: zooma');
   }};
 }
