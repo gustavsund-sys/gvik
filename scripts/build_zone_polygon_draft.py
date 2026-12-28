@@ -51,14 +51,13 @@ for h in draft['holes']:
     h['par']=[3,3,3,3,3,3,4,4,3][n-1]
     h['zones']=[fg,h['zones'][-1]]
     assert foregreen.intersection(green).area<1e-6
-    if h['par']>=4:
-        if playable.is_empty:
-            h['reviewNotes'].append('Ingen markerad fairway finns. Markera fairway före publicering.')
-        else:
-            z={'id':f'pp-{n}-fairway','name':'Fairway','points':200,'color':'#65a857','active':True,'terminal':False,'type':'fairway'}
-            set_poly(z,playable);h['zones'].insert(0,z)
-            print(f'Hole {n}: {playable.area:.1f} m² unified fairway, excluded {fairway.area-playable.area:.2f} m²')
-draft['mode']='review-only-unified-fairway';draft['geometryVersion']=4;draft['foregreenMargin']=FOREGREEN_MARGIN
+    if playable.is_empty:
+        h['reviewNotes'].append('Ingen markerad fairway finns. Markera fairway före publicering.')
+    else:
+        z={'id':f'pp-{n}-fairway','name':'Fairway','points':100 if h['par']==3 else 200,'color':'#65a857','active':True,'terminal':False,'type':'fairway'}
+        set_poly(z,playable);h['zones'].insert(0,z)
+        print(f'Hole {n}: {playable.area:.1f} m² unified fairway, excluded {fairway.area-playable.area:.2f} m²')
+draft['mode']='review-only-unified-fairway';draft['geometryVersion']=5;draft['foregreenMargin']=FOREGREEN_MARGIN
 Path(sys.argv[3]).write_text(json.dumps(draft,ensure_ascii=False,indent=2)+'\n')
 holes=[{k:h[k] for k in ('number','tee','par','zones')} for h in draft['holes']]
 for h in holes:

@@ -59,7 +59,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,hcpFairwayBonus:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,hcpFairwayBonus:true,par3Fairway:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -69,7 +69,7 @@ async function operation(req){
   const className=String(d.className||'').slice(0,32),event=String(d.competition||'').slice(0,48);
   if(d.course&&d.course!==COURSE)return {rows:[],limited:false};
   const partition=version=>boardPartition(period,className,event,uid||'',version);
-  const query=d.legacy===true?board.where('partitions','array-contains-any',[partition(''),partition('gps-bonus-v1')]):board.where('partitions','array-contains',partition('hcp-fairway-v1'));
+  const query=d.legacy===true?board.where('partitions','array-contains-any',[partition(''),partition('gps-bonus-v1'),partition('hcp-fairway-v1')]):board.where('partitions','array-contains',partition('hcp-fairway-all-v2'));
   const records=await query.orderBy('score','desc').limit(100).get();
   return {rows:records.docs.map(x=>{const {uid,partitions,...safe}=x.data();return safe}),limited:records.size===100};
  }

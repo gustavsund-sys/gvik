@@ -47,3 +47,11 @@ marker().find(n=>n.tag==='button'&&n.children.some(c=>c.textContent==='Utanför 
 assert.ok(has('Godkänn 375 poäng för Johan'));
 nodes['demo-hcp'].value='14.9';nodes['demo-hcp'].onchange();assert.ok(has('Godkänn 750 poäng för Johan'));
 console.log('Handicap preview agrees with server after a missing first stroke.');
+
+nodes.scenario.value='3-2';nodes['demo-hcp'].value='56';nodes['demo-hcp'].onchange();
+assert.ok(has('Godkänn 581 poäng för Johan'));assert.ok(has('+56 p HCP-bonus'));
+marker().find(n=>n['aria-label']==='Lägg till slag 1').onclick();
+marker().find(n=>n.tag==='button'&&n.children.some(c=>c.textContent==='Utanför zon')).onclick();
+assert.ok(has('Godkänn 250 poäng för Johan'));
+nodes.scenario.value='3-1';nodes.scenario.onchange();assert.ok(has('Godkänn 550 poäng för Johan'));
+console.log('Par 3 fairway and HCP bonus agree with server.');

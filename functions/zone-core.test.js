@@ -44,14 +44,14 @@ test('stroke correction is traceable, denied after lock, other player cannot see
 test('GPS accuracy, stale location, and tee boundaries',()=>{
  const {g,step}=fixture();assert.throws(()=>step('a','tee',100));assert.throws(()=>apply(g,'a','tee',{position:{lat:0,lon:0,accuracy:100,capturedAt:4000}},4000,'x'));assert.throws(()=>apply(g,'a','tee',{position:pos(0,0)},50000,'x'));step('a','tee',0);assert.throws(()=>step('b','stroke'));assert.throws(()=>projection(g,'stranger'));
 });
-test('published course draft contains nine tees and all 54 targets, remains disabled',()=>{
+test('published course draft contains nine tees and 27 unified targets, remains disabled',()=>{
  const c=cleanConfig(clone(DEFAULT_CONFIG),0);
  assert.equal(c.enabled,false);
  const holes=c.courses[COURSE].holes;
  assert.equal(holes.length,9);
- assert.equal(holes.reduce((n,h)=>n+h.zones.length,0),20);
- assert.equal(new Set(holes.flatMap(h=>h.zones.map(z=>z.id))).size,20);
- for(const h of holes){assert.ok(h.tee);assert.deepEqual(h.zones.map(z=>z.points),(h.par>=4?[200,450,500]:[450,500]));assert.equal(h.zones.filter(z=>z.terminal).length,1);assert.equal(h.zones.at(-1).terminal,true)}
+ assert.equal(holes.reduce((n,h)=>n+h.zones.length,0),27);
+ assert.equal(new Set(holes.flatMap(h=>h.zones.map(z=>z.id))).size,27);
+ for(const h of holes){assert.ok(h.tee);assert.deepEqual(h.zones.map(z=>z.points),(h.par>=4?[200,450,500]:[100,450,500]));assert.equal(h.zones.filter(z=>z.terminal).length,1);assert.equal(h.zones.at(-1).terminal,true)}
 });
 
 test('polygon scoring covers label points, foregreen hole excludes green, edge checks work',()=>{
@@ -286,10 +286,13 @@ test('championship requires administrator for all manual score changes',()=>{
  assert.equal(g.players.a.holes[0].score,400);
 });
 
-test('new zone scheme preserves geometry and suppresses fairway on par 3',()=>{
+test('new zone scheme preserves geometry and restores fairway on par 3',()=>{
  const holes=DEFAULT_CONFIG.courses[COURSE].holes;
  const par3=normalizeScoringHole(holes[0],true),par4=normalizeScoringHole(holes[6],true);
- assert.deepEqual(par3.zones.map(z=>z.type),['foregreen','green']);
+ assert.deepEqual(par3.zones.map(z=>z.type),['fairway','foregreen','green']);
+ assert.deepEqual(par3.zones.map(z=>z.points),[100,450,500]);
+ assert.deepEqual(par3.zones[0].parts,holes[0].zones[0].parts);
+ assert.deepEqual(normalizeScoringHole(holes[0],true,true,false).zones.map(z=>z.type),['foregreen','green']);
  assert.deepEqual(par4.zones.map(z=>z.points),[200,450,500]);
  assert.deepEqual(par4.zones.map(z=>z.name),['Fairway','Foregreen','Green']);
  assert.deepEqual(par4.zones[0].parts,holes[6].zones[0].parts);
@@ -448,7 +451,8 @@ test('fairway union removes interior borders, preserves gaps and inner holes, an
  assert.ok(zoneEdgeDistance(merged,q(20,10))>9); // former seam is no longer an edge
  assert.equal(original.zones.length,3);
  const cfg={...DEFAULT_CONFIG,fairwayScoring:true,parScoring:true};assert.equal(zoneScore(cfg,original,merged,1).points,200);assert.equal(zoneScore(cfg,original,merged,2).points,0);
- assert.equal(normalizeScoringHole({...original,par:3},true).zones.length,0);
+ assert.equal(normalizeScoringHole({...original,par:3},true).zones[0].points,100);
+ assert.equal(normalizeScoringHole({...original,par:3},true,true,false).zones.length,0);
 });
 test('new post-hole marker review offers one fairway zone and computes the unified 200-point bonus',()=>{
  const {g,step}=fixture(false,5,true);step('a','tee',0);step('a','check',40);step('a','check',150);
@@ -494,7 +498,7 @@ test('new fourball: all nine holes advance before marker review, final board onl
   if(number<9)assert.equal(leaderboardRows(g).length,0);
  }
  assert.equal(operations,216);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,4);
- assert.ok(leaderboardRows(g).every(r=>r.gpsComplete===9&&r.rulesVersion==='hcp-fairway-v1'));
+ assert.ok(leaderboardRows(g).every(r=>r.gpsComplete===9&&r.rulesVersion==='hcp-fairway-all-v2'));
 });
 
 test('handicap fairway bonus thresholds, decimals, and exceptions',()=>{
@@ -541,7 +545,36 @@ test('new maximum reflects each handicap and old rankings remain separate',()=>{
  for(const entry of Object.values(g.players))for(const h of entry.holes){h.status='approved';h.score=400}
  const rows=leaderboardRows(g),a=rows.find(r=>r.uid==='a'),b=rows.find(r=>r.uid==='b');
  assert.equal(a.max,max);assert.ok(a.max>b.max);
- assert.ok(a.partitions.includes(boardPartition('all','','','','hcp-fairway-v1')));
+ assert.ok(a.partitions.includes(boardPartition('all','','','','hcp-fairway-all-v2')));
+ delete g.config.par3Fairway;
+ assert.ok(leaderboardRows(g).every(r=>r.rulesVersion==='hcp-fairway-v1'));
  delete g.config.hcpFairwayBonus;
  assert.ok(leaderboardRows(g).every(r=>r.rulesVersion==='gps-bonus-v1'));
+});
+
+
+test('par 3 restored fairway receives 100 plus handicap percentage only on first stroke',()=>{
+ const cfg={...DEFAULT_CONFIG,parScoring:true,fairwayScoring:true,hcpFairwayBonus:true,par3Fairway:true};
+ const hole={par:3,zones:[{type:'fairway',points:100,active:true},{type:'green',points:500,active:true}]},fairway=hole.zones[0];
+ for(const [hcp,expected] of [[149,100],[150,115],[250,125],[560,156]]){
+  assert.equal(zoneScore(cfg,hole,fairway,1,true,hcp).points,expected);
+  assert.equal(zoneScore(cfg,hole,fairway,2,true,hcp).points,0);
+  assert.equal(zoneScore(cfg,hole,fairway,1,false,hcp).points,0);
+  assert.equal(zoneScore({...cfg,par3Fairway:false},hole,fairway,1,true,hcp).points,0);
+ }
+ assert.equal(maxHole(hole,cfg,560),531);
+});
+test('par 3 marker review and missed first stroke recalculate restored fairway bonus',()=>{
+ const {g,step}=fixture(false,3,true,true,{a:560,b:149,c:150});
+ step('a','tee',0);step('a','check',40);
+ assert.equal(projection(g,'a').mine.preliminary,156);assert.equal(projection(g,'a').mine.checks[1].hcpBonus,56);
+ step('a','check',150);step('a','lockPlayer',undefined,{confirmGreen:true});
+ const review=projection(g,'d').marker,h=g.players.a.holes[0];
+ assert.equal(review.summary.total,531);assert.equal(review.scoreTree[0].fairwayPoints,156);
+ step('d','approve',undefined,{reviewHole:1,confirmPosition:true});assert.equal(h.score,581);
+ const view=reviewApproved(g,'d','a',1,25000);
+ step('d','reviseScore',undefined,{markerTarget:'a',reviewHole:1,expectedVerifiedAt:view.expectedVerifiedAt,changes:[],insertions:[{afterStroke:0,zoneId:null}],fills:[],confirmPosition:true,reason:'Missat första slag'});
+ assert.equal(h.score,250);assert.equal(h.manualAdjustment.reviewRows[1].hcpBonus,0);
+ step('b','tee',0);step('b','check',40);assert.equal(projection(g,'b').mine.preliminary,100);
+ step('c','tee',0);step('c','check',40);assert.equal(projection(g,'c').mine.preliminary,115);
 });

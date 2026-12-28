@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const res=await fetch('./zone-draft.json?v=4');if(!res.ok)throw Error('Zonförslag saknas');
+const res=await fetch('./zone-draft.json?v=5');if(!res.ok)throw Error('Zonförslag saknas');
 const draft=await res.json(),map=$('map');let number=Math.min(9,Math.max(1,Number(new URLSearchParams(location.search).get('hole'))||1));
 const el=(tag,txt,cls)=>{const a=document.createElement(tag);if(txt!=null)a.textContent=txt;if(cls)a.className=cls;return a};
 const distance=(a,b)=>{const rad=Math.PI/180,df=(b.lat-a.lat)*rad,dl=(b.lon-a.lon)*rad;return Math.round(6371008.8*2*Math.asin(Math.sqrt(Math.sin(df/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dl/2)**2)))};

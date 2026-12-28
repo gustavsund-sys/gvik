@@ -217,7 +217,7 @@ function summary(box,r,target){
  function score(z,stroke,kind){
   if(!rules)return z;
   const p=par||3,green=group.parScoring!==false&&z.zoneType==='green',fairway=group.fairwayScoring&&z.zoneType==='fairway';
-  const fairwayBase=fairway&&p>=4&&stroke===1&&kind==='stroke'?z.base:0;
+  const fairwayBase=fairway&&(p>=4||group.par3Fairway)&&stroke===1&&kind==='stroke'?z.base:0;
   const hcpBonus=Math.round(fairwayBase*(rules.fairwayBonusHcp||0)/1000),fairwayPoints=fairwayBase+hcpBonus;
   if(fairway)return {...z,points:fairwayPoints,bonus:0,fairwayPoints,hcpBonus};
   const approach=green||group.fairwayScoring&&z.zoneType==='foregreen';
@@ -288,7 +288,7 @@ function summary(box,r,target){
  }
  function renderTree(){
   treeBox.replaceChildren();const rows=displayRows(),split=totals(rows);
-  breakdown.textContent=(group.fairwayScoring&&par>=4?'Fairway '+split.fairway+' p + green/foregreen '+split.approach+' p':'')+(group.flowV2?' · GPS-bonus '+(r.finalScore!=null?(r.gpsBonus||0):split.gpsBonus)+' p':'');
+  breakdown.textContent=(group.fairwayScoring&&(par>=4||group.par3Fairway)?'Fairway '+split.fairway+' p + green/foregreen '+split.approach+' p':'')+(group.flowV2?' · GPS-bonus '+(r.finalScore!=null?(r.gpsBonus||0):split.gpsBonus)+' p':'');
   total.textContent=String(r.finalScore??(r.revision||changed()?split.total:r.adjustment?.score??(original+split.gpsBonus)))+' p';
   scoreDetail.textContent=r.revision?'Tidigare godkänt: '+r.previousScore+' p':changed()?'GPS-beräknad hålpoäng: '+original+' p':r.adjustment?'GPS-beräknad hålpoäng: '+r.adjustment.original+' p':'';
   if(approveButton)approveButton.textContent=(r.revision?'Spara ':'Godkänn ')+split.total+' poäng för '+playerName(r);
@@ -554,7 +554,7 @@ $('create').onclick=()=>run(async()=>{group=useGroup(await api.call('create',{co
 $('join').onclick=()=>run(async()=>{group=useGroup(await api.call('join',{course:selectedCourse,code:$('join-code').value,tee:$('join-tee').value}));render()});
 $('join-code').value=new URL(location.href).searchParams.get('join')||'';
 try{
- api=await import('./zone-api.js?v=5');await api.ready();info=await api.call('public');$('rules-version-notice').hidden=info.fairwayScoring===true&&info.postHoleReview===true&&info.unifiedFairway===true;if(!info.unifiedFairway)$('rules-version-notice').textContent='200-poängszonen för fairway aktiveras efter serveruppdateringen. Befintliga regler gäller tills dess.';else if(!info.hcpFairwayBonus){$('rules-version-notice').hidden=false;$('rules-version-notice').textContent='HCP-bonusen aktiveras efter serveruppdateringen.';}
+ api=await import('./zone-api.js?v=5');await api.ready();info=await api.call('public');$('rules-version-notice').hidden=info.fairwayScoring===true&&info.postHoleReview===true&&info.unifiedFairway===true;if(!info.unifiedFairway)$('rules-version-notice').textContent='200-poängszonen för fairway aktiveras efter serveruppdateringen. Befintliga regler gäller tills dess.';else if(!info.hcpFairwayBonus||!info.par3Fairway){$('rules-version-notice').hidden=false;$('rules-version-notice').textContent='De nya fairwayreglerna aktiveras efter serveruppdateringen.';}
  options($('class'),[['','Alla klasser'],...info.classes.map(x=>[x,x])]);initCourses();
  api.watch(async u=>{
   const epoch=++generation;pushedUpdate=null;lastPushId=null;seenMarkers.clear();seenAdjustments.clear();group=null;reopened=null;renderKey='';selectedPlayer=null;selectedMarker=null;profileName=null;$('alias').textContent='';
