@@ -550,18 +550,14 @@ function createRoundCameraNavigation(){
     camera.setView({destination:C.Cartesian3.fromDegrees(nextLon,nextLat,height),orientation:{heading,pitch,roll}});
     viewer.scene.requestRender();
   }
-  function pan(dy){
-    if(!dy)return;
+  function pan(dx,dy){
+    if(!dx&&!dy)return;
     const p=camera.positionCartographic,h=camera.heading;
-    const axis=state.axes[state.view]||state.defaultAxes[state.view]||[];
-    let bearing=h;
-    if(axis.length>=2&&validPoint(axis[0])&&validPoint(axis.at(-1))){
-      const a=axis[0],b=axis.at(-1),east=(b[0]-a[0])*Math.cos(p.latitude),north=b[1]-a[1];
-      if(Math.hypot(east,north)>1e-8){bearing=Math.atan2(east,north);if(Math.cos(bearing-h)<0)bearing+=Math.PI}
-    }
     const height=Math.max(35,p.height-surface(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude)));
-    const distance=dy*height*1.6/(Math.max(100,canvas.clientHeight)*Math.max(.35,Math.abs(Math.sin(camera.pitch))));
-    groundMove(Math.sin(bearing)*distance,Math.cos(bearing)*distance);
+    const scale=height*1.6/(Math.max(100,canvas.clientHeight)*Math.max(.35,Math.abs(Math.sin(camera.pitch))));
+    // Follow screen axes in both directions. Heading, pitch and roll stay fixed.
+    const forward=dy*scale,side=-dx*scale;
+    groundMove(Math.sin(h)*forward+Math.cos(h)*side,Math.cos(h)*forward-Math.sin(h)*side);
   }
   function zoom(factor){
     if(!Number.isFinite(factor)||factor<=0)return;
@@ -588,7 +584,7 @@ function createRoundCameraNavigation(){
     if(!locked||!points.has(e.pointerId)||ignored.size||!controls.enableInputs)return;
     const old=points.get(e.pointerId),before=distance();
     points.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(points.size===1)pan(e.clientY-old.y);
+    if(points.size===1)pan(e.clientX-old.x,e.clientY-old.y);
     else if(points.size===2&&before>5){const after=distance();if(after>5)zoom(before/after)}
   }
   function up(e){points.delete(e.pointerId);ignored.delete(e.pointerId)}
@@ -608,7 +604,7 @@ function createRoundCameraNavigation(){
     locked=on;points.clear();ignored.clear();
     if(on){previous=Object.fromEntries(keys.map(k=>[k,controls[k]]));for(const key of keys)controls[key]=false}
     else for(const key of keys)controls[key]=previous[key];
-    $('hint').textContent=on?(isTouchDevice()?'Dra längs hålet · Nyp för att zooma':'Dra längs hålet · Scrolla för att zooma'):(isTouchDevice()?'Dra: flytta · Nyp: zooma och luta':'Dra: flytta · Höger musknapp: ändra vinkel · Scrolla: zooma');
+    $('hint').textContent=on?(isTouchDevice()?'Dra: flytta · Nyp: zooma':'Dra: flytta · Scrolla: zooma'):(isTouchDevice()?'Dra: flytta · Nyp: zooma och luta':'Dra: flytta · Höger musknapp: ändra vinkel · Scrolla: zooma');
   }};
 }
 function applyRoundMapTee(hole){
