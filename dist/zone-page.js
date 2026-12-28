@@ -11,8 +11,9 @@ const keyFor=p=>p?.reviewKey||p?.uid;
 const selected=(list,id)=>list.find(p=>keyFor(p)===id)||list.find(p=>p.uid===id)||list[0];
 const playerName=p=>{if(!p)return '';const same=group?.members?.filter(m=>m.alias.toLocaleLowerCase('sv-SE')===p.alias.toLocaleLowerCase('sv-SE'))||[];return p.alias+(same.length>1?' · Spelare '+(group.members.findIndex(m=>m.uid===p.uid)+1):'')};
 function playerPicker(list,current,onSelect,role){
- const box=h('div',null,'player-picker'+(group?.manualPositions&&list.length>1&&role==='Du registrerar för'?' shared-player-picker':''));box.append(h('small',role));
- if(list.length>1){const row=h('div',null,'player-options');for(const p of list){const b=button(playerName(p)+(p.reviewHole?' · Hål '+p.reviewHole:'')+(p.guest?' · Gäst':''),()=>{if(busy)return;onSelect(keyFor(p));render()},keyFor(p)===keyFor(current)?'selected':'outline');b.setAttribute('aria-pressed',String(keyFor(p)===keyFor(current)));row.append(b)}box.append(row)}
+ const compact=group?.manualPositions&&role==='Du registrerar för';
+ const box=h('div',null,'player-picker'+(compact?' compact-player-picker'+(list.length>1?' shared-player-picker':''):''));box.append(h('small',role));
+ if(list.length>1&&!compact){const row=h('div',null,'player-options');for(const p of list){const b=button(playerName(p)+(p.reviewHole?' · Hål '+p.reviewHole:'')+(p.guest?' · Gäst':''),()=>{if(busy)return;onSelect(keyFor(p));render()},keyFor(p)===keyFor(current)?'selected':'outline');b.setAttribute('aria-pressed',String(keyFor(p)===keyFor(current)));row.append(b)}box.append(row)}
  if(current){box.append(h('strong',playerName(current),'current-player'),h('small',teeName(current.tee)+(current.guest?' · Gäst – ej officiell topplista':'')));}
  return box;
 }
@@ -581,7 +582,7 @@ $('active-events').hidden=!selectedCourse||!info?.enabled||!!group;$('lobby').hi
       }});
     },'primary action-large shot-player-button'));
    }
-   if(group.teeCheckedIn&&ownList.some(p=>p.checks.length>1||p.locked)){
+   if(ownList.length>1){
     const row=playerSwitchRow(ownList.map(p=>({id:p.uid,name:playerName(p),locked:p.locked})),mine.uid,id=>{if(busy)return;selectedPlayer=id;render()});
     if(row)card.append(row);
    }

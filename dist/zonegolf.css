@@ -136,3 +136,7 @@ body.zone-playing .round-exit span:after{content:''}
 .shot-player-switch{display:flex;align-items:center;gap:4px;margin:2px 0 8px;min-width:0}
 .shot-player-switch>span{font-size:12px;font-weight:650;white-space:nowrap;flex:none;color:#557064}
 .shot-player-switch .shot-switch-button{flex:1 1 0;min-width:0;min-height:44px;padding:4px 5px;margin:0;font-size:13px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #c0d0b8;border-radius:8px;background:#edf3df;color:#103d31}
+
+/* Keep the active identity prominent without duplicating the quick switch. */
+.compact-player-picker{gap:3px;padding:10px 12px;margin:8px 0}
+.compact-player-picker .current-player{font-size:clamp(23px,6vw,30px)}
