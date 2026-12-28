@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Build map cache manifest
+        run: python3 scripts/build_map_cache_manifest.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

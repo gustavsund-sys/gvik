@@ -740,6 +740,7 @@ function exportWork(){
 }
 
 async function boot(){
+  if(window.teeMapCacheReady)await window.teeMapCacheReady;
   const changeCourse=async courseId=>{const editing=cloudBuilderActive;if(!await leaveBuilder()){for(const id of ['course-picker','builder-course-picker'])$(id).value=state.courseId;return}localStorage.setItem('gvik-selected-course',courseId);const next=new URL(location.href);next.searchParams.delete('builder');if(editing)next.searchParams.set('builder','1');next.searchParams.set('course',courseId);location.href=next.toString()};for(const id of ['course-picker','builder-course-picker']){const picker=$(id);if(!picker)continue;picker.innerHTML=courseRegistry.map(course=>`<option value="${course.id}">${course.name}</option>`).join('');picker.value=state.courseId;picker.onchange=()=>changeCourse(picker.value)}$('course-name').textContent=courseMeta.name;document.title=`${courseMeta.name} · The Tee Club`;
   if(!window.Cesium)throw Error('3D-motorn kunde inte laddas. Kontrollera internetanslutningen och ladda om.'); C=window.Cesium; C.Ion.defaultAccessToken='';
   await loadEditorDefaults();syncVisualControls(); viewer=new C.Viewer('map',{baseLayer:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,timeline:false,animation:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,creditContainer:$('map-credits'),requestRenderMode:true,maximumRenderTimeChange:Infinity,useBrowserRecommendedResolution:false});
