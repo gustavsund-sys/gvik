@@ -1,5 +1,5 @@
 import {showTrainingEditor,showPositionPicker} from './zone-training-editor.js?v=2';
-import {holeTransition,shotButtonLabel,transitionPanel} from './zone-hole-transition.js?v=1';
+import {holeTransition,shotButtonLabel,transitionPanel} from './zone-hole-transition.js?v=2';
 const $=id=>document.getElementById(id);
 let api,info=null,group=null,busy=false,tab='mine',pending=null,refreshing=false,page='play',generation=0,profileName=null;
 let selectedPlayer=null,selectedMarker=null,gpsAbort=null,queuedExit=null,reopened=null;

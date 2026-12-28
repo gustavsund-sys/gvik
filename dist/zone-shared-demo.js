@@ -1,5 +1,5 @@
 import {showTrainingEditor,showPositionPicker} from './zone-training-editor.js?v=2';
-import {holeTransition,shotButtonLabel,transitionPanel} from './zone-hole-transition.js?v=1';
+import {holeTransition,shotButtonLabel,transitionPanel} from './zone-hole-transition.js?v=2';
 // Standalone, in-memory simulation of the current shared-phone training flow.
 // Never uses the live API, device geolocation, account data or Firebase.
 export const pars=[3,3,3,3,3,3,4,4,3];
