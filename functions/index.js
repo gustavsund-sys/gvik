@@ -59,7 +59,7 @@ const social=socialService(db,{groups,members,configRef,openEvent,chargeJoin});
 async function operation(req){
  const d=req.data||{},op=d.op,now=Date.now();
  if(op==='public'){
-  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,hcpFairwayBonus:true,par3Fairway:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
+  const c=await config();return {sharedPlayers:true,roundExit:true,competitionDiscard:true,markerScoreAdjustment:true,markerZoneReview:true,parScoring:true,fairwayScoring:true,manualStrokeReview:true,reopenReview:true,postHoleReview:true,unifiedFairway:true,hcpFairwayBonus:true,par3Fairway:true,trainingEditing:true,flowV2:true,compactSignals:true,gpsBonus:50,enabled:c.enabled,course:COURSE,courses:Object.keys(c.courses).map(id=>venues[id]&&({...venues[id],tees:availableTees(c)})).filter(Boolean),classes:c.classes,competitions:c.enabled?c.competitions.filter(e=>e.active&&now>=e.start&&now<=e.end).map(e=>({id:e.id,name:e.name,mode:e.mode,className:e.className,allowPair:e.allowPair,course:e.course||COURSE,allowedTees:eventTees(e)})):[]};
  }
  if(op==='leaderboard'){
   const uid=d.personal?auth(req):null;
@@ -160,7 +160,7 @@ async function operation(req){
    tx.set(ref,g);
    return projection(g,uid,false,d.configVersion);
   }
-  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:g.flowV2?[d.hole??null,d.reviewHole??null]:[])]);
+  const prior=g.receipts?.[receiptKey],receipt=JSON.stringify([op,d.playerId||null,d.markerTarget||null,d.target||null,...(['undoTraining','editTraining'].includes(op)?[d.reviewHole,d.expectedRevision]:op==='reviseScore'?[d.reviewHole,d.expectedVerifiedAt]:g.flowV2?[d.hole??null,d.reviewHole??null]:[])]);
   if(prior){requireThat(prior===op||prior===receipt,'Anrops-ID har redan använts.','invalid-argument');return op==='leave'?null:projection(g,uid,admin,d.configVersion)}
   g.receipts??={};
   requireThat(Object.keys(g.receipts).length<2500,'Rundan har nått gränsen för registreringar. Kontakta tävlingsledningen.');
@@ -201,7 +201,7 @@ async function operation(req){
    apply(g,uid,op,d,now,d.requestId,admin);
   }
   g.updatedAt=now;g.retentionAt=now;
-  if(g.state==='complete')writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
+  if(g.state==='complete'&&!['undoTraining','editTraining'].includes(op))writeBoard(tx,g,op==='reviseScore'?d.markerTarget:null);
   if(['start','adminStart','adminApproveMarker'].includes(op))signalRound(tx,g,d.requestId,now,op);
   else if(g.postHoleReview&&g.mode!=='training'&&(g.hole!==previousHole||g.state!==previousState))signalRound(tx,g,d.requestId,now,'hole-advanced',new Set(g.members.filter(m=>m.uid!==uid).map(m=>m.uid)));
   // The hand-off to the next tee already notifies the other phones.

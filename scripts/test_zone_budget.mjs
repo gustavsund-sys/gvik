@@ -77,3 +77,11 @@ const push=(n,slot=1)=>phone.push({detail:{uid:'a',code,id:'test'+n,seq:n,reason
 phone.group.state='active';push(seq);assert.equal(phone.fetch,false);
 push(seq+1);assert.equal(phone.fetch,true);phone.fetch=false;
 push(seq+3,0);assert.equal(phone.fetch,true);assert.equal(patches,35);
+// A training correction is one transaction on the group. No leaderboard,
+// social push or additional configuration reads, including after completion.
+const tg=core.newGroup('ABC234','a','A','training',null,time);core.addPlayer(tg,{uid:'guest',alias:'B',guest:true,controller:'a',tee:'senior',hcp:560});core.startGroup(tg,config,null,[],time);let k=0;
+for(let n=1;n<=9;n++)for(const uid of ['a','guest']){for(const [op,m] of [['tee',0],['check',150],['lockPlayer',null]]){time+=3000;core.apply(tg,'a',op,{playerId:uid,confirmGreen:true,...(m!==null?{position:{lat:m/111195,lon:0,accuracy:3,capturedAt:time}}:{})},time,'t'+ ++k)}}
+assert.equal(tg.state,'complete');store.set('zonegolf_groups/'+tg.code,tg);
+const edit=core.projection(tg,'a').mine.results[0].trainingEdit,editData={op:'editTraining',code:tg.code,hole:9,reviewHole:1,playerId:'a',rows:[],expectedRevision:edit.revision,requestId:crypto.randomUUID(),configVersion:1};const before={reads,writes,signals:queue.length};
+const result=await context.operation({auth:{uid:'a',token:{email_verified:true}},data:editData});assert.equal(result.mine.results[0].score,0);assert.equal(result.controlled[1].results[0].score,tg.players.guest.holes[0].score);assert.deepEqual({reads:reads-before.reads,writes:writes-before.writes,signals:queue.length-before.signals},{reads:1,writes:1,signals:0});
+const after={reads,writes};await context.operation({auth:{uid:'a',token:{email_verified:true}},data:editData});assert.deepEqual({reads:reads-after.reads,writes:writes-after.writes},{reads:1,writes:0});console.log('Completed training edit: 1 read, 1 write; retry: 1 read, 0 writes; no leaderboard/push.');

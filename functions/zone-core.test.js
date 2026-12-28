@@ -578,3 +578,32 @@ test('par 3 marker review and missed first stroke recalculate restored fairway b
  step('b','tee',0);step('b','check',40);assert.equal(projection(g,'b').mine.preliminary,100);
  step('c','tee',0);step('c','check',40);assert.equal(projection(g,'c').mine.preliminary,115);
 });
+
+test('shared phone training: undo last shot, edit old and completed holes, preserve other player, reject stale revisions',()=>{
+ const {cfg}=fixture(false,3,true,true);const g=newGroup('TRAIN','a','Johan','training',null,1000,'senior',120);g.members.push({uid:'guest',alias:'Anna',tee:'senior',guest:true,controller:'a',hcp:560});startGroup(g,cfg,null,[],1000);
+ let t=1000,seq=0;const step=(op,playerId,position,data={})=>{t+=3000;apply(g,'a',op,{playerId,...data,...(position!==undefined?{position:pos(position,t)}:{})},t,'te'+ ++seq)};
+ const edit=(uid,number)=>projection(g,'a').controlled.find(p=>p.uid===uid).results[number-1].trainingEdit;
+ step('tee','a',0);step('tee','guest',0);step('check','a',40);step('check','guest',40);assert.equal(projection(g,'a').controlled[1].preliminary,156);
+ let e=edit('a',1);const originalGuest=clone(g.players.guest.holes[0]);step('undoTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,checkId:e.rows.at(-1).checkId});assert.equal(projection(g,'a').mine.preliminary,0);assert.deepEqual(g.players.guest.holes[0],originalGuest);
+ assert.throws(()=>step('undoTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,checkId:e.rows.at(-1).checkId}),/ändrats/);
+ // Insert a manual fairway, then a genuine next GPS check. No invented position.
+ e=edit('a',1);const fairway=g.config.courses[COURSE].holes[0].zones.find(z=>z.type==='fairway').id,green='green',fore='foregreen';
+ step('editTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,rows:[{checkId:null,zoneId:fairway}]});assert.equal(g.players.a.holes[0].checks[1].manual,true);assert.equal(g.players.a.holes[0].checks[1].lat,undefined);
+ step('check','a',150);assert.ok(g.players.a.holes[0].pendingGreen);let view=projection(g,'a').mine;assert.equal(view.preliminary,475);
+ e=edit('a',1);step('undoTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,checkId:e.rows.at(-1).checkId});assert.equal(g.players.a.holes[0].pendingGreen,undefined);step('check','a',150);step('lockPlayer','a',undefined,{confirmGreen:true});
+ step('check','guest',150);step('lockPlayer','guest',undefined,{confirmGreen:true});assert.equal(g.hole,2);assert.equal(projection(g,'a').controlled[1].total,531);
+ // Remove an erroneous first shot and re-score the retained green as shot one.
+ e=edit('a',1);const retained=clone(g.players.a.holes[0].checks.at(-1));step('editTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,rows:[{checkId:e.rows.at(-1).checkId,zoneId:green}]});assert.equal(g.hole,2);assert.equal(g.players.a.holes[0].score,500);assert.equal(g.players.a.holes[0].checks[1].lat,retained.lat);assert.equal(g.players.a.holes[0].playerLocked,true);assert.equal(g.players.a.holes[0].gpsBonus,0);
+ e=edit('a',1);assert.throws(()=>step('editTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,rows:[{checkId:null,zoneId:'fake'}]}),/aktiv zon/);assert.throws(()=>step('editTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,rows:[{checkId:e.rows[0].checkId,zoneId:green},{checkId:e.rows[0].checkId,zoneId:green}]}),/aktiv zon/);
+ // Reclassify without fabricating GPS; partial edit keeps completed status.
+ step('editTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,rows:[{checkId:e.rows[0].checkId,zoneId:fore}]});assert.equal(g.players.a.holes[0].score,450);assert.equal(g.players.a.holes[0].checks[1].manual,true);assert.equal(g.players.a.holes[0].checks[1].lat,undefined);
+ for(let n=2;n<=9;n++)for(const uid of ['a','guest']){step('tee',uid,0);step('check',uid,150);step('lockPlayer',uid,undefined,{confirmGreen:true})}
+ assert.equal(g.state,'complete');e=edit('a',1);const before=projection(g,'a').mine.total;step('editTraining','a',undefined,{reviewHole:1,expectedRevision:e.revision,rows:[]});assert.equal(projection(g,'a').mine.total,before-450);assert.equal(g.state,'complete');assert.equal(leaderboardRows(g).length,0);
+ assert.throws(()=>step('undoTraining','a',undefined,{reviewHole:1,expectedRevision:edit('a',1).revision,checkId:'nope'}),/ändrats/);
+});
+test('training edits are forbidden in competitions, championships, converted rounds, and for another controller',()=>{
+ const {cfg,g,step}=fixture(false,4,true,true);step('a','tee',0);step('a','check',40);const payload={playerId:'a',reviewHole:1,expectedRevision:0,rows:[]};const original=clone(g.players.a.holes[0]);
+ for(const mode of ['competition','championship','training']){g.mode=mode;if(mode==='training')g.convertedFromCompetition={eventId:'event'};assert.throws(()=>apply(g,'a','editTraining',payload,50000,'no'),/endast.*träning/);assert.deepEqual(g.players.a.holes[0],original);assert.equal(projection(g,'a').mine.results[0].trainingEdit,undefined)}
+ const train=newGroup('TRAIN','a','A','training',null,1000);joinGroup(train,'b','B');startGroup(train,cfg,null,[],1000);apply(train,'a','tee',{position:pos(0,4000)},4000,'tee');assert.throws(()=>apply(train,'b','editTraining',payload,5000,'edit'),/inte registrera/);
+ assert.equal(projection(train,'b').controlled.some(p=>p.uid==='a'),false);
+});
