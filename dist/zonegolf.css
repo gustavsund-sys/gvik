@@ -94,3 +94,19 @@ body.zone-playing .round-exit span:after{content:''}
 .position-picker{padding:14px}.position-picker .zone-choice{border-left:6px solid var(--zone,#82948a);min-height:84px;text-align:left}
 .position-picker .score-zone-options{grid-template-columns:repeat(2,minmax(0,1fr))}
 .manual-shot-tree{margin:8px 0}
+
+/* A deliberate handoff, not an automatic jump to an empty scorecard. */
+.hole-transition{background:var(--green);color:white;border:2px solid #d5ef91;border-radius:20px;padding:20px 16px;margin:12px 0;text-align:center;scroll-margin-top:70px}
+.hole-transition-done{color:var(--lime);font-size:clamp(23px,6.3vw,32px);font-weight:850;margin:0 0 6px}
+.hole-transition-note{font-size:14px;color:#e5efdc;margin:0 0 10px}
+.hole-transition-results{background:#ffffff13;padding:4px 11px;border-radius:11px;margin:10px 0}
+.hole-transition-result{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:12px;padding:7px 0;font-size:14px}
+.hole-transition-result+.hole-transition-result{border-top:1px solid #ffffff24}
+.hole-transition-result span{min-width:0;overflow-wrap:anywhere}
+.hole-transition-result strong{color:var(--lime);white-space:nowrap;flex-shrink:0}
+.hole-transition-next{display:flex;flex-direction:column;align-items:center;gap:1px;margin:12px 0}
+.hole-transition-next span{color:#d7e8d2;font-size:14px;font-weight:650}
+.hole-transition-next strong{font-size:clamp(60px,16vw,86px);font-weight:850;line-height:1;color:white;font-variant-numeric:tabular-nums}
+.hole-transition .hole-next-button{background:var(--lime);color:#103d31;min-height:64px;font-size:clamp(17px,5vw,22px);margin:7px 0 0;white-space:normal}
+.hole-transition-wait{background:#ffffff13;padding:12px;border-radius:12px;margin:8px 0 0;font-size:15px}
+.shot-player-button{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
