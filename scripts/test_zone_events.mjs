@@ -35,5 +35,19 @@ ids['championship-events'].children[0].onclick();
 assert.equal(ids.mode.value,'championship');assert.equal(ids.event.value,'two');assert.equal(ids.create.disabled,false);assert.equal(ids['create-tee'].value,'knatte');assert.deepEqual(ids['join-tee'].children.map(o=>o.value),['senior','knatte']);
 assert.equal(ids['championship-events'].children[0]['aria-pressed'],'true');assert.equal(ids.create.focused,true);
 ctx.profileName=null;vm.runInContext('renderEvents()',ctx);assert.equal(ids.create.disabled,true);assert.equal(ids.join.disabled,true);ids['competition-events'].children[0].onclick();assert.equal(ids.availability.scrolled,true);
+// Logging in from a particular event must preserve that event, even when a
+// different competition was previously selected.
+api.user=()=>null;vm.runInContext('renderEvents()',ctx);
+ids['competition-events'].children[0].onclick();
+let destination=new URL(ctx.location.href),returnTo=new URL(destination.searchParams.get('returnTo'),destination);
+assert.equal(destination.pathname,'/konto.html');
+assert.equal(returnTo.pathname,'/zonegolf.html');
+assert.equal(returnTo.searchParams.get('event'),'one');
+assert.equal(returnTo.searchParams.get('course'),'a');
+ctx.location.href='https://example.com/gvik/zonegolf.html?course=a&join=X7Y3Z9';
+destination=new URL(vm.runInContext('accountReturnLink()',ctx));
+returnTo=new URL(destination.searchParams.get('returnTo'),destination);
+assert.equal(returnTo.searchParams.get('join'),'X7Y3Z9');
+assert.equal(returnTo.pathname,'/gvik/zonegolf.html');
 ctx.group={code:'ABCDEF'};vm.runInContext('renderEvents()',ctx);assert.equal(ids['active-events'].hidden,true);
 console.log('Active event categories, direct selection and group visibility verified');

@@ -1,5 +1,17 @@
 const $=id=>document.getElementById(id), E=window.GvikScore, key='gvik-rounds-v1';
 const say=t=>$('status').textContent=t;
+// Only return to this installation's ZoneGolf page. Never redirect to an arbitrary URL.
+function zoneReturn(href){
+ const current=new URL(href),raw=current.searchParams.get('returnTo');
+ if(!raw)return null;
+ try{
+  const target=new URL(raw,current),allowed=new URL('zonegolf.html',current);
+  return target.origin===allowed.origin&&target.pathname===allowed.pathname&&!target.username&&!target.password?target.href:null;
+ }catch{return null}
+}
+const returnTo=zoneReturn(location.href);
+function returnToZone(){if(!returnTo)return false;location.replace(returnTo);return true}
+if(returnTo){$('account-back').href=returnTo;$('account-back').textContent='← ZoneGolf'}
 const OREBRO='Örebro City Golf & Country Club',NO_CLUB='Ingen hemmaklubb';
 let savedTees={};
 let socialApi;
@@ -27,14 +39,14 @@ const listRounds=list;
 function clubFields(){const other=$('home-club').value==='other';$('other-club-row').hidden=!other;$('other-club').required=other;tees(savedTees)}
 function setClub(p){savedTees=p?.tees||{};const club=p?.homeClub||'';$('home-club').value=!club?'':club===OREBRO?'orebro':club===NO_CLUB?'none':'other';$('other-club').value=$('home-club').value==='other'?club:'';clubFields()}
 async function render(u){const id=++viewId;for(const name of ['auth','verify','profile','cloud','session','friends'])$(name+'-box').hidden=true;say('');if(!u){$('auth-box').hidden=false;changeMode('login');return}$('session-box').hidden=false;$('email-label').textContent=u.email||'';if(!u.emailVerified){$('verify-box').hidden=false;return}
- $('profile-box').hidden=false;$('cloud-box').hidden=false;$('friends-box').hidden=false;$('friend-content').replaceChildren(friendButton('Visa mina vänner och inbjudningar',socialLoad));let p;try{p=await M.profile()}catch(e){say(error(e));return}if(id!==viewId)return;$('profile-name').value=p?.name||u.displayName||'';$('hcp').value=p?E.formatHcp(p.h):'';$('gender').value=p?.g||'m';setClub(p);if(p?.name&&isSocialHash())void socialLoad(true);else if(isSocialHash())say('Spara golfprofilen först för att använda vänner och spelinbjudningar.');try{await list()}catch(e){say(error(e))}}
+ $('profile-box').hidden=false;$('cloud-box').hidden=false;$('friends-box').hidden=false;$('friend-content').replaceChildren(friendButton('Visa mina vänner och inbjudningar',socialLoad));let p;try{p=await M.profile()}catch(e){say(error(e));return}if(id!==viewId)return;if(returnTo&&typeof p?.name==='string'&&p.name.trim()&&p.name.trim().length<=24){returnToZone();return}if(returnTo)say('Spara golfprofilen för att fortsätta till ZoneGolf.');$('profile-name').value=p?.name||u.displayName||'';$('hcp').value=p?E.formatHcp(p.h):'';$('gender').value=p?.g||'m';setClub(p);if(p?.name&&isSocialHash())void socialLoad(true);else if(isSocialHash())say('Spara golfprofilen först för att använda vänner och spelinbjudningar.');try{await list()}catch(e){say(error(e))}}
 try{M=await import('./member-data.js?v=2');M.watch(u=>render(u).catch(e=>say(error(e))))}catch{say('Kontot kunde inte ansluta till Firebase. Försök igen senare.')}
 $('switch').onclick=()=>changeMode(mode==='login'?'register':'login');$('forgot').onclick=()=>changeMode('reset');$('auth-form').onsubmit=e=>{e.preventDefault();run(async()=>{const email=$('email').value.trim(),password=$('password').value;if(mode==='reset'){try{await M.reset(email)}catch(err){if(err.code!=='auth/user-not-found')throw err}say('Om adressen är registrerad skickas ett återställningsmejl.');return}if(mode==='register'){await M.register(email,password,$('name').value.trim());say('Verifieringsmejl skickat.')}else await M.login(email,password);$('password').value=''})};
 $('checked').onclick=()=>run(async()=>{const u=await M.check();await render(u);if(!u?.emailVerified)say('E-postadressen är ännu inte verifierad.')});$('resend').onclick=()=>run(async()=>{await M.verify();say('Verifieringsmejl skickat.')});$('logout').onclick=()=>run(async()=>{await M.logout();say('Du är utloggad. Gästronder finns kvar på enheten.')});
 $('home-club').onchange=clubFields;$('gender').onchange=()=>tees(savedTees);$('profile-form').onsubmit=e=>{e.preventDefault();run(async()=>{const h=E.parseHcp($('hcp').value,560),name=$('profile-name').value.trim();if(h===null||!name){say('Kontrollera namn och HCP.');return}const selection=$('home-club').value,homeClub=selection==='orebro'?OREBRO:selection==='none'?NO_CLUB:selection==='other'?$('other-club').value.trim():'';
 if(!homeClub||homeClub.length>80){say('Välj din hemmaklubb eller ange klubbnamnet.');return}
 const tees=selection==='orebro'?Object.fromEntries(Object.keys(E.courses).map(c=>[c,$('tee-'+c).value])):{};
-await M.saveProfile({name,h,g:$('gender').value,homeClub,tees});savedTees=tees;say('Profilen sparad.')})};
+await M.saveProfile({name,h,g:$('gender').value,homeClub,tees});savedTees=tees;if(!returnToZone())say('Profilen sparad.')})};
 $('refresh').onclick=()=>run(listRounds);$('code-form').onsubmit=e=>{e.preventDefault();run(async()=>{const code=E.normalizeCode($('code').value),r=await M.load(code);if(!r){say('Ingen rond hittades. Kontrollera rondkoden.');return}await M.link(code);$('code').value='';await listRounds();say('Ronden är kopplad till ditt konto.')})};
 
 function node(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n}

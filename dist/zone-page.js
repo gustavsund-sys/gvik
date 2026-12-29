@@ -27,6 +27,14 @@ function error(e){return e.code==='functions/unavailable'||!navigator.onLine?'In
 async function run(fn){if(busy)return;busy=true;const buttons=[...document.querySelectorAll('button:not(:disabled)')];buttons.forEach(b=>b.disabled=true);try{notice('');await fn()}catch(e){notice(error(e))}finally{busy=false;buttons.forEach(b=>b.disabled=false);syncEventSelection();const exit=queuedExit;queuedExit=null;if(exit&&api.user()?.uid===exit.uid&&group?.code===exit.code)void action(exit.op);else drainPush()}}
 function options(sel,values){sel.replaceChildren(...values.map(([value,label])=>new Option(label,value)))}
 let selectedCourse='';
+function accountReturnLink(event=null){
+ const target=new URL(location.href),chosen=event||( $('mode').value!=='training'?courseEvents().find(e=>e.id===$('event').value):null);
+ if(selectedCourse)target.searchParams.set('course',selectedCourse);else target.searchParams.delete('course');
+ if(chosen){target.searchParams.set('event',chosen.id);target.searchParams.set('course',chosen.course);target.searchParams.delete('view')}else target.searchParams.delete('event');
+ const url=new URL('konto.html',target);
+ url.searchParams.set('returnTo',target.pathname+target.search+target.hash);
+ return url.href;
+}
 function venueFor(id){return info?.courses?.find(c=>c.id===id)}
 function courseEvents(id=selectedCourse){return (info?.competitions||[]).filter(e=>id&&e.course===id)}
 function showVenue(){
@@ -79,6 +87,9 @@ function syncTeeOptions(event){
 function syncEventSelection(){
  const mode=$('mode').value,event=courseEvents().find(e=>e.id===$('event').value);
  syncTeeOptions(event);
+ const account=$('zone-account'),login=$('zone-login');
+ if(account)account.href=api?.user()?.emailVerified?'konto.html':accountReturnLink();
+ if(login)login.href=accountReturnLink();
  $('create').disabled=!selectedCourse||!profileName||(mode!=='training'&&!event)||!$('create-tee')?.value;$('join').disabled=!selectedCourse||!profileName;
  $('chosen-event').hidden=mode==='training'||!event;
  $('chosen-event').textContent=event?'Vald '+(mode==='championship'?'mästerskapstävling: ':'tävling: ')+event.name:'';
@@ -108,7 +119,7 @@ function renderEvents(){
    const label=h('div',null,'event-label');label.append(h('strong',event.name),h('small',event.className+' · '+(mode==='championship'?'3–4 spelare · klubbadministrerat':event.allowPair?'2–4 spelare':'3–4 spelare')));
    b.append(label,h('span',api?.user()?.emailVerified?(profileName?'Välj':'Golfprofil krävs'):'Logga in','event-action'));
    b.onclick=()=>{
-    if(!api?.user()?.emailVerified){location.href='konto.html';return}
+    if(!api?.user()?.emailVerified){location.href=accountReturnLink(event);return}
     if(!profileName){$('availability').scrollIntoView({behavior:'smooth',block:'start'});return}
     $('mode').value=event.mode;switchMode(event.id);
     $('lobby').scrollIntoView({behavior:'smooth',block:'start'});$('create').focus({preventScroll:true});
@@ -656,7 +667,7 @@ try{
   $('admin-link').hidden=u?.uid!=='hJkbDc8jPkRD8xPmwQgzEJSlBwa2';
   if(!u?.emailVerified){
    availability.replaceChildren(h('h2',info.enabled?'Logga in för att spela':'Kommer snart'),h('p',info.enabled?'Verifiera ditt konto innan du spelar ZoneGolf.':'Målzonerna behöver konfigureras och godkännas innan spelet öppnar.'));
-   const a=h('a','Mitt konto');a.href='konto.html';availability.append(a);render();renderEvents();return
+   const a=h('a',u?'Verifiera e-post':'Logga in');a.id='zone-login';a.href=accountReturnLink();availability.append(a);render();renderEvents();return
   }
   availability.textContent=info.enabled?'Hämtar golfprofil…':'Kommer snart – målzonerna är ännu inte publicerade.';render();renderEvents();
   let profileFailed=false;
@@ -671,7 +682,7 @@ try{
   $('alias').textContent=profileName||'';
   if(info.enabled&&!profileName){
    availability.replaceChildren(h('h2',profileFailed?'Golfprofilen kunde inte hämtas':'Spara ditt spelnamn'),h('p',profileFailed?'Ladda om sidan för ett nytt försök.':'Spara en golfprofil under Mitt konto för att starta eller ansluta till ZoneGolf.'));
-   const a=h('a',profileFailed?'Mitt konto':'Öppna golfprofilen');a.href='konto.html';availability.append(a);
+   const a=h('a',profileFailed?'Mitt konto':'Öppna golfprofilen');a.id='zone-login';a.href=accountReturnLink();availability.append(a);
   }else if(info.enabled)availability.textContent='Välj spelläge';
   await refresh();if(epoch!==generation)return;render();renderEvents();
  });
