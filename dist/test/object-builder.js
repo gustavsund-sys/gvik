@@ -41,7 +41,30 @@
       if(meta.objectId){entity.addProperty('object3dId');entity.object3dId=meta.objectId}if(meta.sectionId){entity.addProperty('section3dId');entity.section3dId=meta.sectionId}entities.push(entity);
     }
     function billboardTint(value,asset){if(!value||value.toLowerCase()===asset.defaultColor.toLowerCase())return C.Color.WHITE;const chosen=C.Color.fromCssColorString(value),mix=channel=>Math.round((channel*.38+.62)*255).toString(16).padStart(2,'0');return C.Color.fromCssColorString(`#${mix(chosen.red)}${mix(chosen.green)}${mix(chosen.blue)}`)}
-    function addBillboardVisual(item,meta,asset){const far=isMobileDevice()?asset.mobileFar:asset.far,scaleFar=Math.min(far,420),singleShrubOffset=meta.objectId&&asset===registry.shrub?new C.Cartesian2(0,8):C.Cartesian2.ZERO,billboard=viewer.entities.add({position:terrainPosition(item.position,0),billboard:{image:new URL(`${asset.sprite}?v=3`,location.href).href,color:billboardTint(item.foliageColor||meta.foliageColor,asset),scale:clamp(item.height*(item.scale||1)/12,.3,1),scaleByDistance:new C.NearFarScalar(25,1,scaleFar,.22),pixelOffset:singleShrubOffset,verticalOrigin:C.VerticalOrigin.BOTTOM,distanceDisplayCondition:new C.DistanceDisplayCondition(0,far),disableDepthTestDistance:Number.POSITIVE_INFINITY}});if(meta.objectId){billboard.addProperty('object3dId');billboard.object3dId=meta.objectId}if(meta.sectionId){billboard.addProperty('section3dId');billboard.section3dId=meta.sectionId}entities.push(billboard)}
+    const labUrl=new URL(location.href);
+    const shrubLab=state.courseId==='gustavsvik'&&!labUrl.pathname.endsWith('/baseline.html')&&!labUrl.searchParams.has('zone-map');
+    let airy=shrubLab&&labUrl.searchParams.get('shrubs')!=='original';
+    // Central crops exclude stray leaves from neighbouring cutouts. Cesium uses a bottom-left origin.
+    const shrubCrops=[[2,140,111,196,265],[4,172,102,204,290],[3,136,106,232,138]];
+    function airyShrub(item,meta,far){
+      const [x,y]=item.position;
+      const rng=random((Math.round(x*1e6)*73856093)^Math.imul(Math.round(y*1e6),19349663));
+      const [id,left,bottom,w,h]=shrubCrops[Math.floor(rng()*shrubCrops.length)];
+      const size=clamp(Math.pow((item.height||1.5)*(item.scale||1)/1.5,.65),.58,1.55)*(.92+.16*rng());
+      const tint=billboardTint(item.foliageColor||meta.foliageColor,registry.shrub);
+      const light=.9+.1*rng();
+      return {
+        image:new URL('../assets/lod-preview/shrub-'+id+'.png?v=3',location.href).href,
+        imageSubRegion:new C.BoundingRectangle(left,bottom,w,h),
+        width:(id===3?78:65)*size,height:(id===3?43:75)*size,
+        color:new C.Color(tint.red*.78*light,tint.green*.87*light,tint.blue*.94*light,1),
+        scaleByDistance:new C.NearFarScalar(25,1,Math.min(far,420),.125),
+        verticalOrigin:C.VerticalOrigin.BOTTOM,
+        distanceDisplayCondition:new C.DistanceDisplayCondition(0,far),
+        disableDepthTestDistance:0
+      };
+    }
+    function addBillboardVisual(item,meta,asset){const far=isMobileDevice()?asset.mobileFar:asset.far,scaleFar=Math.min(far,420),singleShrubOffset=meta.objectId&&asset===registry.shrub?new C.Cartesian2(0,8):C.Cartesian2.ZERO,billboard=viewer.entities.add({position:terrainPosition(item.position,0),billboard:airy&&asset===registry.shrub?airyShrub(item,meta,far):{image:new URL(`${asset.sprite}?v=3`,location.href).href,color:billboardTint(item.foliageColor||meta.foliageColor,asset),scale:clamp(item.height*(item.scale||1)/12,.3,1),scaleByDistance:new C.NearFarScalar(25,1,scaleFar,.22),pixelOffset:singleShrubOffset,verticalOrigin:C.VerticalOrigin.BOTTOM,distanceDisplayCondition:new C.DistanceDisplayCondition(0,far),disableDepthTestDistance:Number.POSITIVE_INFINITY}});if(meta.objectId){billboard.addProperty('object3dId');billboard.object3dId=meta.objectId}if(meta.sectionId){billboard.addProperty('section3dId');billboard.section3dId=meta.sectionId}entities.push(billboard)}
     function addVisual(item,meta){const asset=registry[item.assetType||meta.assetType]||registry.deciduous;if(asset.billboardOnly||asset===registry.deciduous)addBillboardVisual(item,meta,asset);else addModel(item,meta)}
     function drawObjectHandle(object,isSelected){const height=Math.max(1,object.height*(object.scale||1)+.75),handle=viewer.entities.add({position:terrainPosition(object.position,height),point:{pixelSize:isSelected?18:11,color:C.Color.fromCssColorString(isSelected?'#ffffff':'#d4ee88'),outlineColor:C.Color.fromCssColorString('#08251f'),outlineWidth:3,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:isSelected?{text:'Markerat objekt',font:'700 13px Inter',pixelOffset:new C.Cartesian2(0,-25),fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.fromCssColorString('#08251f'),disableDepthTestDistance:Number.POSITIVE_INFINITY}:undefined});handle.addProperty('object3dId');handle.object3dId=object.id;entities.push(handle);if(isSelected){const ring=viewer.entities.add({position:terrainPosition(object.position,.1),ellipse:{semiMajorAxis:3,semiMinorAxis:3,material:C.Color.fromCssColorString('#d4ee88').withAlpha(.28),outline:true,outlineColor:C.Color.WHITE,heightReference:C.HeightReference.CLAMP_TO_GROUND}});ring.addProperty('object3dId');ring.object3dId=object.id;entities.push(ring)}}
     function drawSelection(section){if(!section)return;const closed=[...section.polygon,section.polygon[0]];entities.push(viewer.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArray(closed.flat()),width:4,material:C.Color.fromCssColorString('#d4ee88'),clampToGround:true}}))}
@@ -77,6 +100,20 @@
     byId('regenerate-section').onclick=()=>{const index=state.vegetationSections.findIndex(s=>s.id===selected?.id);if(index<0)return;const old=state.vegetationSections[index],next=sectionSettings(old);next.polygon=old.polygon;next.randomSeed=seedValue();state.vegetationSections[index]=next;persist();render();status(`${next.name} regenererades med ${registry[next.vegetationType].label.toLowerCase()}.`)};
     byId('redraw-section').onclick=()=>{if(selected?.kind==='section')start('section-redraw','Rita sektionens nya gräns och välj Slutför område.')};
     byId('delete-selected-object').onclick=()=>{if(!selected)return;if(selected.kind==='object')state.objects3d=state.objects3d.filter(x=>x.id!==selected.id);else state.vegetationSections=state.vegetationSections.filter(x=>x.id!==selected.id);persist();deselect();status('3D-objektet togs bort.')};
+    const comparison=byId('lab-values');
+    if(shrubLab&&comparison){
+      const toggle=document.createElement('button');
+      toggle.type='button';toggle.id='lab-shrubs';
+      toggle.style.cssText='margin-top:5px;border:1px solid #ffffff50;border-radius:9px;justify-content:center';
+      const label=()=>{toggle.textContent=airy?'Visa originalbuskar':'Visa luftiga buskar'};
+      toggle.onclick=()=>{
+        airy=!airy;label();render();
+        const url=new URL(location.href);
+        url.searchParams.set('shrubs',airy?'airy':'original');
+        history.replaceState(history.state,'',url);
+      };
+      label();comparison.append(toggle);
+    }
     syncSingleDefaults();syncVegetationDefaults();updateRangeValues();render();if(isMobileDevice()&&viewer.camera?.moveEnd?.addEventListener)viewer.camera.moveEnd.addEventListener(()=>{const camera=cameraPoint(),current=viewCenterPoint(),active=!camera||camera[2]<=570;if(!current||!mobileRenderAnchor||active!==mobileVegetationActive||(active&&meters(current,mobileRenderAnchor)>=150))render()});byId('object-panel').dataset.ready='true';
     return{render,setBuilderMode(builder){if(!builder){mode=null;points=[];clear(preview);selected=null;byId('object-selection').hidden=true;render()}},handleMapClick(click){if(!document.body.classList.contains('builder-mode'))return false;const point=mapPoint(click.position);if(mode==='single'&&point){const type=byId('object-type').value,asset=registry[type],object={id:`object-${Date.now()}`,assetType:type,position:point,rotation:0,scale:1,height:number('single-height',asset.baseHeight),foliageColor:byId('vegetation-color').value||asset.defaultColor,variant:Math.floor(Math.random()*asset.models.length),seed:seedValue()};state.objects3d.push(object);mode=null;persist();select('object',object.id);status(`${asset.label} placerades.`);return true}if((mode==='section'||mode==='section-redraw')&&point){points.push(point);updatePreview();return true}if(mode==='move-object'&&point){const object=state.objects3d.find(x=>x.id===selected?.id);if(object){object.position=point;mode=null;persist();render();status('Objektets position uppdaterades.')}return true}if(mode)return true;const picked=viewer.scene.pick(click.position)?.id,objectId=getValue(picked,'object3dId'),sectionId=getValue(picked,'section3dId');if(objectId){select('object',objectId);return true}if(sectionId){select('section',sectionId);return true}return false}};
   }};
