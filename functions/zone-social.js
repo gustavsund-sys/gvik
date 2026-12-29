@@ -1,10 +1,11 @@
 import {requireThat,profilePlayerName,profileHandicap,addPlayer,controller,projection,validateTee,DEFAULT_CONFIG,hasActiveRound} from './zone-core.js';
+import {findPlayers,searchTerm} from './player-search.js';
 import {validCode,groupCode} from './zone-invites.js';
 const day=86400000;
 const clean=(s={})=>({code:s.code||'',friends:s.friends||{},incoming:s.incoming||{},outgoing:s.outgoing||{},invites:s.invites||{},...(s.zoneUpdate?{zoneUpdate:s.zoneUpdate}:{})});
 const count=x=>Object.keys(x).length;
 const safeId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
-const publicSocial=(s,now)=>({code:s.code,friends:Object.values(s.friends),incoming:Object.values(s.incoming),outgoing:Object.values(s.outgoing),invites:Object.values(s.invites).filter(i=>i.expiresAt>now)});
+const publicSocial=(s,now)=>({nameSearch:true,code:s.code,friends:Object.values(s.friends),incoming:Object.values(s.incoming),outgoing:Object.values(s.outgoing),invites:Object.values(s.invites).filter(i=>i.expiresAt>now)});
 export const isShortFriendCode=code=>typeof code==='string'&&/^[A-HJ-NP-Z2-9]{6}$/.test(code);
 export const isFriendCode=code=>isShortFriendCode(code)||(typeof code==='string'&&/^[0-9A-F]{12}$/.test(code));
 export async function reserveFriendCode(tx,codes,generate=groupCode){
@@ -16,9 +17,10 @@ export async function reserveFriendCode(tx,codes,generate=groupCode){
 }
 export function socialService(db,{groups,members,configRef,openEvent,chargeJoin,generateFriendCode=groupCode}){
  const social=db.collection('tee_social'),codes=db.collection('tee_friend_codes'),profiles=db.collection('members');
- const ops=new Set(['socialList','sendFriend','acceptFriend','declineFriend','removeFriend','inviteFriend','acceptRoundInvite','declineRoundInvite']);
+ const ops=new Set(['socialList','searchFriends','sendFriend','acceptFriend','declineFriend','removeFriend','inviteFriend','acceptRoundInvite','declineRoundInvite']);
  async function handle(uid,d,now){
   const op=d.op;
+  if(op==='searchFriends'){const term=searchTerm(d.name);await chargeJoin('friend-search:'+uid,now);return findPlayers(db,uid,term)}
   if(op==='sendFriend')await chargeJoin('friend:'+uid,now);
   return db.runTransaction(async tx=>{
    const selfRef=social.doc(uid),self=clean((await tx.get(selfRef)).data());
@@ -43,8 +45,13 @@ export function socialService(db,{groups,members,configRef,openEvent,chargeJoin,
    }
    let other=d.uid;
    if(op==='sendFriend'){
-    const code=String(d.friendCode||'').trim().toUpperCase().replace(/[- ]/g,'');requireThat(isFriendCode(code),'Ange en giltig vänkod (6 tecken).');
-    other=(await tx.get(codes.doc(code))).data()?.uid;requireThat(other&&other!==uid,'Vänkoden hittades inte eller är din egen.');
+    if(d.targetUid!==undefined){
+     requireThat(safeId(d.targetUid)&&d.targetUid!==uid,'Ogiltig spelare.');
+     other=d.targetUid;
+    }else{
+     const code=String(d.friendCode||'').trim().toUpperCase().replace(/[- ]/g,'');requireThat(isFriendCode(code),'Ange en giltig vänkod (6 tecken).');
+     other=(await tx.get(codes.doc(code))).data()?.uid;requireThat(other&&other!==uid,'Vänkoden hittades inte eller är din egen.');
+    }
    }
    requireThat(safeId(other)&&other!==uid,'Ogiltig vän.');
    const otherRef=social.doc(other),peer=clean((await tx.get(otherRef)).data());

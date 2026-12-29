@@ -1,6 +1,8 @@
 import {initializeApp} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import {onCall,HttpsError} from 'firebase-functions/v2/https';
+import {onDocumentWritten} from 'firebase-functions/v2/firestore';
+import {syncPlayerSearch,backfillPlayerSearch} from './player-search.js';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {randomInt,createHash,randomUUID} from 'node:crypto';
 import {DEFAULT_CONFIG,COURSE,ADMIN,clone,requireThat,ZoneError,cleanConfig,scoringConfig,profilePlayerName,profileHandicap,validZoneHcp,availableTees,eventTees,validateTee,newGroup,joinGroup,addPlayer,controller,markerAccount,startGroup,hasActiveRound,exitRound,apply,projection,reviewApproved,leaderboardRows,calendarPeriods,boardPartition} from './zone-core.js';
@@ -220,9 +222,16 @@ async function operation(req){
  });
 }
 export const zoneGolf=onCall({region,maxInstances:5,timeoutSeconds:60},async req=>{try{return await operation(req)}catch(e){if(e instanceof ZoneError)throw new HttpsError(e.code,e.message);console.error('ZoneGolf operation failed',e?.code||e?.name);throw new HttpsError('internal','Kunde inte slutföra åtgärden. Försök igen.')}});
+// Private name index is updated only when a golf profile's name changes.
+export const zoneGolfPlayerSearchIndex=onDocumentWritten({region,document:'members/{uid}',maxInstances:3,retry:true},async event=>{
+ if(event.data?.before.data()?.name===event.data?.after.data()?.name)return;
+ await syncPlayerSearch(db,event.params.uid);
+});
 // Remove raw positions and exact event timestamps after 30 days of inactivity.
 // Receipts store no position data; old active groups are expired without rankings.
 export const zoneGolfRetention=onSchedule({region,schedule:'every day 03:00',timeZone:'Europe/Stockholm'},async()=>{
+ // Continue bounded one-time migration even if nobody is searching.
+ try{await backfillPlayerSearch(db)}catch(e){console.error('Player directory migration failed',e?.code||e?.name)}
  const cutoff=Date.now()-30*86400000;
  const snap=await groups.where('retentionAt','<',cutoff).orderBy('retentionAt').limit(100).get();
  for(const doc of snap.docs)await db.runTransaction(async tx=>{
