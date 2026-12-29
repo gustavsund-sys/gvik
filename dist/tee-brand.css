@@ -10,10 +10,10 @@
   text-decoration:none;
 }
 .tee-brand img { display:block; width:100%; min-width:0; height:auto }
-.tee-brand-home { width:clamp(182px,25vw,242px) }
+.tee-brand-home { width:clamp(180px,23vw,204px) }
 header > .tee-brand { margin-right:12px }
 header > .tee-brand + a { white-space:nowrap }
 body.zone-playing header .tee-brand { width:130px; min-height:34px; margin-right:0 }
 @media (max-width:720px) {
-  .tee-brand-home { width:194px }
+  .tee-brand-home { width:180px }
 }
