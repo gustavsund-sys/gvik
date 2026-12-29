@@ -42,7 +42,7 @@
     }
     function billboardTint(value,asset){if(!value||value.toLowerCase()===asset.defaultColor.toLowerCase())return C.Color.WHITE;const chosen=C.Color.fromCssColorString(value),mix=channel=>Math.round((channel*.38+.62)*255).toString(16).padStart(2,'0');return C.Color.fromCssColorString(`#${mix(chosen.red)}${mix(chosen.green)}${mix(chosen.blue)}`)}
     const labUrl=new URL(location.href);
-    const shrubLab=state.courseId==='gustavsvik'&&!labUrl.pathname.endsWith('/baseline.html')&&!labUrl.searchParams.has('zone-map');
+    const shrubLab=!labUrl.pathname.endsWith('/baseline.html')&&!labUrl.searchParams.has('zone-map');
     let airy=shrubLab&&labUrl.searchParams.get('shrubs')!=='original';
     // Central crops exclude stray leaves from neighbouring cutouts. Cesium uses a bottom-left origin.
     const shrubCrops=[[2,140,111,196,265],[4,172,102,204,290],[3,136,106,232,138]];

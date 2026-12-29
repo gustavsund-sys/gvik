@@ -751,7 +751,13 @@ function exportWork(){
 async function boot(){
   const changeCourse=async courseId=>{const editing=cloudBuilderActive;if(!await leaveBuilder()){for(const id of ['course-picker','builder-course-picker'])$(id).value=state.courseId;return}store.setItem('gvik-selected-course',courseId);const next=new URL(location.href);next.searchParams.delete('builder');if(editing)next.searchParams.set('builder','1');next.searchParams.delete('compareHole');next.searchParams.set('course',courseId);location.href=next.toString()};for(const id of ['course-picker','builder-course-picker']){const picker=$(id);if(!picker)continue;picker.innerHTML=courseRegistry.map(course=>`<option value="${course.id}">${course.name}</option>`).join('');picker.value=state.courseId;picker.onchange=()=>changeCourse(picker.value)}$('course-name').textContent=courseMeta.name;document.title=`${courseMeta.name} · The Tee Club`;
   if(!window.Cesium)throw Error('3D-motorn kunde inte laddas. Kontrollera internetanslutningen och ladda om.'); C=window.Cesium; C.Ion.defaultAccessToken='';
-  await loadEditorDefaults();syncVisualControls(); viewer=new C.Viewer('map',{baseLayer:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,timeline:false,animation:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,creditContainer:$('map-credits'),requestRenderMode:true,maximumRenderTimeChange:Infinity,useBrowserRecommendedResolution:false});
+  await loadEditorDefaults();syncVisualControls(); const viewerOptions={baseLayer:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,timeline:false,animation:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,creditContainer:$('map-credits'),requestRenderMode:true,maximumRenderTimeChange:Infinity,useBrowserRecommendedResolution:false};
+  try{viewer=new C.Viewer('map',viewerOptions)}
+  catch(e){
+    if(!/webgl/i.test(e.message))throw e;
+    $('map').replaceChildren();$('map-credits').replaceChildren();
+    viewer=new C.Viewer('map',{...viewerOptions,msaaSamples:1,contextOptions:{webgl:{antialias:false,powerPreference:'low-power'}}});
+  }
   const touchNavigation=isTouchDevice(),pixelRatio=Math.max(1,window.devicePixelRatio||1),renderCap=touchNavigation?2:1.5;viewer.resolutionScale=Math.min(pixelRatio,renderCap)/pixelRatio;viewer.scene.postProcessStages.fxaa.enabled=true;viewer.scene.globe.maximumScreenSpaceError=1.5;viewer.scene.globe.baseColor=C.Color.fromCssColorString('#254739'); viewer.scene.skyAtmosphere.show=false;viewer.scene.globe.enableLighting=false;const cameraControls=viewer.scene.screenSpaceCameraController;cameraControls.minimumZoomDistance=70;cameraControls.rotateEventTypes=[C.CameraEventType.LEFT_DRAG];cameraControls.translateEventTypes=[];cameraControls.zoomEventTypes=touchNavigation?[C.CameraEventType.PINCH]:[C.CameraEventType.WHEEL];cameraControls.tiltEventTypes=touchNavigation?[C.CameraEventType.PINCH]:[C.CameraEventType.RIGHT_DRAG];cameraControls.lookEventTypes=[];viewer.camera.moveEnd.addEventListener(layoutMapLabels);if(touchNavigation)$('hint').textContent='Dra: flytta · Nyp: zooma och luta';reset(); try{await loadOrthophoto()}catch(error){console.warn(error);status(`${courseMeta.name}: baseplate saknas ännu. Lägg till tiles från ortofotot för att aktivera kartan.`)}
   try { if(courseMeta.terrain&&window.GustavsvikTerrain){localTerrain=await GustavsvikTerrain.create(C,'../'+(courseMeta.terrainPath||'terrain')); viewer.terrainProvider=localTerrain.provider; state.terrain=true;state.localTerrain=true;$('terrain-source').textContent='Lantmäteriet · 1 m källdata';viewer.terrainProvider.errorEvent.addEventListener(e=>{console.error('Terrain:',e.message);status('Höjddata kunde inte laddas fullt ut.');});reset();}else{$('terrain-source').textContent='Höjdmodell saknas för vald bana';} }
   catch(e){console.error(e);$('terrain-source').textContent='Höjdmodellen kunde inte laddas';status('Din höjdmodell saknas i vyn. Plan mark visas.');}
@@ -825,6 +831,28 @@ if(navigator.modelContext?.registerTool) navigator.modelContext.registerTool({na
 applyUiMode('user');
 $('start-view-status').textContent=state.startView?'Mobilvy finns lokalt':'Ingen mobilvy sparad';
 $('desktop-start-view-status').textContent=state.desktopStartView?'Datorvy finns lokalt':'Ingen datorvy sparad';
-boot().then(()=>{if(zonePlayMapMode)return;if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(e=>{console.error(e);$('error').hidden=false;$('error').textContent=e.message||'Kartan kunde inte starta.';$('status').textContent='Kunde inte starta kartan';});
+function labFailure(e){
+  console.error(e);
+  const gl=/webgl/i.test(e.message),box=$('error');
+  box.hidden=false;box.style.cssText='z-index:90;top:50%;transform:translateY(-50%);max-height:85%;overflow:auto;color:white';
+  box.textContent=gl?'3D-kartan kunde inte starta. Kontrollera att grafikacceleration är aktiverad.':e.message||'Kartan kunde inte starta.';
+  $('status').textContent='Kunde inte starta kartan';
+  const rate=$('lab-rate');if(rate)rate.textContent=gl?'WebGL-fel':'Startfel';
+  const start=$('lab-start');if(start)start.textContent='Avbruten';
+  if(gl){
+    $('map').replaceChildren();
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;align-items:end;justify-content:center;gap:4px;padding:12px 0';
+    for(const [id,x,y,w,h] of [['wide',0,0,512,384],[2,140,136,196,265],[4,172,120,204,290],[3,136,268,232,138]]){
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      canvas.style.width=id==='wide'?'36%':'17%';
+      const img=new Image();img.onload=()=>{const ctx=canvas.getContext('2d');if(ctx)ctx.drawImage(img,x,y,w,h,0,0,w,h)};
+      img.src='../assets/lod-preview/shrub-'+id+'.png?v=3';row.append(canvas);
+    }
+    box.append(row,document.createTextNode('Buskbilder i 2D · Original till vänster, nya varianter till höger.'));
+  }
+  const retry=document.createElement('button');retry.textContent='Försök igen';retry.style.cssText='display:block;margin:12px auto 0;padding:10px';retry.onclick=()=>location.reload();box.append(retry);
+}
+boot().then(()=>{if(zonePlayMapMode)return;if(builderEntry){const url=new URL(location.href);url.searchParams.delete('builder');history.replaceState(null,'',url.href);openBuilderLogin()}else if(state.imagery)window.GvikMapGesture?.show(isTouchDevice())}).catch(labFailure);
 
 $('player-controls-toggle').onclick=()=>{const panel=$('user-hole-controls'),collapsed=panel.classList.toggle('controls-collapsed'),button=$('player-controls-toggle');button.setAttribute('aria-expanded',String(!collapsed));button.setAttribute('aria-label',collapsed?'Visa tee-val':'Dölj tee-val');button.title=collapsed?'Visa tee-val':'Dölj tee-val'};

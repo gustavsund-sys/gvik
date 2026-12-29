@@ -102,5 +102,8 @@
     }, 350);
   }
   if (typeof state !== 'undefined' && state.ready) attach();
-  else window.addEventListener('lab-ready',attach,{once:true});
+  else {
+    const slow=setTimeout(()=>{if(!state.ready&&el('rate').textContent==='Laddar…')el('rate').textContent='Väntar på kartan'},15000);
+    window.addEventListener('lab-ready',()=>{clearTimeout(slow);attach()},{once:true});
+  }
 })();
