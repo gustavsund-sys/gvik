@@ -7,10 +7,11 @@ class Node{
  append(...nodes){this.children.push(...nodes)}
  replaceChildren(...nodes){this.children=nodes;if(this.tag==='select')this.value=nodes[0]?.value||''}
  setAttribute(k,v){this[k]=v}
+ showModal(){this.open=true}
  scrollIntoView(){this.scrolled=true}
  focus(){this.focused=true}
 }
-const ids={};for(const id of ['mode','event','create','create-tee','join-tee','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias','join','availability','venue-list','venue-picker','venue-current','venue-name','venue-club','venue-change','board-course','board-event','rankings'])ids[id]=new Node(['mode','event','create-tee','join-tee'].includes(id)?'select':'div');
+const ids={};for(const id of ['mode','event','create','create-tee','join-tee','chosen-event','event-row','active-events','competition-count','championship-count','competition-events','championship-events','lobby','alias','join','availability','venue-list','venue-picker','venue-current','venue-name','venue-club','venue-change','board-course','board-event','rankings','zone-sign-in','zone-sign-in-account','zone-sign-in-status'])ids[id]=new Node(['mode','event','create-tee','join-tee'].includes(id)?'select':'div');
 const $=id=>ids[id];
 const options=(sel,values)=>sel.replaceChildren(...values.map(([value,text])=>({value,text})));
 const h=(tag,text,cls)=>Object.assign(new Node(tag,text),{className:cls});
@@ -39,7 +40,10 @@ ctx.profileName=null;vm.runInContext('renderEvents()',ctx);assert.equal(ids.crea
 // different competition was previously selected.
 api.user=()=>null;vm.runInContext('renderEvents()',ctx);
 ids['competition-events'].children[0].onclick();
-let destination=new URL(ctx.location.href),returnTo=new URL(destination.searchParams.get('returnTo'),destination);
+assert.equal(ids['zone-sign-in'].open,true);
+assert.equal(ids.event.value,'one');
+assert.equal(ctx.location.href,'https://example.com/zonegolf.html?event=one');
+let destination=new URL(ids['zone-sign-in-account'].href),returnTo=new URL(destination.searchParams.get('returnTo'),destination);
 assert.equal(destination.pathname,'/konto.html');
 assert.equal(returnTo.pathname,'/zonegolf.html');
 assert.equal(returnTo.searchParams.get('event'),'one');

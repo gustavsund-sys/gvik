@@ -140,3 +140,13 @@ body.zone-playing .round-exit span:after{content:''}
 /* Keep the active identity prominent without duplicating the quick switch. */
 .compact-player-picker{gap:3px;padding:10px 12px;margin:8px 0}
 .compact-player-picker .current-player{font-size:clamp(23px,6vw,30px)}
+
+/* Sign in without leaving the selected ZoneGolf event. */
+.zone-sign-in{color:var(--green);background:#fff;width:min(420px,calc(100% - 28px));max-height:calc(100% - 28px);border:1px solid var(--border);border-radius:18px;padding:20px;box-shadow:0 12px 50px #082a2450;overflow:auto}
+.zone-sign-in::backdrop{background:#082a2490}
+.zone-sign-in-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.zone-sign-in-head h2{margin:0}
+.zone-sign-in-head button{padding:5px 12px;min-width:44px;font-size:24px;line-height:1}
+#zone-sign-in-status:empty{display:none}
+#zone-sign-in-status{font-size:14px;margin:10px 0 0}
+#zone-sign-in-account{display:inline-block;font-size:14px;margin-top:8px;padding:8px 0}
