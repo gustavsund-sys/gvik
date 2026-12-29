@@ -3,17 +3,17 @@
   display:flex;
   align-items:center;
   flex:0 1 auto;
-  width:178px;
+  width:230px;
   max-width:100%;
   min-width:0;
   line-height:1;
   text-decoration:none;
 }
 .tee-brand img { display:block; width:100%; min-width:0; height:auto }
-.tee-brand-home { width:clamp(180px,23vw,204px) }
+.tee-brand-home { width:clamp(200px,26vw,264px) }
 header > .tee-brand { margin-right:12px }
 header > .tee-brand + a { white-space:nowrap }
-body.zone-playing header .tee-brand { width:130px; min-height:34px; margin-right:0 }
+body.zone-playing header .tee-brand { width:168px; min-height:34px; margin-right:0 }
 @media (max-width:720px) {
-  .tee-brand-home { width:180px }
+  .tee-brand-home { width:232px }
 }
